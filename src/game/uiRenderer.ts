@@ -1,5 +1,6 @@
 import { SECT_RIVALS, computePowerBreakdown } from '../config/artifacts';
 import { BIOME_MAP } from '../config/biomes';
+import { EVOLUTION_MAP } from '../config/evolution';
 import { META_UPGRADES, getMetaUpgradeCost } from '../config/metaUpgrades';
 import { SKILL_MAP } from '../config/skills';
 import type { GameEngine } from './engine';
@@ -114,10 +115,11 @@ export class UiRenderer {
     ctx.font = 'bold 28px serif';
     ctx.fillText('灵阵破煞', 22, safeTop + 34);
 
+    const stageCfg = engine.getEvolutionConfig();
     ctx.fillStyle = powerInfo.realm.color;
     ctx.font = 'bold 12px "PingFang SC", "Microsoft YaHei", sans-serif';
     ctx.fillText(
-      `战力 ${powerInfo.totalPower} (${powerInfo.realm.name})  ·  灵石 ${save.spiritStones}`,
+      `战力 ${powerInfo.totalPower} (${powerInfo.realm.name} · 化身:${stageCfg.name}) · 灵石 ${save.spiritStones}`,
       22,
       safeTop + 56,
     );
@@ -292,10 +294,70 @@ export class UiRenderer {
     ctx.fillStyle = engine.pendingLevelUps > 0 ? '#ffd463' : '#59d2b0';
     ctx.fillRect(18, safeTop + 46, barW * Math.min(1, p.xp / Math.max(1, p.xpToNext)), 4);
 
+    // Left row 3+: Evolution Stage tag + Sprint status
+    const stageCfg = engine.getEvolutionConfig();
+    const nextEvoLv = engine.getNextEvolutionLevel();
+    const stageSub = nextEvoLv ? `Lv.${nextEvoLv}引劫` : '已臻圆满';
+    let hudExtraY = safeTop + 62;
+    ctx.fillStyle = stageCfg.accentColor;
+    ctx.font = 'bold 11px "PingFang SC", sans-serif';
+    ctx.fillText(`${stageCfg.tag}·${stageCfg.name} · ${stageSub}`, 18, hudExtraY);
+
     if (engine.playerInSpring && engine.phase === 'PLAYING') {
+      hudExtraY += 14;
       ctx.fillStyle = '#6ce6c1';
       ctx.font = 'bold 11px "PingFang SC", sans-serif';
-      ctx.fillText('聚灵泉眼 · 聚气 +45%', 18, safeTop + 62);
+      ctx.fillText('聚灵泉眼 · 聚气 +45%', 18, hudExtraY);
+    }
+
+    // Active Tribulation non-blocking banner (center top, below capsule / XP bar)
+    if (engine.tribulation.active && engine.phase === 'PLAYING') {
+      const t = engine.tribulation;
+      const targetCfg = EVOLUTION_MAP[t.targetStage];
+      const bannerW = Math.min(254, width - 36);
+      const bannerX = (width - bannerW) / 2;
+      const bannerY = Math.max(safeTop + 76, capsuleBottom + 8);
+      drawRoundRect(
+        ctx,
+        { x: bannerX, y: bannerY, w: bannerW, h: 36 },
+        10,
+        'rgba(32, 20, 12, 0.9)',
+        '#ffd463',
+        1.5,
+      );
+      ctx.textAlign = 'center';
+      ctx.fillStyle = '#ffd463';
+      ctx.font = 'bold 12px "PingFang SC", sans-serif';
+      ctx.fillText(
+        `⚡ ${targetCfg.tribulationTitle} · 满蓄破劫 (${Math.max(0, t.timerSec).toFixed(1)}s)`,
+        width / 2,
+        bannerY + 13,
+      );
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.14)';
+      ctx.fillRect(bannerX + 12, bannerY + 24, bannerW - 24, 4);
+      ctx.fillStyle = targetCfg.accentColor;
+      ctx.fillRect(
+        bannerX + 12,
+        bannerY + 24,
+        (bannerW - 24) * Math.max(0, Math.min(1, t.timerSec / Math.max(1, t.maxTimerSec))),
+        4,
+      );
+    } else if (engine.ascensionBannerTimer > 0 && engine.phase === 'PLAYING') {
+      const alpha = Math.min(1, engine.ascensionBannerTimer);
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      const bw = Math.min(274, width - 32);
+      const bx = (width - bw) / 2;
+      const by = Math.max(safeTop + 76, capsuleBottom + 8);
+      drawRoundRect(ctx, { x: bx, y: by, w: bw, h: 38 }, 10, 'rgba(18, 22, 30, 0.92)', '#ffd463', 1.4);
+      ctx.textAlign = 'center';
+      ctx.fillStyle = '#ffd463';
+      ctx.font = 'bold 13px serif';
+      ctx.fillText(engine.ascensionBannerTitle, width / 2, by + 13);
+      ctx.fillStyle = '#9ef5dd';
+      ctx.font = '10px "PingFang SC", sans-serif';
+      ctx.fillText(engine.ascensionBannerSub, width / 2, by + 28);
+      ctx.restore();
     }
 
     // Pause button placed safely below WeChat capsule
@@ -512,18 +574,19 @@ export class UiRenderer {
     ctx.fillText(s.victory ? '伏魔圆满!' : '历劫归来', width / 2, card.y + (compact ? 36 : 44));
 
     const biomeCfg = BIOME_MAP[s.biomeId];
+    const peakCfg = EVOLUTION_MAP[s.peakStage ?? 1];
     ctx.fillStyle = s.firstClearBonusApplied ? '#ffd463' : 'rgba(232, 220, 194, 0.78)';
-    ctx.font = '13px "PingFang SC", sans-serif';
+    ctx.font = '12px "PingFang SC", sans-serif';
     ctx.fillText(
       s.victory
-        ? `[${biomeCfg.elementTag}] ${biomeCfg.name} · ${s.firstClearBonusApplied ? '首次破境重赏!' : '已解锁「无尽渡劫」'}`
-        : `[${biomeCfg.elementTag}] ${biomeCfg.name} · 止步于第 ${s.wave} 波`,
+        ? `[${biomeCfg.elementTag}] ${biomeCfg.name} · ${s.firstClearBonusApplied ? '首破重赏!' : '伏魔圆满'} · 终境:${peakCfg.name}`
+        : `[${biomeCfg.elementTag}] ${biomeCfg.name} · 第${s.wave}波 · 终境:${peakCfg.name}`,
       width / 2,
       card.y + (compact ? 60 : 72),
     );
 
     const rows: [string, string][] = [
-      ['本局战绩', `${s.score}`],
+      ['本局战绩 / 破劫', `${s.score} · ${s.tribulationsCleared ?? 0}劫`],
       ['斩妖 / 连破', `${s.kills} 妖 · x${Math.max(1, s.maxChain)}`],
       ['天人合一', `${s.goldenBursts} 次`],
       ['收获灵石', `+${s.stonesEarned}${s.doubled ? ' (双倍)' : ''}`],
@@ -906,19 +969,20 @@ export class UiRenderer {
 
   private drawDebugOverlay(ctx: CanvasRenderingContext2D, engine: GameEngine): void {
     const p = engine.player;
+    const pacing = engine.getWavePacing();
     ctx.save();
     ctx.fillStyle = 'rgba(0, 0, 0, 0.68)';
-    ctx.fillRect(8, engine.viewport.height - 62, 230, 54);
+    ctx.fillRect(8, engine.viewport.height - 62, 260, 54);
     ctx.fillStyle = '#6ce6c1';
     ctx.font = '11px monospace';
     ctx.textAlign = 'left';
     ctx.fillText(
-      `Phase:${engine.phase} E:${engine.enemies.length} B:${engine.bullets.length}`,
+      `Phase:${engine.phase} E:${engine.enemies.length} B:${engine.bullets.length} Stg:${p.evolutionStage}`,
       14,
       engine.viewport.height - 44,
     );
     ctx.fillText(
-      `Chg:${p.chargeRatio.toFixed(2)} HS:${engine.hitStopFrames} FX:${engine.particles.length}`,
+      `Chg:${p.chargeRatio.toFixed(2)} HS:${engine.hitStopFrames} Spd:${pacing.enemySpeedMult.toFixed(2)}x Int:${pacing.spawnIntervalSec.toFixed(2)}`,
       14,
       engine.viewport.height - 26,
     );

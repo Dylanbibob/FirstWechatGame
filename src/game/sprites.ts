@@ -4,7 +4,10 @@ import type { PlatformAdapter, PlatformCanvas, PlatformImage } from '../platform
 import type { BossState, Enemy, PlayerState } from './types';
 
 export type SpriteKey =
+  | 'player_orb'
   | 'player'
+  | 'player_sword'
+  | 'player_immortal'
   | 'enemy_moth'
   | 'enemy_feather'
   | 'enemy_iron'
@@ -19,7 +22,10 @@ export interface SpriteSheetMeta {
 }
 
 export const SPRITE_META: Record<SpriteKey, SpriteSheetMeta> = {
+  player_orb: { path: 'assets/sprites/player-orb.png', frames: 3, cellSize: 128 },
   player: { path: 'assets/sprites/player.png', frames: 5, cellSize: 128 },
+  player_sword: { path: 'assets/sprites/player-sword.png', frames: 4, cellSize: 128 },
+  player_immortal: { path: 'assets/sprites/player-immortal.png', frames: 4, cellSize: 128 },
   enemy_moth: { path: 'assets/sprites/enemy-moth.png', frames: 2, cellSize: 128 },
   enemy_feather: { path: 'assets/sprites/enemy-feather.png', frames: 3, cellSize: 128 },
   enemy_iron: { path: 'assets/sprites/enemy-iron.png', frames: 3, cellSize: 128 },
@@ -29,7 +35,10 @@ export const SPRITE_META: Record<SpriteKey, SpriteSheetMeta> = {
 };
 
 export const SPRITE_PATHS: Record<SpriteKey, string> = {
+  player_orb: SPRITE_META.player_orb.path,
   player: SPRITE_META.player.path,
+  player_sword: SPRITE_META.player_sword.path,
+  player_immortal: SPRITE_META.player_immortal.path,
   enemy_moth: SPRITE_META.enemy_moth.path,
   enemy_feather: SPRITE_META.enemy_feather.path,
   enemy_iron: SPRITE_META.enemy_iron.path,
@@ -59,11 +68,29 @@ export interface BiomeAssetSet {
   props: [PlatformImage | null, PlatformImage | null];
 }
 
-/** Resolve keyframe index in `player.png` (0:idle_a, 1:idle_b, 2:charge, 3:release, 4:hit). */
+/**
+ * Resolve keyframe index across player evolution sheets:
+ * - 5 frames (Disciple): 0 idle_a, 1 idle_b, 2 charge, 3 release, 4 hit
+ * - 4 frames (Sword/Immortal): 0 idle_a, 1 idle_b, 2 charge, 3 release/hit
+ * - 3 frames (Orb): 0 idle_a, 1 idle_b, 2 charge/release/hit
+ */
 export function resolvePlayerFrame(
   p: Pick<PlayerState, 'hurtFrames' | 'recoilFrames' | 'charging'>,
   nowSec: number,
+  frameCount = 5,
 ): number {
+  if (frameCount <= 2) {
+    return Math.floor(Math.max(0, nowSec) * 4.2) % Math.max(1, frameCount);
+  }
+  if (frameCount === 3) {
+    if (p.hurtFrames > 0 || p.recoilFrames > 0 || p.charging) return 2;
+    return Math.floor(Math.max(0, nowSec) * 4.2) % 2;
+  }
+  if (frameCount === 4) {
+    if (p.hurtFrames > 0 || p.recoilFrames > 0) return 3;
+    if (p.charging) return 2;
+    return Math.floor(Math.max(0, nowSec) * 4.2) % 2;
+  }
   if (p.hurtFrames > 0) return 4;
   if (p.recoilFrames > 0) return 3;
   if (p.charging) return 2;
@@ -108,7 +135,10 @@ export function resolveBossFrame(
 }
 
 const LOAD_ORDER: readonly SpriteKey[] = [
+  'player_orb',
   'player',
+  'player_sword',
+  'player_immortal',
   'enemy_moth',
   'enemy_feather',
   'enemy_iron',

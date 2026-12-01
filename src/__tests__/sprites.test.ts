@@ -103,6 +103,14 @@ describe('角色静态关键帧雪碧图与状态映射测试', () => {
 
     // Hurt recoil overrides everything
     expect(resolvePlayerFrame({ hurtFrames: 12, recoilFrames: 8, charging: true }, 0.0)).toBe(4);
+
+    // 4-frame evolution strip (Sword Lord / Celestial Sovereign)
+    expect(resolvePlayerFrame({ hurtFrames: 0, recoilFrames: 0, charging: true }, 0.0, 4)).toBe(2);
+    expect(resolvePlayerFrame({ hurtFrames: 0, recoilFrames: 5, charging: false }, 0.0, 4)).toBe(3);
+
+    // 3-frame evolution strip (Spirit Orb)
+    expect(resolvePlayerFrame({ hurtFrames: 0, recoilFrames: 0, charging: true }, 0.0, 3)).toBe(2);
+    expect(resolvePlayerFrame({ hurtFrames: 0, recoilFrames: 0, charging: false }, 0.25, 3)).toBe(1);
   });
 
   it('5 类妖物关键帧覆盖平时 2 帧循环与蓄势/出招/破甲关键帧', () => {
@@ -224,7 +232,10 @@ describe('角色静态关键帧雪碧图与状态映射测试', () => {
 
   it('SpriteBank 正确解析横向雪碧图切片尺寸与单帧回退', async () => {
     const { adapter, createdMasks } = createSpriteTestPlatform({
+      [SPRITE_META.player_orb.path]: { w: 384, h: 128 },
       [SPRITE_META.player.path]: { w: 640, h: 128 },
+      [SPRITE_META.player_sword.path]: { w: 512, h: 128 },
+      [SPRITE_META.player_immortal.path]: { w: 512, h: 128 },
       [SPRITE_META.enemy_moth.path]: { w: 256, h: 128 },
       [SPRITE_META.enemy_feather.path]: { w: 384, h: 128 },
       [SPRITE_META.enemy_iron.path]: { w: 384, h: 128 },
@@ -238,6 +249,10 @@ describe('角色静态关键帧雪碧图与状态映射测试', () => {
     bank.preload(adapter);
     await Promise.resolve();
     await Promise.resolve();
+
+    expect(bank.get('player_orb')?.frames).toBe(3);
+    expect(bank.get('player_sword')?.frames).toBe(4);
+    expect(bank.get('player_immortal')?.frames).toBe(4);
 
     const pEntry = bank.get('player');
     expect(pEntry).not.toBeNull();
@@ -253,7 +268,7 @@ describe('角色静态关键帧雪碧图与状态映射测试', () => {
     const bossFallback = bank.get('boss_xuanming');
     expect(bossFallback?.frames).toBe(1);
     expect(bossFallback?.frameWidth).toBe(192);
-    expect(createdMasks.length).toBe(7);
+    expect(createdMasks.length).toBe(10);
   });
 
   it('GameEngine 在移动转向、过载受击、妖物出手与 Boss 破防时同步更新动作状态位', () => {

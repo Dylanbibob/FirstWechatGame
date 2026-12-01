@@ -13,6 +13,7 @@ ROOT = Path(__file__).resolve().parent.parent
 RAW_DIR = ROOT / "assets-raw" / "characters"
 OUT_DIR = ROOT / "public" / "assets" / "sprites"
 PREVIEW_PATH = ROOT / "docs" / "previews" / "combat-actions-sheet.png"
+EVOLUTION_PREVIEW_PATH = ROOT / "docs" / "previews" / "player-evolution-sheet.png"
 
 
 @dataclass(frozen=True)
@@ -33,6 +34,16 @@ class SheetSpec:
 
 SHEETS: tuple[SheetSpec, ...] = (
     SheetSpec(
+        sheet_id="player-orb",
+        out_name="player-orb.png",
+        cell_size=128,
+        frames=(
+            FrameSpec("player-orb-raw", "idle_a", 0.88, 0),
+            FrameSpec("player-orb-idle-b-raw", "idle_b", 0.88, -4),
+            FrameSpec("player-orb-charge-raw", "charge", 0.96, 0),
+        ),
+    ),
+    SheetSpec(
         sheet_id="player",
         out_name="player.png",
         cell_size=128,
@@ -42,6 +53,28 @@ SHEETS: tuple[SheetSpec, ...] = (
             FrameSpec("player-charge-raw", "charge", 1.0, 0),
             FrameSpec("player-release-raw", "release", 1.04, 2),
             FrameSpec("player-hit-raw", "hit", 1.0, 0),
+        ),
+    ),
+    SheetSpec(
+        sheet_id="player-sword",
+        out_name="player-sword.png",
+        cell_size=128,
+        frames=(
+            FrameSpec("player-sword-raw", "idle_a", 1.0, 0),
+            FrameSpec("player-sword-idle-b-raw", "idle_b", 1.0, -3),
+            FrameSpec("player-sword-charge-raw", "charge", 1.02, 0),
+            FrameSpec("player-sword-release-raw", "release", 1.05, 1),
+        ),
+    ),
+    SheetSpec(
+        sheet_id="player-immortal",
+        out_name="player-immortal.png",
+        cell_size=128,
+        frames=(
+            FrameSpec("player-immortal-raw", "idle_a", 1.0, 0),
+            FrameSpec("player-immortal-idle-b-raw", "idle_b", 1.0, -3),
+            FrameSpec("player-immortal-charge-raw", "charge", 1.03, 0),
+            FrameSpec("player-immortal-release-raw", "release", 1.06, 0),
         ),
     ),
     SheetSpec(
@@ -138,7 +171,7 @@ def is_bg_pixel(r: int, g: int, b: int, bg: tuple[int, int, int], strict: bool =
     dist_sq = dr * dr + dg * dg + db * db
     green_dom = g - max(r, b)
     if strict:
-        return dist_sq < 56 * 56 or (green_dom > 38 and g > 128)
+        return dist_sq < 54 * 54 or (green_dom > 45 and g > 135 and b < 135)
     return dist_sq < 70 * 70 or (green_dom > 30 and g > 110)
 
 
@@ -308,6 +341,67 @@ def build_contact_sheet(
     print(f"Saved preview contact sheet: {PREVIEW_PATH} ({sheet_w}x{sheet_h})")
 
 
+def build_evolution_sheet(
+    built_sheets: list[tuple[SheetSpec, Image.Image]],
+) -> None:
+    EVOLUTION_PREVIEW_PATH.parent.mkdir(parents=True, exist_ok=True)
+    stage_titles = {
+        "player-orb": "Stage 1: Taichu Spirit Orb (player-orb.png, 384x128)",
+        "player": "Stage 2: Daoist Disciple (player.png, 640x128)",
+        "player-sword": "Stage 3: Sword Lord (player-sword.png, 512x128)",
+        "player-immortal": "Stage 4: Celestial Sovereign (player-immortal.png, 512x128)",
+    }
+    evo_rows = [(s, im) for s, im in built_sheets if s.sheet_id in stage_titles]
+    if not evo_rows:
+        return
+
+    margin = 16
+    row_gap = 14
+    col_gap = 10
+    header_h = 22
+    label_h = 18
+    max_cols = max(len(s.frames) for s, _ in evo_rows) + 1  # +1 checkerboard check tile
+    cell = 128
+    sheet_w = margin * 2 + max_cols * cell + (max_cols - 1) * col_gap
+    sheet_h = margin * 2 + len(evo_rows) * (header_h + cell + label_h + row_gap)
+
+    canvas = Image.new("RGBA", (sheet_w, sheet_h), (19, 19, 22, 255))
+    draw = ImageDraw.Draw(canvas)
+    font = ImageFont.load_default()
+
+    y = margin
+    for spec, strip in evo_rows:
+        draw.text((margin, y + 3), stage_titles[spec.sheet_id], fill=(245, 220, 152, 255), font=font)
+        y += header_h
+
+        for idx, frame in enumerate(spec.frames):
+            x = margin + idx * (cell + col_gap)
+            draw.rectangle(
+                [x, y, x + cell - 1, y + cell - 1],
+                fill=(22, 24, 31, 255),
+                outline=(52, 58, 74, 255),
+                width=1,
+            )
+            tile = strip.crop((idx * cell, 0, (idx + 1) * cell, cell))
+            canvas.paste(tile, (x, y), tile)
+            draw.text((x + 4, y + cell + 2), f"[{idx}] {frame.label}", fill=(176, 186, 206, 255), font=font)
+
+        # Extra checkerboard alpha check cell on idle_a
+        cx = margin + len(spec.frames) * (cell + col_gap)
+        for by in range(0, cell, 16):
+            for bx in range(0, cell, 16):
+                c = (54, 56, 62, 255) if ((bx // 16 + by // 16) % 2 == 0) else (34, 36, 42, 255)
+                draw.rectangle([cx + bx, y + by, cx + bx + 15, y + by + 15], fill=c)
+        tile0 = strip.crop((0, 0, cell, cell))
+        canvas.paste(tile0, (cx, y), tile0)
+        draw.text((cx + 4, y + cell + 2), "[alpha check]", fill=(140, 212, 182, 255), font=font)
+
+        y += cell + label_h + row_gap
+
+    canvas.convert("RGB").save(EVOLUTION_PREVIEW_PATH, format="PNG", optimize=True)
+    print(f"Saved evolution contact sheet: {EVOLUTION_PREVIEW_PATH} ({sheet_w}x{sheet_h})")
+
+
 def main() -> int:
     OUT_DIR.mkdir(parents=True, exist_ok=True)
     total_bytes = 0
@@ -340,6 +434,7 @@ def main() -> int:
         )
 
     build_contact_sheet(built_sheets)
+    build_evolution_sheet(built_sheets)
     print(f"Total sprites size: {total_bytes / 1024:.1f} KB ({len(SHEETS)} sheets)")
     return 0
 

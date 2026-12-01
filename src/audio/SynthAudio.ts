@@ -216,4 +216,22 @@ export class SynthAudio {
     this.tone('sawtooth', 145, 52, 0.3, 0.24);
     this.tone('square', 96, 48, 0.24, 0.14, 0.04);
   }
+
+  playTribulationStart(): void {
+    this.tone('sawtooth', 110, 146.83, 0.32, 0.18, 0);
+    this.tone('triangle', 392.0, 523.25, 0.26, 0.14, 0.08);
+  }
+
+  playTribulationBolt(): void {
+    this.tone('sawtooth', 260, 72, 0.18, 0.19, 0);
+    this.tone('square', 980, 220, 0.09, 0.11, 0);
+  }
+
+  playAscension(): void {
+    const notes = [523.25, 659.25, 783.99, 1046.5, 1318.5];
+    notes.forEach((f, i) => {
+      this.tone('triangle', f, f * 1.04, 0.28, 0.16, i * 0.055);
+    });
+    this.tone('sine', 261.63, 130.81, 0.28, 0.16, 0);
+  }
 }

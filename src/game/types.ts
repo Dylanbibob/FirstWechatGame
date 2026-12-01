@@ -5,6 +5,7 @@ import type {
   OwnedArtifact,
 } from '../config/artifacts';
 import type { BiomeId } from '../config/biomes';
+import type { EvolutionStage } from '../config/evolution';
 import type { EnemyArchetypeId } from '../config/params';
 import type { MetaUpgradeId } from '../config/metaUpgrades';
 import type { SkillId } from '../config/skills';
@@ -79,6 +80,7 @@ export interface PlayerState {
   level: number;
   xp: number;
   xpToNext: number;
+  evolutionStage: EvolutionStage;
 }
 
 export interface Enemy {
@@ -275,11 +277,32 @@ export interface CameraState {
   worldHeight: number;
 }
 
+export interface TribulationStrike {
+  id: number;
+  x: number;
+  y: number;
+  radius: number;
+  warnFrames: number;
+  maxWarnFrames: number;
+  flashFrames: number;
+}
+
+export interface TribulationState {
+  active: boolean;
+  targetStage: EvolutionStage;
+  timerSec: number;
+  maxTimerSec: number;
+  strikeCooldownSec: number;
+  strikes: TribulationStrike[];
+}
+
 export interface RunSummary {
   victory: boolean;
   mode: GameMode;
   biomeId: BiomeId;
   firstClearBonusApplied?: boolean;
+  peakStage?: EvolutionStage;
+  tribulationsCleared?: number;
   score: number;
   wave: number;
   kills: number;

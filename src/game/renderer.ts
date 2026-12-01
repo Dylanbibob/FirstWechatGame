@@ -1,4 +1,5 @@
 import { BIOME_MAP, WORLD_CONFIG } from '../config/biomes';
+import { EVOLUTION_MAP } from '../config/evolution';
 import { BOSS_CONFIG, ENEMY_ARCHETYPES, TUNING } from '../config/params';
 import type { PlatformCanvas } from '../platform/types';
 import type { GameEngine } from './engine';
@@ -79,6 +80,11 @@ export class WorldRenderer {
     // 4. Charge Resonance Ring (under player & enemies)
     if (engine.player.charging) {
       this.drawChargeRing(ctx, engine, nowSec);
+    }
+
+    // 4b. Tribulation lightning telegraphs & bolts (world space)
+    if (engine.tribulation.active && engine.tribulation.strikes.length > 0) {
+      this.drawTribulationStrikes(ctx, engine, nowSec);
     }
 
     // 5. Shockwaves & ink smoke (behind characters)
@@ -552,20 +558,85 @@ export class WorldRenderer {
       ctx.stroke();
     }
 
-    const playerSprite = this.sprites?.get('player');
+    const stageCfg = EVOLUTION_MAP[p.evolutionStage];
+
+    // Stage-specific non-shadowBlur silhouette accent aura
+    if (p.evolutionStage === 1) {
+      ctx.save();
+      ctx.fillStyle = '#6ce6c1';
+      ctx.strokeStyle = '#0c0c10';
+      ctx.lineWidth = 1.2;
+      for (let i = 0; i < 2; i++) {
+        const a = nowSec * 3.1 + i * Math.PI;
+        const ox = Math.cos(a) * (p.radius + 10);
+        const oy = Math.sin(a) * (p.radius + 7);
+        ctx.beginPath();
+        ctx.arc(ox, oy, 2.4, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+      }
+      ctx.restore();
+    } else if (p.evolutionStage === 3) {
+      ctx.save();
+      ctx.fillStyle = '#68d5e8';
+      ctx.strokeStyle = '#ffd463';
+      ctx.lineWidth = 1.1;
+      for (let i = 0; i < 3; i++) {
+        const a = nowSec * 2.2 + (i * Math.PI * 2) / 3;
+        const ox = Math.cos(a) * (p.radius + 16);
+        const oy = Math.sin(a) * (p.radius + 14);
+        ctx.save();
+        ctx.translate(ox, oy);
+        ctx.rotate(a + Math.PI / 2);
+        ctx.beginPath();
+        ctx.moveTo(0, -4.5);
+        ctx.lineTo(2.2, 2.5);
+        ctx.lineTo(0, 4);
+        ctx.lineTo(-2.2, 2.5);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
+      }
+      ctx.restore();
+    } else if (p.evolutionStage === 4) {
+      ctx.save();
+      ctx.rotate(nowSec * 0.95);
+      ctx.strokeStyle = '#ffd463';
+      ctx.lineWidth = 1.5;
+      ctx.globalAlpha = 0.72;
+      const haloR = p.radius + 17;
+      for (let i = 0; i < 6; i++) {
+        const a0 = (i / 6) * Math.PI * 2 + 0.12;
+        ctx.beginPath();
+        ctx.arc(0, 0, haloR, a0, a0 + Math.PI * 0.22);
+        ctx.stroke();
+      }
+      ctx.fillStyle = '#fff3b8';
+      for (let i = 0; i < 4; i++) {
+        const a = (i / 4) * Math.PI * 2;
+        ctx.beginPath();
+        ctx.arc(Math.cos(a) * haloR, Math.sin(a) * haloR, 2, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+
+    const playerSprite =
+      this.sprites?.get(stageCfg.spriteKey) ?? this.sprites?.get('player');
     if (playerSprite) {
-      const sz = p.radius * 3.55;
+      const sz = TUNING.playerRadius * stageCfg.scaleVisual;
       this.drawSpriteFrame(
         ctx,
         playerSprite,
-        resolvePlayerFrame(p, nowSec),
+        resolvePlayerFrame(p, nowSec, playerSprite.frames),
         sz,
         p.flashFrames > 0,
         p.facing,
       );
       if (p.charging) {
         ctx.strokeStyle =
-          p.chargeRatio >= engine.getSweetSpotThreshold() ? '#ffd463' : '#6ce6c1';
+          p.chargeRatio >= engine.getSweetSpotThreshold() ? '#ffd463' : stageCfg.accentColor;
         ctx.lineWidth = 1.8;
         ctx.beginPath();
         ctx.arc(0, 0, p.radius + 3, 0, Math.PI * 2);
@@ -578,25 +649,98 @@ export class WorldRenderer {
       ctx.arc(0, 0, p.radius + 3, 0, Math.PI * 2);
       ctx.fill();
 
-      ctx.fillStyle = p.flashFrames > 0 ? '#ffffff' : p.charging ? '#6ce6c1' : '#f0e6cf';
-      ctx.strokeStyle = '#d8b366';
-      ctx.lineWidth = 2.2;
-      ctx.beginPath();
-      ctx.moveTo(0, -p.radius - 3);
-      ctx.lineTo(p.radius, 2);
-      ctx.lineTo(0, p.radius + 1);
-      ctx.lineTo(-p.radius, 2);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
+      if (p.evolutionStage === 1) {
+        ctx.fillStyle = p.flashFrames > 0 ? '#ffffff' : p.charging ? '#a2f6df' : '#6ce6c1';
+        ctx.strokeStyle = '#ffd463';
+        ctx.lineWidth = 2.2;
+        ctx.beginPath();
+        ctx.arc(0, 0, p.radius, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
 
-      ctx.fillStyle = p.charging && p.chargeRatio >= engine.getSweetSpotThreshold() ? '#ff5c47' : '#1b2029';
-      ctx.beginPath();
-      ctx.arc(0, 0, 4.2, 0, Math.PI * 2);
-      ctx.fill();
+        ctx.fillStyle = '#ffd463';
+        ctx.beginPath();
+        ctx.arc(0, 0, 4.5, 0, Math.PI * 2);
+        ctx.fill();
+      } else {
+        ctx.fillStyle = p.flashFrames > 0 ? '#ffffff' : p.charging ? '#6ce6c1' : '#f0e6cf';
+        ctx.strokeStyle = stageCfg.accentColor;
+        ctx.lineWidth = 2.2;
+        ctx.beginPath();
+        ctx.moveTo(0, -p.radius - 3);
+        ctx.lineTo(p.radius, 2);
+        ctx.lineTo(0, p.radius + 1);
+        ctx.lineTo(-p.radius, 2);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle =
+          p.charging && p.chargeRatio >= engine.getSweetSpotThreshold() ? '#ff5c47' : '#1b2029';
+        ctx.beginPath();
+        ctx.arc(0, 0, 4.2, 0, Math.PI * 2);
+        ctx.fill();
+      }
     }
 
     ctx.restore();
+  }
+
+  private drawTribulationStrikes(
+    ctx: CanvasRenderingContext2D,
+    engine: GameEngine,
+    nowSec: number,
+  ): void {
+    for (const st of engine.tribulation.strikes) {
+      ctx.save();
+      ctx.translate(st.x, st.y);
+      if (st.flashFrames > 0) {
+        const a = st.flashFrames / 14;
+        ctx.globalAlpha = a;
+        ctx.fillStyle = 'rgba(255, 212, 99, 0.28)';
+        ctx.beginPath();
+        ctx.arc(0, 0, st.radius, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.strokeStyle = '#ffd463';
+        ctx.lineWidth = 14;
+        ctx.beginPath();
+        ctx.moveTo(0, -240);
+        ctx.lineTo(0, 0);
+        ctx.stroke();
+
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 4.5;
+        ctx.beginPath();
+        ctx.moveTo(-4, -240);
+        ctx.lineTo(3, -150);
+        ctx.lineTo(-3, -75);
+        ctx.lineTo(0, 0);
+        ctx.stroke();
+      } else {
+        const prog = 1 - st.warnFrames / Math.max(1, st.maxWarnFrames);
+        const urgent = st.warnFrames < 18;
+        ctx.fillStyle = urgent ? 'rgba(255, 92, 71, 0.2)' : 'rgba(255, 164, 79, 0.11)';
+        ctx.beginPath();
+        ctx.arc(0, 0, st.radius, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.strokeStyle = urgent ? '#ff5c47' : '#ffd463';
+        ctx.lineWidth = urgent ? 2.4 : 1.7;
+        ctx.setLineDash([7, 5]);
+        ctx.beginPath();
+        ctx.arc(0, 0, st.radius, nowSec * 1.4, nowSec * 1.4 + Math.PI * 2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        ctx.strokeStyle = 'rgba(255, 212, 99, 0.75)';
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.arc(0, 0, Math.max(4, st.radius * prog), 0, Math.PI * 2);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
   }
 
   private drawEnemy(

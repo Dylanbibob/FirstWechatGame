@@ -84,7 +84,13 @@ const mockWx = {
       _src: '',
       set src(val) {
         this._src = val;
-        if (String(val).includes('player.png')) {
+        if (String(val).includes('player-orb.png')) {
+          this.width = 384;
+          this.height = 128;
+        } else if (String(val).includes('player-sword.png') || String(val).includes('player-immortal.png')) {
+          this.width = 512;
+          this.height = 128;
+        } else if (String(val).includes('player.png')) {
           this.width = 640;
           this.height = 128;
         } else if (String(val).includes('enemy-moth.png')) {
@@ -243,8 +249,8 @@ for (let i = 0; i < 180; i++) {
 if (drawCalls < 500) {
   throw new Error(`Expected rich Canvas 2D draw calls, got only ${drawCalls}`);
 }
-if (imagesLoaded < 22) {
-  throw new Error(`Expected 22 visual assets (7 sprite sheets + 5 biome tiles + 10 props) to load via wx.createImage, got ${imagesLoaded}`);
+if (imagesLoaded < 25) {
+  throw new Error(`Expected 25 visual assets (10 sprite sheets + 5 biome tiles + 10 props) to load via wx.createImage, got ${imagesLoaded}`);
 }
 
 console.log(

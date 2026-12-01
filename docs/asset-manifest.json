@@ -255,6 +255,114 @@
         "technical_checks_passed": true,
         "approved_by": "Milestone 3 Option C QA Gate"
       }
+    },
+    {
+      "id": "player-orb",
+      "role": "Stage 1 Evolution Form (太初灵珠)",
+      "path": "public/assets/sprites/player-orb.png",
+      "status": "approved",
+      "technical": {
+        "dimensions": "384x128",
+        "alpha": true,
+        "bytes": 49510,
+        "anchor": "center",
+        "frames": 3,
+        "frame_map": ["idle_a", "idle_b", "charge"],
+        "filtering": "linear"
+      },
+      "visual_locks": [
+        "guofeng-ink-cel-shading",
+        "bold-dark-ink-outline",
+        "sky-cyan-gold-bagua-core",
+        "no-green-interior"
+      ],
+      "source": {
+        "kind": "ai-generated",
+        "url_or_tool": "image-generator + scripts/process-sprites.py",
+        "creator": "FirstWechatGame pipeline",
+        "created_at": "2026-12-01",
+        "license": "project-owned clean-room original",
+        "attribution": "Generated for 《灵阵破煞》 Phase 2",
+        "prompt_or_source_record": "3-frame spirit orb strip seeded from player-orb-raw: idle_a, idle_b float, crackling charge"
+      },
+      "verification": {
+        "native_scale_reviewed": true,
+        "in_engine_reviewed": true,
+        "technical_checks_passed": true,
+        "approved_by": "Phase 2 Raster QA Gate"
+      }
+    },
+    {
+      "id": "player-sword",
+      "role": "Stage 3 Evolution Form (御剑道君)",
+      "path": "public/assets/sprites/player-sword.png",
+      "status": "approved",
+      "technical": {
+        "dimensions": "512x128",
+        "alpha": true,
+        "bytes": 59254,
+        "anchor": "center",
+        "frames": 4,
+        "frame_map": ["idle_a", "idle_b", "charge", "release"],
+        "filtering": "linear"
+      },
+      "visual_locks": [
+        "seed-player-raw",
+        "three-flying-swords-silhouette",
+        "bold-dark-ink-outline",
+        "3-quarter-top-down-view"
+      ],
+      "source": {
+        "kind": "ai-generated",
+        "url_or_tool": "image-generator + scripts/process-sprites.py",
+        "creator": "FirstWechatGame pipeline",
+        "created_at": "2026-12-01",
+        "license": "project-owned clean-room original",
+        "attribution": "Generated for 《灵阵破煞》 Phase 2",
+        "prompt_or_source_record": "4-frame Sword Lord strip seeded from player-raw: idle_a, idle_b float, sword-mudra charge, sword-qi fan release"
+      },
+      "verification": {
+        "native_scale_reviewed": true,
+        "in_engine_reviewed": true,
+        "technical_checks_passed": true,
+        "approved_by": "Phase 2 Raster QA Gate"
+      }
+    },
+    {
+      "id": "player-immortal",
+      "role": "Stage 4 Evolution Form (九天仙尊)",
+      "path": "public/assets/sprites/player-immortal.png",
+      "status": "approved",
+      "technical": {
+        "dimensions": "512x128",
+        "alpha": true,
+        "bytes": 68714,
+        "anchor": "center",
+        "frames": 4,
+        "frame_map": ["idle_a", "idle_b", "charge", "release"],
+        "filtering": "linear"
+      },
+      "visual_locks": [
+        "seed-player-raw",
+        "nine-palace-bagua-halo-silhouette",
+        "bold-dark-ink-outline",
+        "3-quarter-top-down-view"
+      ],
+      "source": {
+        "kind": "ai-generated",
+        "url_or_tool": "image-generator + scripts/process-sprites.py",
+        "creator": "FirstWechatGame pipeline",
+        "created_at": "2026-12-01",
+        "license": "project-owned clean-room original",
+        "attribution": "Generated for 《灵阵破煞》 Phase 2",
+        "prompt_or_source_record": "4-frame Celestial Sovereign strip seeded from player-raw: idle_a, idle_b levitation, golden-lotus lightning charge, flared Bagua halo release"
+      },
+      "verification": {
+        "native_scale_reviewed": true,
+        "in_engine_reviewed": true,
+        "technical_checks_passed": true,
+        "approved_by": "Phase 2 Raster QA Gate"
+      }
     }
   ]
 }
