@@ -363,6 +363,229 @@
         "technical_checks_passed": true,
         "approved_by": "Phase 2 Raster QA Gate"
       }
+    },
+    {
+      "id": "world-objects",
+      "role": "World interactive entities, title start seal, flying sword projectile & spirit decoy atlas",
+      "path": "public/assets/sprites/world-objects.png",
+      "status": "approved",
+      "technical": {
+        "dimensions": "768x128",
+        "alpha": true,
+        "bytes": 85118,
+        "anchor": "center",
+        "frames": 6,
+        "frame_map": ["seal_start", "event_spring", "event_ore_full", "event_ore_cracked", "proj_sword", "entity_decoy"],
+        "filtering": "linear"
+      },
+      "visual_locks": ["guofeng-ink-cel-shading", "bold-dark-ink-outline", "no-green-interior", "no-baked-text"],
+      "source": {
+        "kind": "ai-generated",
+        "url_or_tool": "image-generator + scripts/process-ui-assets.py",
+        "creator": "FirstWechatGame pipeline",
+        "created_at": "2026-12-01",
+        "license": "project-owned clean-room original",
+        "attribution": "Generated for 《灵阵破煞》 Complete Art Pass",
+        "prompt_or_source_record": "6-cell 128px horizontal atlas: title seal stone, sky-cyan lotus spring basin, crimson spirit ore full & cracked, right-pointing crystal flying sword, astral spirit decoy seeded from player-raw"
+      },
+      "verification": {
+        "native_scale_reviewed": true,
+        "in_engine_reviewed": true,
+        "technical_checks_passed": true,
+        "approved_by": "create-game-assets QA Gate"
+      }
+    },
+    {
+      "id": "forge-furnaces",
+      "role": "3-tier Forge cauldrons (凡火炉 / 赤炎炉 / 仙雷炉)",
+      "path": "public/assets/ui/forge-furnaces.png",
+      "status": "approved",
+      "technical": {
+        "dimensions": "384x128",
+        "alpha": true,
+        "bytes": 42754,
+        "anchor": "center",
+        "frames": 3,
+        "frame_map": ["mortal", "crimson", "celestial"],
+        "filtering": "linear"
+      },
+      "visual_locks": ["seed-furnace-mortal", "guofeng-ink-cel-shading", "bold-dark-ink-outline", "no-green-interior"],
+      "source": {
+        "kind": "ai-generated",
+        "url_or_tool": "image-generator + scripts/process-ui-assets.py",
+        "creator": "FirstWechatGame pipeline",
+        "created_at": "2026-12-01",
+        "license": "project-owned clean-room original",
+        "attribution": "Generated for 《灵阵破煞》 Complete Art Pass",
+        "prompt_or_source_record": "3-tier cauldron strip seeded from furnace-mortal-raw: bronze mortal, dragon-ear crimson, lightning violet celestial"
+      },
+      "verification": {
+        "native_scale_reviewed": true,
+        "in_engine_reviewed": true,
+        "technical_checks_passed": true,
+        "approved_by": "create-game-assets QA Gate"
+      }
+    },
+    {
+      "id": "materials",
+      "role": "5 currency & forging resource icons (灵石 / 玄铁 / 赤晶 / 妖王内丹 / 护炉符)",
+      "path": "public/assets/ui/materials.png",
+      "status": "approved",
+      "technical": {
+        "dimensions": "480x96",
+        "alpha": true,
+        "bytes": 41478,
+        "anchor": "center",
+        "frames": 5,
+        "frame_map": ["stone", "iron", "crystal", "core", "charm"],
+        "filtering": "linear"
+      },
+      "visual_locks": ["guofeng-ink-cel-shading", "bold-dark-ink-outline", "no-green-interior", "no-baked-text"],
+      "source": {
+        "kind": "ai-generated",
+        "url_or_tool": "image-generator + scripts/process-ui-assets.py",
+        "creator": "FirstWechatGame pipeline",
+        "created_at": "2026-12-01",
+        "license": "project-owned clean-room original",
+        "attribution": "Generated for 《灵阵破煞》 Complete Art Pass",
+        "prompt_or_source_record": "Valley-sliced from materials-sheet-raw 3x2 sheet into 5x96px icons"
+      },
+      "verification": {
+        "native_scale_reviewed": true,
+        "in_engine_reviewed": true,
+        "technical_checks_passed": true,
+        "approved_by": "create-game-assets QA Gate"
+      }
+    },
+    {
+      "id": "artifacts",
+      "role": "All 15 craftable & collectible Xianxia artifacts (5 Disks, 5 Robes, 5 Orbs)",
+      "path": "public/assets/ui/artifacts.png",
+      "status": "approved",
+      "technical": {
+        "dimensions": "480x288",
+        "alpha": true,
+        "bytes": 131219,
+        "anchor": "center",
+        "frames": 15,
+        "frame_map": [
+          "disk_bamboo", "disk_jade", "disk_sword", "disk_thunder", "disk_celestial",
+          "robe_linen", "robe_cloud", "robe_bell", "robe_shadow", "robe_dragon",
+          "orb_dew", "orb_amber", "orb_crimson", "orb_magnet", "orb_taiji"
+        ],
+        "filtering": "linear"
+      },
+      "visual_locks": ["guofeng-ink-cel-shading", "bold-dark-ink-outline", "rarity-color-ladder", "no-green-interior"],
+      "source": {
+        "kind": "ai-generated",
+        "url_or_tool": "image-generator + scripts/process-ui-assets.py",
+        "creator": "FirstWechatGame pipeline",
+        "created_at": "2026-12-01",
+        "license": "project-owned clean-room original",
+        "attribution": "Generated for 《灵阵破煞》 Complete Art Pass",
+        "prompt_or_source_record": "3 coherent rarity families (disks, robes, orbs) valley-sliced into 5x3 grid of 96x96 icons"
+      },
+      "verification": {
+        "native_scale_reviewed": true,
+        "in_engine_reviewed": true,
+        "technical_checks_passed": true,
+        "approved_by": "create-game-assets QA Gate"
+      }
+    },
+    {
+      "id": "skills-meta",
+      "role": "All 12 in-run martial skills & 6 permanent spirit root talent emblems",
+      "path": "public/assets/ui/skills-meta.png",
+      "status": "approved",
+      "technical": {
+        "dimensions": "576x288",
+        "alpha": true,
+        "bytes": 169231,
+        "anchor": "center",
+        "frames": 18,
+        "frame_map": [
+          "sword_echo", "spirit_vortex", "bullet_needle", "thunder_chain", "golden_window", "swift_step",
+          "blood_tribulation", "golden_bell", "ink_decoy", "armor_pierce", "quick_gather", "stone_magnet",
+          "qihai", "juling", "zhenwei", "shenfa", "lingmai", "jiyuan"
+        ],
+        "filtering": "linear"
+      },
+      "visual_locks": ["guofeng-ink-cel-shading", "bold-dark-ink-outline", "no-green-interior", "no-baked-text"],
+      "source": {
+        "kind": "ai-generated",
+        "url_or_tool": "image-generator + scripts/process-ui-assets.py",
+        "creator": "FirstWechatGame pipeline",
+        "created_at": "2026-12-01",
+        "license": "project-owned clean-room original",
+        "attribution": "Generated for 《灵阵破煞》 Complete Art Pass",
+        "prompt_or_source_record": "Valley-sliced from skills-row1, skills-row2, meta-roots 3x2 sheets into 6x3 grid of 96x96 icons"
+      },
+      "verification": {
+        "native_scale_reviewed": true,
+        "in_engine_reviewed": true,
+        "technical_checks_passed": true,
+        "approved_by": "create-game-assets QA Gate"
+      }
+    },
+    {
+      "id": "app-icon-512",
+      "role": "Store icon & browser favicon",
+      "path": "public/assets/brand/app-icon-512.png",
+      "status": "approved",
+      "technical": {
+        "dimensions": "512x512",
+        "alpha": false,
+        "bytes": 440863,
+        "anchor": "center",
+        "frames": 1,
+        "filtering": "linear"
+      },
+      "visual_locks": ["seed-player-raw", "guofeng-ink-cel-shading", "no-baked-text"],
+      "source": {
+        "kind": "ai-generated",
+        "url_or_tool": "image-generator + scripts/process-ui-assets.py",
+        "creator": "FirstWechatGame pipeline",
+        "created_at": "2026-12-01",
+        "license": "project-owned clean-room original",
+        "attribution": "Generated for 《灵阵破煞》 Complete Art Pass",
+        "prompt_or_source_record": "Square hero emblem seeded from player-raw with golden Bagua ring on deep obsidian twilight background"
+      },
+      "verification": {
+        "native_scale_reviewed": true,
+        "in_engine_reviewed": true,
+        "technical_checks_passed": true,
+        "approved_by": "create-game-assets QA Gate"
+      }
+    },
+    {
+      "id": "share-card",
+      "role": "WeChat Mini Game 5:4 social share preview card",
+      "path": "public/assets/brand/share-card.jpg",
+      "status": "approved",
+      "technical": {
+        "dimensions": "500x400",
+        "alpha": false,
+        "bytes": 58604,
+        "anchor": "center",
+        "frames": 1,
+        "filtering": "linear"
+      },
+      "visual_locks": ["seed-player-raw", "guofeng-ink-cel-shading", "no-baked-text"],
+      "source": {
+        "kind": "ai-generated",
+        "url_or_tool": "image-generator + scripts/process-ui-assets.py",
+        "creator": "FirstWechatGame pipeline",
+        "created_at": "2026-12-01",
+        "license": "project-owned clean-room original",
+        "attribution": "Generated for 《灵阵破煞》 Complete Art Pass",
+        "prompt_or_source_record": "Battle scene illustration over carved Bagua altar seeded from player-raw, cropped 5:4 at 500x400 progressive JPEG"
+      },
+      "verification": {
+        "native_scale_reviewed": true,
+        "in_engine_reviewed": true,
+        "technical_checks_passed": true,
+        "approved_by": "create-game-assets QA Gate"
+      }
     }
   ]
 }

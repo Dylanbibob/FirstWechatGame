@@ -12,7 +12,7 @@ export class GameApp {
   private platform: PlatformAdapter;
   private spriteBank = new SpriteBank();
   private worldRenderer: WorldRenderer;
-  private uiRenderer = new UiRenderer();
+  private uiRenderer: UiRenderer;
   private ctx: CanvasRenderingContext2D;
   private rafId: number | null = null;
   private lastMs = 0;
@@ -29,6 +29,7 @@ export class GameApp {
 
     this.spriteBank.preload(platform);
     this.worldRenderer = new WorldRenderer(this.spriteBank);
+    this.uiRenderer = new UiRenderer(this.spriteBank);
 
     const saveManager = new SaveManager(platform);
     const audio = new SynthAudio(platform, saveManager.getData().muted);

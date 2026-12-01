@@ -53,3 +53,42 @@
 ## Visual Target
 - **Approved seed/reference path**: `assets-raw/characters/player-raw.png` (and normalized `public/assets/sprites/player.png`)
 - **Approval owner/date**: Milestone 3 Character Asset Pipeline (`2026-12-01`)
+
+---
+
+## Expanded Asset Families Contract (World Objects, Forge, Artifacts, Skills & Launch)
+
+All expanded families keep the exact Guofeng cel-shaded `#0c0c10` bold-ink style, zero green interior hues (for chroma-key integrity), zero baked text/characters, and true RGBA alpha (except 5:4 share banner & 512 app icon).
+
+### 1. World Combat Objects (`public/assets/sprites/world-objects.png`)
+- **Canvas**: `768×128` RGBA PNG, 6 cells × `128×128` horizontal strip, center-anchored:
+  - `[0] seal-start`: Ornate octagonal obsidian-vermilion-gold Bagua ancient talisman stone seal with crimson glowing core (NO text).
+  - `[1] event-spring`: Carved ivory-jade stone lotus fountain basin filled with glowing sky-cyan spirit water and gold Bagua rim engravings (overhead 3/4 view).
+  - `[2] event-ore-full`: Jagged obsidian-charcoal rock cluster studded with vivid crimson-vermilion & warm-gold spirit crystals.
+  - `[3] event-ore-cracked`: Same crystal cluster split open by glowing golden-white stress fractures just before shattering.
+  - `[4] proj-sword`: Horizontal flying spirit sword pointing **strictly RIGHT (`0 rad`)** with sky-cyan crystal blade and golden hilt/streak.
+  - `[5] entity-decoy`: Ethereal royal-violet & sky-cyan astral phantom decoy silhouette derived from `player-raw`, bearing a crisp golden chest talisman.
+
+### 2. Forge Furnaces (`public/assets/ui/forge-furnaces.png`)
+- **Canvas**: `384×128` RGBA PNG, 3 cells × `128×128`:
+  - `[0] mortal` (凡火炉), `[1] crimson` (赤炎炉), `[2] celestial` (仙雷炉) — front 3/4 cauldron progression anchored bottom-center.
+
+### 3. Currency & Forging Materials (`public/assets/ui/materials.png`)
+- **Canvas**: `480×96` RGBA PNG, 5 cells × `96×96`:
+  - `[0] stone` (灵石), `[1] iron` (玄铁), `[2] crystal` (赤晶), `[3] core` (妖王内丹), `[4] charm` (护炉符).
+
+### 4. Artifacts Atlas (`public/assets/ui/artifacts.png`)
+- **Canvas**: `480×288` RGBA PNG, `5 cols × 3 rows` grid of `96×96` centered emblem icons matching exact `ARTIFACT_DEFS` order:
+  - **Row 0 (`disk`)**: `[0] disk_bamboo`, `[1] disk_jade`, `[2] disk_sword`, `[3] disk_thunder`, `[4] disk_celestial`
+  - **Row 1 (`robe`)**: `[5] robe_linen`, `[6] robe_cloud`, `[7] robe_bell`, `[8] robe_shadow`, `[9] robe_dragon`
+  - **Row 2 (`orb`)**: `[10] orb_dew`, `[11] orb_amber`, `[12] orb_crimson`, `[13] orb_magnet`, `[14] orb_taiji`
+
+### 5. Skills & Meta Roots Atlas (`public/assets/ui/skills-meta.png`)
+- **Canvas**: `576×288` RGBA PNG, `6 cols × 3 rows` grid of `96×96` centered emblem icons:
+  - **Row 0 (`SKILL_DEFS[0..5]`)**: `sword_echo`, `spirit_vortex`, `bullet_needle`, `thunder_chain`, `golden_window`, `swift_step`
+  - **Row 1 (`SKILL_DEFS[6..11]`)**: `blood_tribulation`, `golden_bell`, `ink_decoy`, `armor_pierce`, `quick_gather`, `stone_magnet`
+  - **Row 2 (`META_UPGRADES[0..5]`)**: `qihai`, `juling`, `zhenwei`, `shenfa`, `lingmai`, `jiyuan`
+
+### 6. WeChat Brand & Share Artworks
+- `public/assets/brand/app-icon-512.png`: `512×512` RGB PNG square store/favicon hero artwork (no baked text).
+- `public/assets/brand/share-card.jpg`: `500×400` 5:4 landscape WeChat social share card illustration (no baked text).

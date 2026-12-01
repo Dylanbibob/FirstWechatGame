@@ -1,9 +1,16 @@
 import { describe, expect, it, vi } from 'vitest';
 import { SynthAudio } from '../audio/SynthAudio';
+import { ARTIFACT_DEFS } from '../config/artifacts';
+import { META_UPGRADES } from '../config/metaUpgrades';
 import { ENEMY_ARCHETYPES } from '../config/params';
+import { SKILL_DEFS } from '../config/skills';
 import { GameEngine } from '../game/engine';
 import {
   ARCHETYPE_TO_SPRITE,
+  ARTIFACT_INDEX,
+  ATLAS_META,
+  META_INDEX,
+  SKILL_INDEX,
   SPRITE_META,
   SpriteBank,
   resolveBossFrame,
@@ -349,5 +356,48 @@ describe('角色静态关键帧雪碧图与状态映射测试', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it('SpriteBank 加载 5 套界面与世界实体图集并对齐 15 法宝 / 12 功法 / 6 灵根索引', async () => {
+    expect(ARTIFACT_DEFS.map((d) => ARTIFACT_INDEX[d.id])).toEqual(
+      ARTIFACT_DEFS.map((_, i) => i),
+    );
+    expect(SKILL_DEFS.map((d) => SKILL_INDEX[d.id])).toEqual(
+      SKILL_DEFS.map((_, i) => i),
+    );
+    expect(META_UPGRADES.map((d) => META_INDEX[d.id])).toEqual([12, 13, 14, 15, 16, 17]);
+
+    const { adapter } = createSpriteTestPlatform({
+      [ATLAS_META.world_objects.path]: { w: 768, h: 128 },
+      [ATLAS_META.forge_furnaces.path]: { w: 384, h: 128 },
+      [ATLAS_META.materials.path]: { w: 480, h: 96 },
+      [ATLAS_META.artifacts.path]: { w: 480, h: 288 },
+      [ATLAS_META.skills_meta.path]: { w: 576, h: 288 },
+    });
+
+    const bank = new SpriteBank();
+    bank.preload(adapter);
+    await Promise.resolve();
+    await Promise.resolve();
+
+    const wo = bank.getAtlas('world_objects');
+    expect(wo?.cols).toBe(6);
+    expect(wo?.cellWidth).toBe(128);
+    expect(wo?.flashMask).not.toBeNull();
+
+    const ff = bank.getAtlas('forge_furnaces');
+    expect(ff?.cols).toBe(3);
+    expect(ff?.cellWidth).toBe(128);
+
+    const art = bank.getAtlas('artifacts');
+    expect(art?.cols).toBe(5);
+    expect(art?.rows).toBe(3);
+    expect(art?.cellWidth).toBe(96);
+    expect(art?.cellHeight).toBe(96);
+
+    const sm = bank.getAtlas('skills_meta');
+    expect(sm?.cols).toBe(6);
+    expect(sm?.rows).toBe(3);
+    expect(sm?.cellWidth).toBe(96);
   });
 });

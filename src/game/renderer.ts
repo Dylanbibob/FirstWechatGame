@@ -5,6 +5,9 @@ import type { PlatformCanvas } from '../platform/types';
 import type { GameEngine } from './engine';
 import {
   ARCHETYPE_TO_SPRITE,
+  MATERIAL_INDEX,
+  WORLD_OBJECT_INDEX,
+  drawAtlasIcon,
   resolveBossFrame,
   resolveEnemyFrame,
   resolvePlayerFrame,
@@ -350,25 +353,33 @@ export class WorldRenderer {
     ctx.fill();
 
     // Seal body
-    ctx.fillStyle = '#241818';
-    ctx.strokeStyle = locked ? '#ffd463' : '#e05347';
-    ctx.lineWidth = locked ? 3.5 : 2.5;
-    ctx.beginPath();
-    for (let i = 0; i < 8; i++) {
-      const a = (i / 8) * Math.PI * 2 + Math.PI / 8;
-      const px = Math.cos(a) * r;
-      const py = Math.sin(a) * r;
-      if (i === 0) ctx.moveTo(px, py);
-      else ctx.lineTo(px, py);
+    const worldAtlas = this.sprites?.getAtlas('world_objects');
+    if (worldAtlas) {
+      drawAtlasIcon(ctx, worldAtlas, WORLD_OBJECT_INDEX.seal, 0, 0, r * 2.25);
+    } else {
+      ctx.fillStyle = '#241818';
+      ctx.strokeStyle = locked ? '#ffd463' : '#e05347';
+      ctx.lineWidth = locked ? 3.5 : 2.5;
+      ctx.beginPath();
+      for (let i = 0; i < 8; i++) {
+        const a = (i / 8) * Math.PI * 2 + Math.PI / 8;
+        const px = Math.cos(a) * r;
+        const py = Math.sin(a) * r;
+        if (i === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      }
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
     }
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
 
-    ctx.fillStyle = locked ? '#fff2bd' : '#f4dfd0';
-    ctx.font = 'bold 17px "PingFang SC", "Microsoft YaHei", sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
+    ctx.font = 'bold 17px "PingFang SC", "Microsoft YaHei", sans-serif';
+    ctx.fillStyle = 'rgba(12, 12, 16, 0.85)';
+    ctx.fillText('破阵', 1.2, -7.8);
+    ctx.fillText('开局', 1.2, 13.2);
+    ctx.fillStyle = locked ? '#fff2bd' : '#f4dfd0';
     ctx.fillText('破阵', 0, -9);
     ctx.fillText('开局', 0, 12);
 
@@ -1019,6 +1030,7 @@ export class WorldRenderer {
     vh: number,
     nowSec: number,
   ): void {
+    const worldAtlas = this.sprites?.getAtlas('world_objects');
     for (const ev of engine.worldEvents) {
       if (!this.isInView(ev.x, ev.y, ev.radius + 24, camX, camY, vw, vh)) continue;
       ctx.save();
@@ -1033,6 +1045,18 @@ export class WorldRenderer {
         ctx.arc(0, 0, r, 0, Math.PI * 2);
         ctx.fill();
 
+        if (worldAtlas) {
+          drawAtlasIcon(ctx, worldAtlas, WORLD_OBJECT_INDEX.spring, 0, 0, r * 1.45, {
+            alpha: engine.playerInSpring ? 0.96 : 0.85,
+          });
+        } else {
+          ctx.strokeStyle = 'rgba(176, 250, 232, 0.45)';
+          ctx.lineWidth = 1.2;
+          ctx.beginPath();
+          ctx.arc(0, 0, r * 0.62, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+
         ctx.strokeStyle = engine.playerInSpring ? '#6ce6c1' : 'rgba(89, 210, 176, 0.65)';
         ctx.lineWidth = 2;
         ctx.setLineDash([7, 5]);
@@ -1040,12 +1064,6 @@ export class WorldRenderer {
         ctx.arc(0, 0, r, nowSec * 0.6, nowSec * 0.6 + Math.PI * 2);
         ctx.stroke();
         ctx.setLineDash([]);
-
-        ctx.strokeStyle = 'rgba(176, 250, 232, 0.45)';
-        ctx.lineWidth = 1.2;
-        ctx.beginPath();
-        ctx.arc(0, 0, r * 0.62, 0, Math.PI * 2);
-        ctx.stroke();
 
         ctx.fillStyle = '#9ef5dd';
         ctx.font = 'bold 11px "PingFang SC", sans-serif';
@@ -1060,27 +1078,35 @@ export class WorldRenderer {
         ctx.ellipse(0, r * 0.55, r * 0.85, r * 0.35, 0, 0, Math.PI * 2);
         ctx.fill();
 
-        ctx.fillStyle = flash ? '#ffffff' : '#632928';
-        ctx.strokeStyle = '#ffd463';
-        ctx.lineWidth = 2;
-        ctx.beginPath();
-        ctx.moveTo(0, -r);
-        ctx.lineTo(r * 0.88, -r * 0.25);
-        ctx.lineTo(r * 0.72, r * 0.72);
-        ctx.lineTo(-r * 0.72, r * 0.72);
-        ctx.lineTo(-r * 0.88, -r * 0.25);
-        ctx.closePath();
-        ctx.fill();
-        ctx.stroke();
+        if (worldAtlas) {
+          const oreIdx =
+            ev.hp < ev.maxHp
+              ? WORLD_OBJECT_INDEX.ore_cracked
+              : WORLD_OBJECT_INDEX.ore_full;
+          drawAtlasIcon(ctx, worldAtlas, oreIdx, 0, -2, r * 2.55, { useFlash: flash });
+        } else {
+          ctx.fillStyle = flash ? '#ffffff' : '#632928';
+          ctx.strokeStyle = '#ffd463';
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.moveTo(0, -r);
+          ctx.lineTo(r * 0.88, -r * 0.25);
+          ctx.lineTo(r * 0.72, r * 0.72);
+          ctx.lineTo(-r * 0.72, r * 0.72);
+          ctx.lineTo(-r * 0.88, -r * 0.25);
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
 
-        ctx.fillStyle = flash ? '#ffffff' : '#ff7b5c';
-        ctx.beginPath();
-        ctx.moveTo(0, -r * 0.72);
-        ctx.lineTo(r * 0.42, 0);
-        ctx.lineTo(0, r * 0.42);
-        ctx.lineTo(-r * 0.42, 0);
-        ctx.closePath();
-        ctx.fill();
+          ctx.fillStyle = flash ? '#ffffff' : '#ff7b5c';
+          ctx.beginPath();
+          ctx.moveTo(0, -r * 0.72);
+          ctx.lineTo(r * 0.42, 0);
+          ctx.lineTo(0, r * 0.42);
+          ctx.lineTo(-r * 0.42, 0);
+          ctx.closePath();
+          ctx.fill();
+        }
 
         ctx.fillStyle = '#ffd463';
         ctx.font = 'bold 11px "PingFang SC", sans-serif';
@@ -1264,6 +1290,16 @@ export class WorldRenderer {
   }
 
   private drawNeedles(ctx: CanvasRenderingContext2D, engine: GameEngine): void {
+    const worldAtlas = this.sprites?.getAtlas('world_objects');
+    if (worldAtlas) {
+      for (const n of engine.needles) {
+        const ang = Math.atan2(n.vy, n.vx);
+        drawAtlasIcon(ctx, worldAtlas, WORLD_OBJECT_INDEX.sword, n.x, n.y, 28, {
+          rotation: ang,
+        });
+      }
+      return;
+    }
     ctx.strokeStyle = '#ff964f';
     ctx.lineWidth = 2.5;
     for (const n of engine.needles) {
@@ -1284,8 +1320,14 @@ export class WorldRenderer {
     vw: number,
     vh: number,
   ): void {
+    const matAtlas = this.sprites?.getAtlas('materials');
     for (const orb of engine.pickups) {
       if (!this.isInView(orb.x, orb.y, 14, camX, camY, vw, vh)) continue;
+      if (orb.stones > 0 && matAtlas) {
+        const sz = 15 + Math.sin(nowSec * 9 + orb.x) * 1.4;
+        drawAtlasIcon(ctx, matAtlas, MATERIAL_INDEX.stone, orb.x, orb.y, sz);
+        continue;
+      }
       const r = 4.5 + Math.sin(nowSec * 9 + orb.x) * 0.8;
       ctx.fillStyle = orb.stones > 0 ? '#ffd463' : '#59d2b0';
       ctx.beginPath();
@@ -1303,15 +1345,19 @@ export class WorldRenderer {
     engine: GameEngine,
     nowSec: number,
   ): void {
+    const worldAtlas = this.sprites?.getAtlas('world_objects');
     for (const d of engine.decoys) {
-      const alpha = Math.min(1, d.lifeFrames / 30) * 0.7;
+      const alpha = Math.min(1, d.lifeFrames / 30) * 0.78;
       ctx.save();
       ctx.globalAlpha = alpha;
       ctx.strokeStyle = '#c29bff';
       ctx.lineWidth = 2;
       ctx.beginPath();
-      ctx.arc(d.x, d.y, 12 + Math.sin(nowSec * 12) * 2, 0, Math.PI * 2);
+      ctx.arc(d.x, d.y, 14 + Math.sin(nowSec * 12) * 2, 0, Math.PI * 2);
       ctx.stroke();
+      if (worldAtlas) {
+        drawAtlasIcon(ctx, worldAtlas, WORLD_OBJECT_INDEX.decoy, d.x, d.y, 44, { alpha });
+      }
       ctx.restore();
     }
   }

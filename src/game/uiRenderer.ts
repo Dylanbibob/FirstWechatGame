@@ -6,11 +6,18 @@ import { SKILL_MAP } from '../config/skills';
 import type { GameEngine } from './engine';
 import { getCodexCount } from './forge';
 import { ForgeUiRenderer, drawRoundRect } from './forgeUiRenderer';
+import { META_INDEX, SKILL_INDEX, drawAtlasIcon, type SpriteBank } from './sprites';
 import type { Rect, UiButtonHitbox } from './types';
 
 export class UiRenderer {
   private hitboxes: UiButtonHitbox[] = [];
-  private forgeUi = new ForgeUiRenderer();
+  private sprites: SpriteBank | null;
+  private forgeUi: ForgeUiRenderer;
+
+  constructor(sprites: SpriteBank | null = null) {
+    this.sprites = sprites;
+    this.forgeUi = new ForgeUiRenderer(sprites);
+  }
 
   render(ctx: CanvasRenderingContext2D, engine: GameEngine): void {
     this.hitboxes = [];
@@ -439,20 +446,34 @@ export class UiRenderer {
       this.hitboxes.push({ id: `pick_skill_${idx}`, rect });
       drawRoundRect(ctx, drawRect, 12, '#1c1916', def.accent, 2);
 
+      const skillAtlas = this.sprites?.getAtlas('skills_meta');
+      const textX = skillAtlas ? drawRect.x + 74 : drawRect.x + 16;
+      if (skillAtlas) {
+        drawRoundRect(
+          ctx,
+          { x: drawRect.x + 12, y: drawRect.y + 17, w: 52, h: 52 },
+          10,
+          'rgba(12, 13, 18, 0.9)',
+          def.accent,
+          1.2,
+        );
+        drawAtlasIcon(ctx, skillAtlas, SKILL_INDEX[skillId], drawRect.x + 38, drawRect.y + 43, 42);
+      }
+
       ctx.textAlign = 'left';
       ctx.fillStyle = def.accent;
-      ctx.font = 'bold 17px "PingFang SC", "Microsoft YaHei", sans-serif';
-      ctx.fillText(`${def.name}  [第${nextRank}重]`, drawRect.x + 16, drawRect.y + 28);
+      ctx.font = 'bold 16px "PingFang SC", "Microsoft YaHei", sans-serif';
+      ctx.fillText(`${def.name}  [第${nextRank}重]`, textX, drawRect.y + 28);
 
       ctx.textAlign = 'right';
       ctx.fillStyle = 'rgba(255, 255, 255, 0.55)';
-      ctx.font = '12px "PingFang SC", sans-serif';
-      ctx.fillText(def.tag, drawRect.x + drawRect.w - 16, drawRect.y + 28);
+      ctx.font = '11px "PingFang SC", sans-serif';
+      ctx.fillText(def.tag, drawRect.x + drawRect.w - 14, drawRect.y + 28);
 
       ctx.textAlign = 'left';
       ctx.fillStyle = '#ebe1cc';
-      ctx.font = '13px "PingFang SC", "Microsoft YaHei", sans-serif';
-      ctx.fillText(def.describe(nextRank), drawRect.x + 16, drawRect.y + 58);
+      ctx.font = '12px "PingFang SC", "Microsoft YaHei", sans-serif';
+      ctx.fillText(def.describe(nextRank), textX, drawRect.y + 57);
     });
 
     if (!draft.rerolled) {
@@ -710,14 +731,21 @@ export class UiRenderer {
         canBuy ? 'rgba(255, 212, 99, 0.55)' : 'rgba(255, 255, 255, 0.14)',
       );
 
+      const metaAtlas = this.sprites?.getAtlas('skills_meta');
+      const textX = metaAtlas ? 72 : 32;
+      if (metaAtlas) {
+        const iconSz = Math.min(40, rowH - 10);
+        drawAtlasIcon(ctx, metaAtlas, META_INDEX[def.id], 46, y + rowH / 2, iconSz);
+      }
+
       ctx.textAlign = 'left';
       ctx.fillStyle = '#f2e6cf';
       ctx.font = 'bold 14px "PingFang SC", sans-serif';
-      ctx.fillText(`${def.name} (${lv}/${def.maxLevel})`, 32, y + Math.round(rowH * 0.34));
+      ctx.fillText(`${def.name} (${lv}/${def.maxLevel})`, textX, y + Math.round(rowH * 0.34));
 
       ctx.fillStyle = 'rgba(229, 212, 178, 0.72)';
-      ctx.font = '11px "PingFang SC", sans-serif';
-      ctx.fillText(`${def.subtitle} · ${def.effectText(lv)}`, 32, y + Math.round(rowH * 0.7));
+      ctx.font = '10.5px "PingFang SC", sans-serif';
+      ctx.fillText(`${def.subtitle} · ${def.effectText(lv)}`, textX, y + Math.round(rowH * 0.7));
 
       const btnH = Math.min(40, rowH - 12);
       this.addButton(

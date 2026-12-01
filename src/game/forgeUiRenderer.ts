@@ -14,6 +14,13 @@ import {
 } from '../config/artifacts';
 import type { GameEngine } from './engine';
 import { canAffordCraft, getCodexCount, previewTemperOdds } from './forge';
+import {
+  ARTIFACT_INDEX,
+  FURNACE_INDEX,
+  MATERIAL_INDEX,
+  drawAtlasIcon,
+  type SpriteBank,
+} from './sprites';
 import type { Rect } from './types';
 
 export type ButtonAddFn = (
@@ -65,7 +72,17 @@ export function drawArtifactIcon(
   cy: number,
   size: number,
   unlocked: boolean,
+  sprites: SpriteBank | null = null,
 ): void {
+  const atlas = sprites?.getAtlas('artifacts');
+  const iconIdx = ARTIFACT_INDEX[def.id];
+  if (atlas && iconIdx !== undefined) {
+    drawAtlasIcon(ctx, atlas, iconIdx, cx, cy, size * 1.18, {
+      alpha: unlocked ? 1 : 0.24,
+    });
+    return;
+  }
+
   const meta = RARITY_META[def.rarity];
   const color = unlocked ? meta.color : 'rgba(130, 126, 118, 0.35)';
   const r = size * 0.44;
@@ -124,6 +141,12 @@ export function drawArtifactIcon(
 }
 
 export class ForgeUiRenderer {
+  private sprites: SpriteBank | null;
+
+  constructor(sprites: SpriteBank | null = null) {
+    this.sprites = sprites;
+  }
+
   drawForgePage(
     ctx: CanvasRenderingContext2D,
     engine: GameEngine,
@@ -150,14 +173,35 @@ export class ForgeUiRenderer {
     // Compact material bar
     const matY = safeTop + 60;
     drawRoundRect(ctx, { x: 18, y: matY, w: width - 36, h: 28 }, 8, '#1a1815', 'rgba(216,179,102,0.28)', 1);
-    ctx.textAlign = 'center';
-    ctx.fillStyle = '#efe5d0';
-    ctx.font = '11px "PingFang SC", sans-serif';
-    ctx.fillText(
-      `灵石 ${save.spiritStones}   玄铁 ${save.materials.iron}   赤晶 ${save.materials.crystal}   内丹 ${save.materials.core}   护符 ${save.materials.charms}`,
-      width / 2,
-      matY + 14,
-    );
+    const matAtlas = this.sprites?.getAtlas('materials');
+    if (matAtlas) {
+      const items = [
+        { idx: MATERIAL_INDEX.stone, val: save.spiritStones, color: '#ffd463' },
+        { idx: MATERIAL_INDEX.iron, val: save.materials.iron, color: '#d0d7de' },
+        { idx: MATERIAL_INDEX.crystal, val: save.materials.crystal, color: '#ff7b5c' },
+        { idx: MATERIAL_INDEX.core, val: save.materials.core, color: '#c28bff' },
+        { idx: MATERIAL_INDEX.charm, val: save.materials.charms, color: '#ffe38f' },
+      ];
+      const colW = (width - 40) / 5;
+      ctx.font = 'bold 11px "PingFang SC", sans-serif';
+      ctx.textBaseline = 'middle';
+      items.forEach((it, i) => {
+        const x0 = 20 + i * colW;
+        drawAtlasIcon(ctx, matAtlas, it.idx, x0 + 16, matY + 14, 17);
+        ctx.textAlign = 'left';
+        ctx.fillStyle = it.color;
+        ctx.fillText(`${it.val}`, x0 + 27, matY + 14.5);
+      });
+    } else {
+      ctx.textAlign = 'center';
+      ctx.fillStyle = '#efe5d0';
+      ctx.font = '11px "PingFang SC", sans-serif';
+      ctx.fillText(
+        `灵石 ${save.spiritStones}   玄铁 ${save.materials.iron}   赤晶 ${save.materials.crystal}   内丹 ${save.materials.core}   护符 ${save.materials.charms}`,
+        width / 2,
+        matY + 14,
+      );
+    }
 
     // Mode tabs
     const tabY = matY + 36;
@@ -224,31 +268,40 @@ export class ForgeUiRenderer {
     const cx = box.x + 48 + shakeX;
     const cy = box.y + box.h / 2 + 4 + shakeY;
 
-    ctx.save();
-    ctx.translate(cx, cy);
-    ctx.fillStyle = anim.active ? '#462619' : '#2b241d';
-    ctx.strokeStyle = anim.active ? '#ff964f' : '#c9a65b';
-    ctx.lineWidth = 2;
-    // Cauldron bowl
-    ctx.beginPath();
-    ctx.arc(0, 2, 22, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.stroke();
-    // Legs & rim
-    ctx.fillStyle = '#c9a65b';
-    ctx.fillRect(-16, -20, 32, 4);
-    ctx.fillRect(-14, 21, 5, 6);
-    ctx.fillRect(9, 21, 5, 6);
-    // Flame core
-    ctx.fillStyle = anim.active
-      ? '#ffd463'
-      : outcome?.status === 'fail_craft' || outcome?.status === 'fail_downgrade'
-        ? '#6b6560'
-        : '#ff7b5c';
-    ctx.beginPath();
-    ctx.arc(0, 3, anim.active ? 10 + Math.sin(anim.elapsed * 30) * 3 : 8, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.restore();
+    const furnaceAtlas = this.sprites?.getAtlas('forge_furnaces');
+    if (furnaceAtlas) {
+      const fIdx = FURNACE_INDEX[engine.forgeFurnace];
+      const pulseScale = anim.active ? 1 + Math.sin(anim.elapsed * 30) * 0.06 : 1;
+      drawAtlasIcon(ctx, furnaceAtlas, fIdx, cx, cy - 3, 66 * pulseScale, {
+        alpha: outcome && (outcome.status === 'fail_craft' || outcome.status === 'fail_downgrade') ? 0.65 : 1,
+      });
+    } else {
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.fillStyle = anim.active ? '#462619' : '#2b241d';
+      ctx.strokeStyle = anim.active ? '#ff964f' : '#c9a65b';
+      ctx.lineWidth = 2;
+      // Cauldron bowl
+      ctx.beginPath();
+      ctx.arc(0, 2, 22, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      // Legs & rim
+      ctx.fillStyle = '#c9a65b';
+      ctx.fillRect(-16, -20, 32, 4);
+      ctx.fillRect(-14, 21, 5, 6);
+      ctx.fillRect(9, 21, 5, 6);
+      // Flame core
+      ctx.fillStyle = anim.active
+        ? '#ffd463'
+        : outcome?.status === 'fail_craft' || outcome?.status === 'fail_downgrade'
+          ? '#6b6560'
+          : '#ff7b5c';
+      ctx.beginPath();
+      ctx.arc(0, 3, anim.active ? 10 + Math.sin(anim.elapsed * 30) * 3 : 8, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
 
     // Right status / outcome text
     const textX = box.x + 90;
@@ -372,18 +425,24 @@ export class ForgeUiRenderer {
         },
       );
 
+      const fAtlas = this.sprites?.getAtlas('forge_furnaces');
+      const textX = fAtlas ? rect.x + 52 : rect.x + 14;
+      if (fAtlas) {
+        drawAtlasIcon(ctx, fAtlas, FURNACE_INDEX[rec.id], rect.x + 28, rect.y + cardH / 2, 36);
+      }
+
       ctx.textAlign = 'left';
       ctx.fillStyle = rec.accent;
       ctx.font = 'bold 14px "PingFang SC", sans-serif';
       ctx.fillText(
         `${rec.name}${save.craftPity >= 100 ? ' [保底必成]' : ''}`,
-        rect.x + 14,
+        textX,
         rect.y + Math.round(cardH * 0.34),
       );
 
       ctx.fillStyle = 'rgba(235, 224, 198, 0.78)';
       ctx.font = '11px "PingFang SC", sans-serif';
-      ctx.fillText(rec.subtitle, rect.x + 14, rect.y + Math.round(cardH * 0.7));
+      ctx.fillText(rec.subtitle, textX, rect.y + Math.round(cardH * 0.7));
 
       const costParts = [`${rec.stoneCost}石`, `${rec.ironCost}铁`];
       if (rec.crystalCost > 0) costParts.push(`${rec.crystalCost}晶`);
@@ -468,7 +527,7 @@ export class ForgeUiRenderer {
       RARITY_META[def.rarity].color,
       1.5,
     );
-    drawArtifactIcon(ctx, def, 48, cardY + cardH / 2, 34, true);
+    drawArtifactIcon(ctx, def, 48, cardY + cardH / 2, 34, true, this.sprites);
 
     ctx.textAlign = 'left';
     ctx.fillStyle = RARITY_META[def.rarity].color;
@@ -698,7 +757,7 @@ export class ForgeUiRenderer {
         },
       );
 
-      drawArtifactIcon(ctx, def, x + cellW / 2, y + cellH * 0.4, Math.min(cellW, cellH) * 0.56, unlocked);
+      drawArtifactIcon(ctx, def, x + cellW / 2, y + cellH * 0.4, Math.min(cellW, cellH) * 0.56, unlocked, this.sprites);
 
       ctx.textAlign = 'center';
       ctx.fillStyle = unlocked ? '#f2e6cf' : 'rgba(255,255,255,0.35)';
@@ -723,7 +782,7 @@ export class ForgeUiRenderer {
     const inspRect: Rect = { x: 18, y: inspY, w: width - 36, h: Math.min(inspectorH, footerY - inspY - 8) };
 
     drawRoundRect(ctx, inspRect, 12, '#1a1815', selUnlocked ? RARITY_META[selDef.rarity].color : 'rgba(255,255,255,0.16)', 1.5);
-    drawArtifactIcon(ctx, selDef, inspRect.x + 34, inspRect.y + inspRect.h / 2, 38, selUnlocked);
+    drawArtifactIcon(ctx, selDef, inspRect.x + 34, inspRect.y + inspRect.h / 2, 38, selUnlocked, this.sprites);
 
     ctx.textAlign = 'left';
     ctx.fillStyle = selUnlocked ? RARITY_META[selDef.rarity].color : '#9c927d';

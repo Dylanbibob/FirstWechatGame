@@ -1,7 +1,122 @@
+import { ARTIFACT_DEFS } from '../config/artifacts';
 import { BIOME_LIST, type BiomeId } from '../config/biomes';
+import { META_UPGRADES, type MetaUpgradeId } from '../config/metaUpgrades';
 import type { EnemyArchetypeId } from '../config/params';
+import { SKILL_DEFS, type SkillId } from '../config/skills';
 import type { PlatformAdapter, PlatformCanvas, PlatformImage } from '../platform/types';
 import type { BossState, Enemy, PlayerState } from './types';
+
+export type AtlasKey =
+  | 'world_objects'
+  | 'forge_furnaces'
+  | 'materials'
+  | 'artifacts'
+  | 'skills_meta';
+
+export interface AtlasMeta {
+  path: string;
+  cols: number;
+  rows: number;
+  cellSize: number;
+}
+
+export const ATLAS_META: Record<AtlasKey, AtlasMeta> = {
+  world_objects: { path: 'assets/sprites/world-objects.png', cols: 6, rows: 1, cellSize: 128 },
+  forge_furnaces: { path: 'assets/ui/forge-furnaces.png', cols: 3, rows: 1, cellSize: 128 },
+  materials: { path: 'assets/ui/materials.png', cols: 5, rows: 1, cellSize: 96 },
+  artifacts: { path: 'assets/ui/artifacts.png', cols: 5, rows: 3, cellSize: 96 },
+  skills_meta: { path: 'assets/ui/skills-meta.png', cols: 6, rows: 3, cellSize: 96 },
+};
+
+export interface AtlasEntry {
+  image: PlatformImage;
+  flashMask: PlatformCanvas | null;
+  cols: number;
+  rows: number;
+  cellWidth: number;
+  cellHeight: number;
+}
+
+export const WORLD_OBJECT_INDEX = {
+  seal: 0,
+  spring: 1,
+  ore_full: 2,
+  ore_cracked: 3,
+  sword: 4,
+  decoy: 5,
+} as const;
+
+export const FURNACE_INDEX = {
+  mortal: 0,
+  crimson: 1,
+  celestial: 2,
+} as const;
+
+export const MATERIAL_INDEX = {
+  stone: 0,
+  iron: 1,
+  crystal: 2,
+  core: 3,
+  charm: 4,
+} as const;
+
+export const ARTIFACT_INDEX: Record<string, number> = ARTIFACT_DEFS.reduce(
+  (acc, def, idx) => {
+    acc[def.id] = idx;
+    return acc;
+  },
+  {} as Record<string, number>,
+);
+
+export const SKILL_INDEX: Record<SkillId, number> = SKILL_DEFS.reduce(
+  (acc, def, idx) => {
+    acc[def.id] = idx;
+    return acc;
+  },
+  {} as Record<SkillId, number>,
+);
+
+export const META_INDEX: Record<MetaUpgradeId, number> = META_UPGRADES.reduce(
+  (acc, def, idx) => {
+    acc[def.id] = 12 + idx;
+    return acc;
+  },
+  {} as Record<MetaUpgradeId, number>,
+);
+
+export function drawAtlasIcon(
+  ctx: CanvasRenderingContext2D,
+  entry: AtlasEntry,
+  index: number,
+  cx: number,
+  cy: number,
+  drawSize: number,
+  opts?: { rotation?: number; alpha?: number; useFlash?: boolean },
+): void {
+  const safeIdx = Math.max(0, Math.min(entry.cols * entry.rows - 1, Math.floor(index)));
+  const col = safeIdx % entry.cols;
+  const row = Math.floor(safeIdx / entry.cols);
+  const sx = col * entry.cellWidth;
+  const sy = row * entry.cellHeight;
+  const src = opts?.useFlash && entry.flashMask ? entry.flashMask : entry.image;
+
+  ctx.save();
+  ctx.translate(cx, cy);
+  if (opts?.rotation) ctx.rotate(opts.rotation);
+  if (opts?.alpha !== undefined) ctx.globalAlpha = opts.alpha;
+  ctx.drawImage(
+    src as unknown as CanvasImageSource,
+    sx,
+    sy,
+    entry.cellWidth,
+    entry.cellHeight,
+    -drawSize / 2,
+    -drawSize / 2,
+    drawSize,
+    drawSize,
+  );
+  ctx.restore();
+}
 
 export type SpriteKey =
   | 'player_orb'
@@ -151,6 +266,7 @@ const RETRY_DELAYS_MS = [600, 1400, 2800] as const;
 
 export class SpriteBank {
   private entries: Partial<Record<SpriteKey, SpriteEntry>> = {};
+  private atlases: Partial<Record<AtlasKey, AtlasEntry>> = {};
   private biomeAssets: Partial<Record<BiomeId, BiomeAssetSet>> = {};
   private preloaded = false;
 
@@ -167,6 +283,24 @@ export class SpriteBank {
         const frameHeight = img.height;
         const flashMask = this.buildFlashMask(platform, img);
         this.entries[key] = { image: img, flashMask, frames, frameWidth, frameHeight };
+      });
+    }
+
+    for (const atlasKey of Object.keys(ATLAS_META) as AtlasKey[]) {
+      const meta = ATLAS_META[atlasKey];
+      this.loadImageWithRetry(platform, meta.path, 0, (img) => {
+        const cellWidth = Math.max(1, Math.floor(img.width / meta.cols));
+        const cellHeight = Math.max(1, Math.floor(img.height / meta.rows));
+        const flashMask =
+          atlasKey === 'world_objects' ? this.buildFlashMask(platform, img) : null;
+        this.atlases[atlasKey] = {
+          image: img,
+          flashMask,
+          cols: meta.cols,
+          rows: meta.rows,
+          cellWidth,
+          cellHeight,
+        };
       });
     }
 
@@ -217,6 +351,10 @@ export class SpriteBank {
 
   get(key: SpriteKey): SpriteEntry | null {
     return this.entries[key] ?? null;
+  }
+
+  getAtlas(key: AtlasKey): AtlasEntry | null {
+    return this.atlases[key] ?? null;
   }
 
   getBiomeAssets(id: BiomeId): BiomeAssetSet {

@@ -92,6 +92,7 @@ export class WeChatAdapter implements PlatformAdapter {
       if (typeof wx.onShareAppMessage === 'function') {
         wx.onShareAppMessage(() => ({
           title: '单指聚灵破万煞！《灵阵破煞》邀你渡劫试阵',
+          imageUrl: 'assets/brand/share-card.jpg',
         }));
       }
     } catch {
@@ -274,6 +275,7 @@ export class WeChatAdapter implements PlatformAdapter {
       if (typeof wx.shareAppMessage === 'function') {
         wx.shareAppMessage({
           title: `【${summary.realmName} · 战力${summary.combatPower}】我在《灵阵破煞·${modeLabel}》斩获 ${summary.score} 分！`,
+          imageUrl: 'assets/brand/share-card.jpg',
         });
       }
     } catch {
