@@ -92,3 +92,32 @@ All expanded families keep the exact Guofeng cel-shaded `#0c0c10` bold-ink style
 ### 6. WeChat Brand & Share Artworks
 - `public/assets/brand/app-icon-512.png`: `512×512` RGB PNG square store/favicon hero artwork (no baked text).
 - `public/assets/brand/share-card.jpg`: `500×400` 5:4 landscape WeChat social share card illustration (no baked text).
+
+### 7. ForgeTax Variant Inlays (`public/assets/ui/variant-inlays.png`)
+- **Canvas**: `384×288` RGBA PNG, `4 cols × 3 rows` grid of `96×96` centered emblem icons (`#0c0c10` bold ink outlines, cel-shaded Guofeng/whimsical crossover props, chroma-keyed from solid `#FF00FF` magenta background with zero magenta halos, ~84–88% cell occupancy):
+  - `[0] ufo_spaceship`: 银青外星飞碟/宇宙飞船带底部发光牵引束
+  - `[1] kraken_octopus`: 紫红克系大章鱼触手张牙舞爪
+  - `[2] iron_gate`: 沉重铆钉防盗玄铁大铁门
+  - `[3] bbq_skewer`: 滋滋冒火星木炭烤串炉签肉
+  - `[4] wok_bottom`: 天雷劈出金裂纹的黑铁大锅底
+  - `[5] rgb_turbine`: 霓虹青紫赛博超频涡轮风扇
+  - `[6] spicy_hotpot`: 红油翻滚九宫格麻辣火锅
+  - `[7] lucky_cat`: 举金爪招财仙喵
+  - `[8] gold_ingot_chain`: 土豪暴富大元宝粗金链
+  - `[9] gatling_swords`: 青铜六管加特林剑筒
+  - `[10] rubber_duck`: 头戴迷你金道冠的仙界小黄鸭
+  - `[11] traffic_cone`: 橘白反光天道施工雪糕筒/路障
+
+### 8. Forge Tools (`public/assets/ui/forge-tools.png`)
+- **Canvas**: `256×128` RGBA PNG, `2 cols × 1 row` of `128×128` centered hero props (chroma-keyed from `#FF00FF` magenta):
+  - `[0] hammer`: 45度挥锤视角的国风玄铁锻造神锤，金纹黑铁锤头配红绸木柄
+  - `[1] anvil`: 赤焰八卦炼器巨砧，炽红余烬与古铜八卦铭文
+
+### 9. Forge Relics (`public/assets/ui/forge-relics.png`)
+- **Canvas**: `288×192` RGBA PNG, `3 cols × 2 rows` grid of `96×96` centered relic emblems (chroma-keyed from `#FF00FF` magenta):
+  - `[0] phoenix_ash`: 凤凰余烬红金羽毛灰烬
+  - `[1] sky_ruler`: 天工翡翠金尺/戒尺
+  - `[2] blazing_charcoal`: 聚炎红莲灵炭
+  - `[3] midas_seal`: 点金古玉仙印
+  - `[4] thunder_anvil`: 奔雷紫金小雷砧
+  - `[5] scrap_alchemist`: 废铁炼金紫铜葫芦壶

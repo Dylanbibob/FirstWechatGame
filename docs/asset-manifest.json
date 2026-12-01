@@ -586,6 +586,134 @@
         "technical_checks_passed": true,
         "approved_by": "create-game-assets QA Gate"
       }
+    },
+    {
+      "id": "variant-inlays",
+      "role": "12 ForgeTax whimsical/Xianxia artifact variant inlay emblems",
+      "path": "public/assets/ui/variant-inlays.png",
+      "status": "approved",
+      "technical": {
+        "dimensions": "384x288",
+        "alpha": true,
+        "bytes": 110241,
+        "anchor": "center",
+        "frames": 12,
+        "frame_map": [
+          "ufo_spaceship",
+          "kraken_octopus",
+          "iron_gate",
+          "bbq_skewer",
+          "wok_bottom",
+          "rgb_turbine",
+          "spicy_hotpot",
+          "lucky_cat",
+          "gold_ingot_chain",
+          "gatling_swords",
+          "rubber_duck",
+          "traffic_cone"
+        ],
+        "filtering": "linear"
+      },
+      "visual_locks": [
+        "guofeng-ink-cel-shading",
+        "bold-dark-ink-outline",
+        "magenta-chroma-defringed",
+        "no-baked-text"
+      ],
+      "source": {
+        "kind": "ai-generated",
+        "url_or_tool": "image-generator + scripts/process-forge-assets.py",
+        "creator": "FirstWechatGame pipeline",
+        "created_at": "2026-12-01",
+        "license": "project-owned clean-room original",
+        "attribution": "Generated for 《灵阵破煞》 ForgeTax Art Pass",
+        "prompt_or_source_record": "Valley-sliced from three 2x2 sheets on solid #FF00FF magenta into 4x3 grid of 96x96 icons; previewed in docs/previews/forge-tax-sheet.png"
+      },
+      "verification": {
+        "native_scale_reviewed": true,
+        "in_engine_reviewed": false,
+        "technical_checks_passed": true,
+        "approved_by": "create-game-assets QA Gate"
+      }
+    },
+    {
+      "id": "forge-tools",
+      "role": "ForgeTax Anvil hammer & crimson Bagua refining anvil hero sprites",
+      "path": "public/assets/ui/forge-tools.png",
+      "status": "approved",
+      "technical": {
+        "dimensions": "256x128",
+        "alpha": true,
+        "bytes": 21480,
+        "anchor": "center",
+        "frames": 2,
+        "frame_map": ["hammer", "anvil"],
+        "filtering": "linear"
+      },
+      "visual_locks": [
+        "guofeng-ink-cel-shading",
+        "bold-dark-ink-outline",
+        "magenta-chroma-defringed",
+        "no-baked-text"
+      ],
+      "source": {
+        "kind": "ai-generated",
+        "url_or_tool": "image-generator + scripts/process-forge-assets.py",
+        "creator": "FirstWechatGame pipeline",
+        "created_at": "2026-12-01",
+        "license": "project-owned clean-room original",
+        "attribution": "Generated for 《灵阵破煞》 ForgeTax Art Pass",
+        "prompt_or_source_record": "2x1 strip of 128x128 tools (45-degree Xuan-iron forging hammer + crimson-flame Bagua anvil) keyed from #FF00FF magenta; previewed in docs/previews/forge-tax-sheet.png"
+      },
+      "verification": {
+        "native_scale_reviewed": true,
+        "in_engine_reviewed": false,
+        "technical_checks_passed": true,
+        "approved_by": "create-game-assets QA Gate"
+      }
+    },
+    {
+      "id": "forge-relics",
+      "role": "6 ForgeTax passive relic emblems (phoenix_ash .. scrap_alchemist)",
+      "path": "public/assets/ui/forge-relics.png",
+      "status": "approved",
+      "technical": {
+        "dimensions": "288x192",
+        "alpha": true,
+        "bytes": 57800,
+        "anchor": "center",
+        "frames": 6,
+        "frame_map": [
+          "phoenix_ash",
+          "sky_ruler",
+          "blazing_charcoal",
+          "midas_seal",
+          "thunder_anvil",
+          "scrap_alchemist"
+        ],
+        "filtering": "linear"
+      },
+      "visual_locks": [
+        "guofeng-ink-cel-shading",
+        "bold-dark-ink-outline",
+        "magenta-chroma-defringed",
+        "no-baked-text"
+      ],
+      "source": {
+        "kind": "ai-generated",
+        "url_or_tool": "image-generator + scripts/process-forge-assets.py",
+        "creator": "FirstWechatGame pipeline",
+        "created_at": "2026-12-01",
+        "license": "project-owned clean-room original",
+        "attribution": "Generated for 《灵阵破煞》 ForgeTax Art Pass",
+        "prompt_or_source_record": "Valley-sliced from 3x2 sheet on solid #FF00FF magenta into 3x2 grid of 96x96 icons; previewed in docs/previews/forge-tax-sheet.png"
+      },
+      "verification": {
+        "native_scale_reviewed": true,
+        "in_engine_reviewed": false,
+        "technical_checks_passed": true,
+        "approved_by": "create-game-assets QA Gate"
+      }
     }
   ]
 }
