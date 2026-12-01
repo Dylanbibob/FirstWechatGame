@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { SynthAudio } from '../audio/SynthAudio';
+import { WORLD_CONFIG } from '../config/biomes';
 import { ENEMY_ARCHETYPES, TUNING } from '../config/params';
 import { SKILL_DEFS, SKILL_MAP } from '../config/skills';
 import { GameEngine } from '../game/engine';
@@ -402,5 +403,200 @@ describe('《灵阵破煞》核心引擎与樱井机制测试', () => {
     expect(SKILL_MAP.ink_decoy.describe(1)).toContain('1.8 秒');
     expect(SKILL_MAP.ink_decoy.describe(2)).toContain('2.4 秒');
     expect(SKILL_MAP.ink_decoy.describe(3)).toContain('3.0 秒');
+  });
+
+  it('镜头缩放与 1:1 拖拽映射：标题 zoom=1.0/seal=48，战斗 zoom=1.24 且拖拽位移按 zoom 缩放', () => {
+    const { engine } = createTestEngine();
+    expect(engine.camera.zoom).toBe(1.0);
+    expect(engine.titleSeal.radius).toBe(48);
+
+    // Drag on title (zoom = 1)
+    const titleStartX = engine.player.x;
+    engine.onPointerStart(100, 500);
+    engine.onPointerMove(162, 500);
+    const titleMoved = engine.player.x - titleStartX;
+    engine.onPointerEnd(162, 500);
+    expect(titleMoved).toBeCloseTo(62 * TUNING.dragSensitivity * 0.78, 3);
+
+    // Start combat run -> zoom = 1.24
+    engine.startNewRun('chapter1');
+    expect(engine.camera.zoom).toBe(WORLD_CONFIG.combatCameraZoom);
+
+    // Verify camera bounds respect viewW/viewH
+    const viewW = engine.viewport.width / engine.camera.zoom;
+    const viewH = engine.viewport.height / engine.camera.zoom;
+    expect(engine.camera.x).toBeGreaterThanOrEqual(0);
+    expect(engine.camera.x).toBeLessThanOrEqual(engine.camera.worldWidth - viewW + 0.01);
+    expect(engine.camera.y).toBeLessThanOrEqual(engine.camera.worldHeight - viewH + 0.01);
+
+    // Drag on combat (zoom = 1.24) -> world delta divided by zoom
+    const combatStartX = engine.player.x;
+    engine.onPointerStart(100, 400);
+    engine.onPointerMove(162, 400);
+    const combatMoved = engine.player.x - combatStartX;
+    engine.onPointerEnd(162, 400);
+    expect(combatMoved).toBeCloseTo((62 / WORLD_CONFIG.combatCameraZoom) * TUNING.dragSensitivity * 0.78, 3);
+    expect(combatMoved).toBeLessThan(titleMoved);
+  });
+
+  it('四步新手指引推进、速览弹窗屏蔽底层蓄力与一键跳过指引', () => {
+    const { engine } = createTestEngine();
+    const save = engine.saveManager.getData();
+    expect(save.tutorial).toEqual({
+      completed: false,
+      moved: false,
+      charged: false,
+      goldenReleased: false,
+      forgeVisited: false,
+    });
+
+    // Open guide modal -> blocks underlying charge until closed
+    engine.uiButtons = [
+      { id: 'open_guide', rect: { x: 200, y: 20, w: 42, h: 38 } },
+      { id: 'close_guide', rect: { x: 100, y: 700, w: 180, h: 46 } },
+    ];
+    engine.onPointerStart(210, 30);
+    engine.onPointerEnd(210, 30);
+    expect(engine.guideModalOpen).toBe(true);
+
+    // Tapping empty space must NOT start charge while modal is open
+    engine.onPointerStart(150, 400);
+    expect(engine.player.charging).toBe(false);
+    engine.onPointerEnd(150, 400);
+
+    // Close modal via close_guide button
+    engine.onPointerStart(150, 720);
+    engine.onPointerEnd(150, 720);
+    expect(engine.guideModalOpen).toBe(false);
+
+    // Beat 1 & 2: drag & charge on title
+    engine.uiButtons = [];
+    engine.onPointerStart(195, 540);
+    engine.onPointerMove(195, 500);
+    expect(save.tutorial.moved).toBe(true);
+    expect(save.tutorial.charged).toBe(true);
+    engine.onPointerEnd(195, 500);
+
+    // Beat 3: golden burst in PLAYING sets goldenReleased + praise text
+    engine.startNewRun('chapter1');
+    engine.enemies = [];
+    engine.spawnCooldown = 999;
+    engine.player.charging = true;
+    engine.player.chargeRatio = 0.88;
+    engine.releaseBurst();
+    expect(save.tutorial.goldenReleased).toBe(true);
+    expect(engine.tutorialPraiseText).toBe('天人合一！清弹连爆太帅了！');
+    expect(engine.tutorialPraiseTimer).toBeGreaterThan(0);
+    expect(save.tutorial.completed).toBe(false);
+
+    // Beat 4: visiting forge completes tutorial
+    engine.openForgePage('craft');
+    expect(save.tutorial.forgeVisited).toBe(true);
+    expect(save.tutorial.completed).toBe(true);
+
+    // Also verify skip_tutorial button directly completes tutorial
+    save.tutorial.completed = false;
+    engine.resetToTitle();
+    engine.uiButtons = [{ id: 'skip_tutorial', rect: { x: 20, y: 120, w: 80, h: 32 } }];
+    engine.onPointerStart(40, 130);
+    engine.onPointerEnd(40, 130);
+    expect(save.tutorial.completed).toBe(true);
+  });
+
+  it('炼器坊全屏打铁台：开炉抡锤、取消退款、封炉收宝、宗门纳贡与秘宝最多装配3件', () => {
+    const { engine } = createTestEngine();
+    const save = engine.saveManager.getData();
+    save.spiritStones = 400;
+    save.materials = { iron: 40, crystal: 10, core: 4, charms: 2 };
+    save.tributePoints = 300;
+
+    engine.openForgePage('craft');
+    expect(engine.phase).toBe('FORGE');
+    expect(engine.forgeTab).toBe('craft');
+
+    // Switch to relics tab & unlock 4 relics -> max 3 equipped enforced
+    engine.uiButtons = [
+      { id: 'forge_tab_relics', rect: { x: 10, y: 10, w: 80, h: 30 } },
+      { id: 'forge_relic_phoenix_ash', rect: { x: 10, y: 50, w: 80, h: 30 } },
+      { id: 'forge_relic_sky_ruler', rect: { x: 10, y: 90, w: 80, h: 30 } },
+      { id: 'forge_relic_blazing_charcoal', rect: { x: 10, y: 130, w: 80, h: 30 } },
+      { id: 'forge_relic_midas_seal', rect: { x: 10, y: 170, w: 80, h: 30 } },
+    ];
+    for (const y of [20, 60, 100, 140, 180]) {
+      engine.onPointerStart(30, y);
+      engine.onPointerEnd(30, y);
+    }
+    expect(save.unlockedForgeRelics.length).toBe(4);
+    expect(save.equippedForgeRelics.length).toBe(3);
+
+    // Open Anvil & test cancel refund before any strike
+    const stonesBefore = save.spiritStones;
+    const ironBefore = save.materials.iron;
+    engine.uiButtons = [
+      { id: 'forge_open_anvil', rect: { x: 20, y: 600, w: 200, h: 50 } },
+      { id: 'anvil_cancel', rect: { x: 20, y: 700, w: 200, h: 50 } },
+    ];
+    engine.onPointerStart(50, 620);
+    engine.onPointerEnd(50, 620);
+    expect(engine.anvilSession).not.toBeNull();
+    expect(save.spiritStones).toBeLessThan(stonesBefore);
+
+    engine.onPointerStart(50, 720);
+    engine.onPointerEnd(50, 720);
+    expect(engine.anvilSession).toBeNull();
+    expect(save.spiritStones).toBe(stonesBefore);
+    expect(save.materials.iron).toBe(ironBefore);
+
+    // Open Anvil, tap stage to hammer, step 6 frames to land strike, then Keep artifact
+    engine.uiButtons = [{ id: 'forge_open_anvil', rect: { x: 20, y: 600, w: 200, h: 50 } }];
+    engine.onPointerStart(50, 620);
+    engine.onPointerEnd(50, 620);
+    expect(engine.anvilSession).not.toBeNull();
+
+    engine.uiButtons = [
+      { id: 'anvil_keep', rect: { x: 20, y: 720, w: 140, h: 50 } },
+      { id: 'anvil_tribute', rect: { x: 180, y: 720, w: 140, h: 50 } },
+      { id: 'anvil_close', rect: { x: 180, y: 720, w: 140, h: 50 } },
+    ];
+    // Tap upper stage (outside bottom buttons) -> triggers hammer windup
+    engine.onPointerStart(195, 340);
+    engine.onPointerEnd(195, 340);
+    expect(engine.anvilStageFx.hammerPhase).toBe('windup');
+
+    for (let i = 0; i < 6; i++) engine.stepFixed();
+    expect(engine.anvilSession!.strikesCount).toBe(1);
+    expect(engine.anvilVfx.calloutTimer).toBeGreaterThan(0);
+    expect(engine.anvilSession!.shattered).toBe(false);
+
+    const keptId = engine.anvilSession!.artifactId;
+    engine.onPointerStart(60, 740);
+    engine.onPointerEnd(60, 740);
+    expect(engine.anvilSession!.cashedOut).toBe(true);
+    expect(save.ownedArtifacts[keptId]).toBeDefined();
+    expect(engine.anvilStageFx.cashOutNotice).toContain('封炉收宝成功');
+
+    // Close overlay and start another session to test Tribute cashout
+    engine.onPointerStart(220, 740);
+    engine.onPointerEnd(220, 740);
+    expect(engine.anvilSession).toBeNull();
+
+    engine.setSeed(999);
+    engine.uiButtons = [{ id: 'forge_open_anvil', rect: { x: 20, y: 600, w: 200, h: 50 } }];
+    engine.onPointerStart(50, 620);
+    engine.onPointerEnd(50, 620);
+    engine.uiButtons = [{ id: 'anvil_tribute', rect: { x: 180, y: 720, w: 140, h: 50 } }];
+    engine.onPointerStart(195, 340);
+    engine.onPointerEnd(195, 340);
+    for (let i = 0; i < 6; i++) engine.stepFixed();
+
+    expect(engine.anvilSession!.shattered).toBe(false);
+    const stonesPreTribute = save.spiritStones;
+    const pointsPreTribute = save.tributePoints;
+    engine.onPointerStart(220, 740);
+    engine.onPointerEnd(220, 740);
+    expect(engine.anvilSession!.cashedOut).toBe(true);
+    expect(save.spiritStones).toBeGreaterThan(stonesPreTribute);
+    expect(save.tributePoints).toBeGreaterThan(pointsPreTribute);
+    expect(engine.anvilStageFx.cashOutNotice).toContain('宗门纳贡成功');
   });
 });

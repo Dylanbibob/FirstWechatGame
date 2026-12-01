@@ -112,7 +112,7 @@ describe('第二阶段：初期渐进出怪curves与四阶角色渡劫蜕变测�
     expect(highThresholds[4]).toBeLessThan(lowThresholds[4]);
   });
 
-  it('零打断渡劫突破：升级触发天劫不弹窗，黄金满蓄一击破劫清弹化形', () => {
+  it('空间渡劫灵坛：升级出现灵坛信标，站入引雷后黄金蓄力提升成功率并破劫化形', () => {
     const engine = createPhase2Engine();
     engine.startNewRun('chapter1', 'land');
     engine.enemies = [];
@@ -121,7 +121,7 @@ describe('第二阶段：初期渐进出怪curves与四阶角色渡劫蜕变测�
     expect(engine.player.evolutionStage).toBe(1);
     expect(engine.peakEvolutionStage).toBe(1);
 
-    // Grant enough XP to reach Lv 3 -> starts Stage 2 tribulation while staying in PLAYING!
+    // Grant enough XP to reach Lv 3 -> spawns Stage 2 Tribulation Altar beacon while staying in PLAYING!
     engine.pickups.push({
       x: engine.player.x,
       y: engine.player.y,
@@ -134,8 +134,36 @@ describe('第二阶段：初期渐进出怪curves与四阶角色渡劫蜕变测�
     engine.stepFixed();
     expect(engine.phase).toBe('PLAYING');
     expect(engine.player.level).toBeGreaterThanOrEqual(3);
-    expect(engine.tribulation.active).toBe(true);
+    expect(engine.tribulation.active).toBe(false);
+    expect(engine.tribulation.mode).toBe('altar_wait');
+    expect(engine.isTribulationPendingAltar()).toBe(true);
     expect(engine.tribulation.targetStage).toBe(2);
+    expect(engine.tribulation.altarX).toBeGreaterThan(0);
+
+    const altarDist = Math.hypot(
+      engine.tribulation.altarX - engine.player.x,
+      engine.tribulation.altarY - engine.player.y,
+    );
+    expect(altarDist).toBeGreaterThanOrEqual(219);
+    expect(altarDist).toBeLessThanOrEqual(421);
+
+    // Move player into the altar and hold for altarActivateSec (0.6s)
+    engine.player.x = engine.tribulation.altarX;
+    engine.player.y = engine.tribulation.altarY;
+    for (let i = 0; i < 38; i++) {
+      engine.stepFixed();
+    }
+    expect(engine.tribulation.mode).toBe('active');
+    expect(engine.tribulation.active).toBe(true);
+    expect(engine.isTribulationPendingAltar()).toBe(false);
+    const chanceAtStart = engine.tribulation.successChance;
+
+    // Standing inside altar ticks up steady-mind successChance smoothly
+    engine.tribulation.strikes = [];
+    for (let i = 0; i < 60; i++) {
+      engine.stepFixed();
+    }
+    expect(engine.tribulation.successChance).toBeGreaterThan(chanceAtStart);
 
     // Spawn an enemy bullet on screen to verify perfect breakthrough clears bullets
     engine.bullets.push({
@@ -149,9 +177,15 @@ describe('第二阶段：初期渐进出怪curves与四阶角色渡劫蜕变测�
       lifeFrames: 120,
     });
 
-    // Release a golden burst to break the tribulation!
+    // Release 2 golden bursts inside altar (+14% each -> pushes >= 100% -> instant perfect breakthrough!)
     engine.player.charging = true;
     engine.player.chargeRatio = 0.88;
+    engine.releaseBurst();
+    expect(engine.tribulation.goldenBurstsLanded).toBe(1);
+    expect(engine.tribulation.active).toBe(true);
+
+    engine.player.charging = true;
+    engine.player.chargeRatio = 0.9;
     engine.releaseBurst();
 
     expect(engine.tribulation.active).toBe(false);
@@ -162,18 +196,59 @@ describe('第二阶段：初期渐进出怪curves与四阶角色渡劫蜕变测�
     expect(engine.phase).toBe('PLAYING');
   });
 
-  it('渡劫倒计时结束若未打出黄金蓄力，触发顺阶晋升兜底绝不卡关或暴毙', () => {
+  it('概率渡劫结算：失败触发非致死雷劫反噬(HP>=1)并获+20%道心沉淀，重试掷骰成功晋升', () => {
     const engine = createPhase2Engine();
     engine.startNewRun('chapter1', 'land');
     engine.enemies = [];
     engine.spawnCooldown = 999;
 
-    // Trigger Stage 2 tribulation cleanly
+    // Trigger Stage 2 altar beacon and activate it
     engine.player.level = 3;
     engine.stepFixed();
+    expect(engine.tribulation.mode).toBe('altar_wait');
+
+    engine.player.x = engine.tribulation.altarX;
+    engine.player.y = engine.tribulation.altarY;
+    for (let i = 0; i < 38; i++) {
+      engine.stepFixed();
+    }
     expect(engine.tribulation.active).toBe(true);
 
-    // Fast-forward tribulation timer while avoiding lightning strikes
+    // Force deterministic roll failure with player at 1 HP, 0 shield -> MUST NOT kill player!
+    engine.player.hp = 1;
+    engine.player.shield = 0;
+    engine.tribulation.successChance = 0.0;
+    engine.tribulation.timerSec = 0.01;
+    engine.tribulation.strikes = [];
+    engine.stepFixed();
+
+    expect(engine.phase).toBe('PLAYING');
+    expect(engine.player.hp).toBeGreaterThanOrEqual(1);
+    expect(engine.player.evolutionStage).toBe(1);
+    expect(engine.tribulation.active).toBe(false);
+    expect(engine.tribulation.mode).toBe('cooldown');
+    expect(engine.tribulation.retryCooldownSec).toBeCloseTo(TRIBULATION_CONFIG.retryCooldownSec, 2);
+    expect(engine.tribulationPityByStage[2]).toBe(1);
+    expect(engine.isTribulationPendingAltar()).toBe(true);
+
+    // Cooldown expires -> altar beacon re-spawns with +20% pity bonus!
+    engine.tribulation.retryCooldownSec = 0.01;
+    engine.stepFixed();
+    expect(engine.tribulation.mode).toBe('altar_wait');
+    expect(engine.tribulation.pityBonus).toBeCloseTo(TRIBULATION_CONFIG.failPityBonus, 4);
+    expect(engine.tribulation.successChance).toBeCloseTo(
+      TRIBULATION_CONFIG.baseSuccessByStage[2] + TRIBULATION_CONFIG.failPityBonus,
+      4,
+    );
+
+    // Re-enter altar, activate, and roll deterministic success at timer end
+    engine.player.x = engine.tribulation.altarX;
+    engine.player.y = engine.tribulation.altarY;
+    for (let i = 0; i < 38; i++) {
+      engine.stepFixed();
+    }
+    expect(engine.tribulation.active).toBe(true);
+    engine.tribulation.successChance = 1.0;
     engine.tribulation.timerSec = 0.01;
     engine.tribulation.strikes = [];
     engine.stepFixed();
@@ -181,7 +256,8 @@ describe('第二阶段：初期渐进出怪curves与四阶角色渡劫蜕变测�
     expect(engine.phase).toBe('PLAYING');
     expect(engine.tribulation.active).toBe(false);
     expect(engine.player.evolutionStage).toBe(2);
-    expect(engine.tribulationsCleared).toBe(0);
+    expect(engine.player.shield).toBeGreaterThanOrEqual(1);
+    expect(engine.tribulationPityByStage[2]).toBe(0);
     expect(TRIBULATION_CONFIG.durationSec).toBe(12);
   });
 

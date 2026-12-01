@@ -1,4 +1,5 @@
 import {
+  ARTIFACT_MAP,
   computePowerBreakdown,
   type ArtifactSlot,
   type FurnaceTierId,
@@ -21,6 +22,7 @@ import {
   type EvolutionStage,
   type EvolutionStageConfig,
 } from '../config/evolution';
+import type { ForgeRelicId } from '../config/forgeTax';
 import { META_UPGRADES, getMetaUpgradeCost, type MetaUpgradeId } from '../config/metaUpgrades';
 import {
   BOSS_CONFIG,
@@ -41,9 +43,18 @@ import {
   temperArtifact,
   type ArtifactCombatStats,
 } from './forge';
+import {
+  cashOutKeepArtifact,
+  cashOutTribute,
+  executeAnvilStrike,
+  startAnvilSession,
+  unlockOrToggleForgeRelic,
+} from './forgeSession';
 import type { SaveManager } from './storage';
 import type {
   AdSimulationState,
+  AnvilSessionState,
+  AnvilVfxState,
   BossState,
   CameraState,
   ChargeTier,
@@ -145,7 +156,7 @@ export class GameEngine {
     mode: 'altar_wait',
     targetStage: 2,
     timerSec: 0,
-    maxTimerSec: TRIBULATION_CONFIG.durationSec,
+    maxTimerSec: 0,
     strikeCooldownSec: 0,
     strikes: [],
     altarX: 0,
@@ -153,19 +164,27 @@ export class GameEngine {
     altarRadius: TRIBULATION_CONFIG.altarRadius,
     altarHoldSec: 0,
     inAltarSec: 0,
-    successChance: TRIBULATION_CONFIG.baseSuccessByStage[2],
+    successChance: 0,
     pityBonus: 0,
     retryCooldownSec: 0,
     goldenBurstsLanded: 0,
   };
+  tribulationPityByStage: Record<number, number> = {};
   peakEvolutionStage: EvolutionStage = 1;
   tribulationsCleared = 0;
   ascensionBannerTimer = 0;
   ascensionBannerTitle = '';
   ascensionBannerSub = '';
 
+  // 4-Beat Tutorial + ? Guide Modal state
+  guideModalOpen = false;
+  tutorialPraiseText = '';
+  tutorialPraiseTimer = 0;
+  seenBankedSkillTip = false;
+  seenTribulationTip = false;
+
   // Forge / Codex / Leaderboard UI states
-  forgeTab: 'craft' | 'temper' = 'craft';
+  forgeTab: 'craft' | 'relics' | 'temper' = 'craft';
   forgeSlot: ArtifactSlot = 'disk';
   forgeFurnace: FurnaceTierId = 'mortal';
   temperTargetId = 'disk_bamboo';
@@ -184,9 +203,76 @@ export class GameEngine {
     pendingOpts: { useCrystal: false, useCore: false, useCharm: false },
     lastOutcome: null,
   };
-  codexFilter: 'all' | ArtifactSlot = 'all';
+  codexFilter: 'all' | ArtifactSlot | 'variants' = 'all';
   codexSelectedId: string | null = 'disk_bamboo';
   leaderboardTab: 'power' | 'score' = 'power';
+
+  // Fullscreen Anvil Stage simulation state
+  anvilSession: AnvilSessionState | null = null;
+  anvilVfx: AnvilVfxState = {
+    hammerSwingTimer: 0,
+    anvilFlashFrames: 0,
+    anvilShakeX: 0,
+    anvilShakeY: 0,
+    frenzyPulsePhase: 0,
+    calloutTimer: 0,
+    calloutHeadline: '',
+    calloutSubline: '',
+    calloutColor: '#ffd463',
+  };
+  anvilStageFx = {
+    hitStopFrames: 0,
+    hammerPhase: 'idle' as 'idle' | 'windup' | 'snap' | 'rebound',
+    hammerProgress: 0,
+    embryoSquashX: 1,
+    embryoSquashY: 1,
+    weldSlamTimer: 0,
+    stampScale: 1,
+    flashColor: '#ffd463',
+    flashFrames: 0,
+    pendingHammerClick: false,
+    sparks: [] as Array<{
+      x: number;
+      y: number;
+      vx: number;
+      vy: number;
+      vy0?: number;
+      life: number;
+      maxLife: number;
+      size: number;
+      color: string;
+    }>,
+    rings: [] as Array<{
+      r: number;
+      maxR: number;
+      life: number;
+      maxLife: number;
+      color: string;
+    }>,
+    shards: [] as Array<{
+      x: number;
+      y: number;
+      vx: number;
+      vy: number;
+      rot: number;
+      vrot: number;
+      life: number;
+      maxLife: number;
+      color: string;
+    }>,
+    smokes: [] as Array<{
+      x: number;
+      y: number;
+      vx: number;
+      vy: number;
+      r: number;
+      life: number;
+      maxLife: number;
+    }>,
+    cashOutNotice: '',
+  };
+  forgeNoticeText = '';
+  forgeNoticeTimer = 0;
 
   // Juice / timing state
   hitStopFrames = 0;
@@ -203,6 +289,7 @@ export class GameEngine {
   private pointerDown = false;
   private lastPointerX = 0;
   private lastPointerY = 0;
+  private pointerDragAccum = 0;
   private pressedButtonId: string | null = null;
   private keyChargingLast = false;
   private chargeStartBuffer = 0;
@@ -307,13 +394,81 @@ export class GameEngine {
     return this.cachedGearStats;
   }
 
+  private createEmptyAnvilVfx(): AnvilVfxState {
+    return {
+      hammerSwingTimer: 0,
+      anvilFlashFrames: 0,
+      anvilShakeX: 0,
+      anvilShakeY: 0,
+      frenzyPulsePhase: 0,
+      calloutTimer: 0,
+      calloutHeadline: '',
+      calloutSubline: '',
+      calloutColor: '#ffd463',
+    };
+  }
+
+  private createEmptyAnvilStageFx() {
+    return {
+      hitStopFrames: 0,
+      hammerPhase: 'idle' as 'idle' | 'windup' | 'snap' | 'rebound',
+      hammerProgress: 0,
+      embryoSquashX: 1,
+      embryoSquashY: 1,
+      weldSlamTimer: 0,
+      stampScale: 1,
+      flashColor: '#ffd463',
+      flashFrames: 0,
+      pendingHammerClick: false,
+      sparks: [] as Array<{
+        x: number;
+        y: number;
+        vx: number;
+        vy: number;
+        vy0?: number;
+        life: number;
+        maxLife: number;
+        size: number;
+        color: string;
+      }>,
+      rings: [] as Array<{
+        r: number;
+        maxR: number;
+        life: number;
+        maxLife: number;
+        color: string;
+      }>,
+      shards: [] as Array<{
+        x: number;
+        y: number;
+        vx: number;
+        vy: number;
+        rot: number;
+        vrot: number;
+        life: number;
+        maxLife: number;
+        color: string;
+      }>,
+      smokes: [] as Array<{
+        x: number;
+        y: number;
+        vx: number;
+        vy: number;
+        r: number;
+        life: number;
+        maxLife: number;
+      }>,
+      cashOutNotice: '',
+    };
+  }
+
   private createEmptyTribulation(): TribulationState {
     return {
       active: false,
       mode: 'altar_wait',
       targetStage: 2,
       timerSec: 0,
-      maxTimerSec: TRIBULATION_CONFIG.durationSec,
+      maxTimerSec: 0,
       strikeCooldownSec: 0,
       strikes: [],
       altarX: 0,
@@ -321,11 +476,17 @@ export class GameEngine {
       altarRadius: TRIBULATION_CONFIG.altarRadius,
       altarHoldSec: 0,
       inAltarSec: 0,
-      successChance: TRIBULATION_CONFIG.baseSuccessByStage[2],
+      successChance: 0,
       pityBonus: 0,
       retryCooldownSec: 0,
       goldenBurstsLanded: 0,
     };
+  }
+
+  isTribulationPendingAltar(): boolean {
+    const t = this.tribulation;
+    if (t.targetStage <= this.player.evolutionStage) return false;
+    return (t.mode === 'altar_wait' && t.altarX > 0) || t.mode === 'cooldown';
   }
 
   getEvolutionConfig(): EvolutionStageConfig {
@@ -384,12 +545,16 @@ export class GameEngine {
     this.invalidateGearCache();
     this.activeBiome = this.saveManager.getData().selectedBiome;
     this.phase = 'TITLE_PLAYABLE';
+    this.guideModalOpen = false;
+    this.anvilSession = null;
+    this.anvilVfx = this.createEmptyAnvilVfx();
+    this.anvilStageFx = this.createEmptyAnvilStageFx();
     this.camera = {
       x: 0,
       y: 0,
       worldWidth: this.viewport.width,
       worldHeight: this.viewport.height,
-      zoom: 1,
+      zoom: 1.0,
     };
     const totalPower = computePowerBreakdown(this.saveManager.getData()).totalPower;
     const titleStage = getTitleAvatarStage(totalPower);
@@ -398,7 +563,7 @@ export class GameEngine {
     this.titleSeal = {
       x: this.viewport.width / 2,
       y: this.viewport.height * 0.36,
-      radius: 40,
+      radius: 48,
       pulsePhase: 0,
       shattering: false,
     };
@@ -408,11 +573,16 @@ export class GameEngine {
     this.pendingWaveAdvance = false;
     this.playerInSpring = false;
     this.tribulation = this.createEmptyTribulation();
+    this.tribulationPityByStage = {};
     this.peakEvolutionStage = titleStage;
     this.tribulationsCleared = 0;
     this.ascensionBannerTimer = 0;
     this.ascensionBannerTitle = '';
     this.ascensionBannerSub = '';
+    this.tutorialPraiseText = '';
+    this.tutorialPraiseTimer = 0;
+    this.seenBankedSkillTip = false;
+    this.seenTribulationTip = false;
     this.clearCombatEntities();
     this.hitStopFrames = 0;
     this.shakeTimer = 0;
@@ -436,17 +606,23 @@ export class GameEngine {
   }
 
   private centerCameraImmediate(): void {
-    const maxCamX = Math.max(0, this.camera.worldWidth - this.viewport.width);
-    const maxCamY = Math.max(0, this.camera.worldHeight - this.viewport.height);
-    this.camera.x = clamp(this.player.x - this.viewport.width / 2, 0, maxCamX);
-    this.camera.y = clamp(this.player.y - this.viewport.height / 2, 0, maxCamY);
+    const zoom = Math.max(0.5, this.camera.zoom || 1);
+    const viewW = this.viewport.width / zoom;
+    const viewH = this.viewport.height / zoom;
+    const maxCamX = Math.max(0, this.camera.worldWidth - viewW);
+    const maxCamY = Math.max(0, this.camera.worldHeight - viewH);
+    this.camera.x = clamp(this.player.x - viewW / 2, 0, maxCamX);
+    this.camera.y = clamp(this.player.y - viewH / 2, 0, maxCamY);
   }
 
   private updateCamera(): void {
-    const maxCamX = Math.max(0, this.camera.worldWidth - this.viewport.width);
-    const maxCamY = Math.max(0, this.camera.worldHeight - this.viewport.height);
-    const targetX = clamp(this.player.x - this.viewport.width / 2, 0, maxCamX);
-    const targetY = clamp(this.player.y - this.viewport.height / 2, 0, maxCamY);
+    const zoom = Math.max(0.5, this.camera.zoom || 1);
+    const viewW = this.viewport.width / zoom;
+    const viewH = this.viewport.height / zoom;
+    const maxCamX = Math.max(0, this.camera.worldWidth - viewW);
+    const maxCamY = Math.max(0, this.camera.worldHeight - viewH);
+    const targetX = clamp(this.player.x - viewW / 2, 0, maxCamX);
+    const targetY = clamp(this.player.y - viewH / 2, 0, maxCamY);
     this.camera.x += (targetX - this.camera.x) * 0.14;
     this.camera.y += (targetY - this.camera.y) * 0.14;
   }
@@ -581,12 +757,13 @@ export class GameEngine {
     this.invalidateGearCache();
     this.mode = mode;
     this.activeBiome = biomeOverride ?? this.saveManager.getData().selectedBiome;
+    this.guideModalOpen = false;
     this.camera = {
       x: 0,
       y: 0,
       worldWidth: WORLD_CONFIG.width,
       worldHeight: WORLD_CONFIG.height,
-      zoom: 1,
+      zoom: WORLD_CONFIG.combatCameraZoom,
     };
     // Always begin each combat run from Stage 1 太初灵珠; high meta realms unlock faster tribulations!
     this.player = this.createFreshPlayer(1);
@@ -602,11 +779,16 @@ export class GameEngine {
     this.spawnWorldEvent('spring', true);
     this.spawnWorldEvent('ore', true);
     this.tribulation = this.createEmptyTribulation();
+    this.tribulationPityByStage = {};
     this.peakEvolutionStage = 1;
     this.tribulationsCleared = 0;
     this.ascensionBannerTimer = 0;
     this.ascensionBannerTitle = '';
     this.ascensionBannerSub = '';
+    this.tutorialPraiseText = '';
+    this.tutorialPraiseTimer = 0;
+    this.seenBankedSkillTip = false;
+    this.seenTribulationTip = false;
 
     this.score = 0;
     this.kills = 0;
@@ -788,6 +970,7 @@ export class GameEngine {
     this.pointerDown = true;
     this.lastPointerX = x;
     this.lastPointerY = y;
+    this.pointerDragAccum = 0;
 
     if (this.adSim.active || this.adPending) return;
 
@@ -802,6 +985,20 @@ export class GameEngine {
       }
     }
 
+    if (this.guideModalOpen) {
+      return;
+    }
+
+    if (
+      this.phase === 'FORGE' &&
+      this.anvilSession &&
+      !this.anvilSession.finished &&
+      !this.anvilSession.shattered
+    ) {
+      this.triggerAnvilHammerStrike();
+      return;
+    }
+
     if (this.phase === 'TITLE_PLAYABLE' || this.phase === 'PLAYING') {
       this.requestChargeStart();
     }
@@ -814,9 +1011,20 @@ export class GameEngine {
     this.lastPointerX = x;
     this.lastPointerY = y;
 
-    if (this.pressedButtonId !== null || this.adSim.active || this.adPending) return;
+    if (
+      this.pressedButtonId !== null ||
+      this.adSim.active ||
+      this.adPending ||
+      this.guideModalOpen
+    ) {
+      return;
+    }
 
     if (this.phase === 'TITLE_PLAYABLE' || this.phase === 'PLAYING') {
+      this.pointerDragAccum += Math.hypot(dx, dy);
+      if (this.pointerDragAccum >= 8) {
+        this.markTutorialMoved();
+      }
       if (this.hitStopFrames <= 0) {
         const moveScale =
           (this.player.charging
@@ -824,7 +1032,8 @@ export class GameEngine {
               ? 0.56
               : 0.78
             : 1.0) * TUNING.dragSensitivity;
-        this.movePlayerBy(dx * moveScale, dy * moveScale);
+        const zoom = this.phase === 'PLAYING' ? Math.max(0.5, this.camera.zoom || 1) : 1;
+        this.movePlayerBy((dx / zoom) * moveScale, (dy / zoom) * moveScale);
       }
     }
   }
@@ -841,7 +1050,7 @@ export class GameEngine {
       return;
     }
 
-    if (this.adSim.active || this.adPending) return;
+    if (this.adSim.active || this.adPending || this.guideModalOpen) return;
 
     if (this.phase === 'TITLE_PLAYABLE' || this.phase === 'PLAYING') {
       if (this.player.charging || this.chargeStartBuffer > 0) {
@@ -852,6 +1061,21 @@ export class GameEngine {
 
   getPressedButtonId(): string | null {
     return this.pressedButtonId;
+  }
+
+  private markTutorialMoved(): void {
+    const save = this.saveManager.getData();
+    if (!save.tutorial.moved) {
+      save.tutorial.moved = true;
+      this.saveManager.save();
+    }
+  }
+
+  private syncTutorialCompletion(): void {
+    const save = this.saveManager.getData();
+    if (!save.tutorial.completed && save.tutorial.goldenReleased && save.tutorial.forgeVisited) {
+      save.tutorial.completed = true;
+    }
   }
 
   private requestChargeStart(): void {
@@ -871,6 +1095,12 @@ export class GameEngine {
     // #049 Instant squash anticipation on frame 1 of charge!
     this.player.squashX = 1.2;
     this.player.squashY = 0.82;
+
+    const save = this.saveManager.getData();
+    if (!save.tutorial.charged) {
+      save.tutorial.charged = true;
+      this.saveManager.save();
+    }
   }
 
   private requestChargeRelease(): void {
@@ -894,6 +1124,20 @@ export class GameEngine {
     if (id === 'toggle_haptics') {
       const save = this.saveManager.getData();
       save.hapticsEnabled = !save.hapticsEnabled;
+      this.saveManager.save();
+      return;
+    }
+    if (id === 'open_guide') {
+      this.guideModalOpen = true;
+      return;
+    }
+    if (id === 'close_guide') {
+      this.guideModalOpen = false;
+      return;
+    }
+    if (id === 'skip_tutorial') {
+      const save = this.saveManager.getData();
+      save.tutorial.completed = true;
       this.saveManager.save();
       return;
     }
@@ -1049,11 +1293,23 @@ export class GameEngine {
     }
   }
 
-  private openForgePage(tab: 'craft' | 'temper', targetId?: string): void {
+  openForgePage(tab: 'craft' | 'relics' | 'temper' = 'craft', targetId?: string): void {
     this.forgeTab = tab;
     this.forgeAnim.active = false;
     this.forgeAnim.lastOutcome = null;
+    this.anvilSession = null;
+    this.anvilVfx = this.createEmptyAnvilVfx();
+    this.anvilStageFx = this.createEmptyAnvilStageFx();
+    this.forgeNoticeText = '';
+    this.forgeNoticeTimer = 0;
+
     const save = this.saveManager.getData();
+    if (!save.tutorial.forgeVisited) {
+      save.tutorial.forgeVisited = true;
+      this.syncTutorialCompletion();
+      this.saveManager.save();
+    }
+
     if (targetId && save.ownedArtifacts[targetId]) {
       this.temperTargetId = targetId;
     } else if (!save.ownedArtifacts[this.temperTargetId]) {
@@ -1090,7 +1346,82 @@ export class GameEngine {
     });
   }
 
+  private resetAnvilOverlay(session: AnvilSessionState | null): void {
+    this.anvilSession = session;
+    this.anvilVfx = this.createEmptyAnvilVfx();
+    this.anvilStageFx = this.createEmptyAnvilStageFx();
+  }
+
   private handleForgeButton(id: string): void {
+    const save = this.saveManager.getData();
+
+    // Fullscreen Anvil Stage overlay routing takes priority when open
+    if (this.anvilSession !== null) {
+      const s = this.anvilSession;
+      if (id === 'anvil_keep') {
+        if (!s.shattered && !s.cashedOut && s.strikesCount >= 1) {
+          const res = cashOutKeepArtifact(s, save);
+          if (res) {
+            this.temperTargetId = res.artifactId;
+            this.codexSelectedId = res.artifactId;
+            this.invalidateGearCache();
+            this.saveManager.syncPowerRecord();
+            this.audio.playForgeSuccess();
+            this.vibrate('medium');
+            const artName = ARTIFACT_MAP[res.artifactId]?.name ?? res.artifactId;
+            this.anvilStageFx.cashOutNotice = `封炉收宝成功！「${artName} +${res.level}」${res.equipped ? '（已自动穿戴）' : ''} · 战力 ${res.powerAfter}`;
+          }
+        }
+        return;
+      }
+      if (id === 'anvil_tribute') {
+        if (!s.shattered && !s.cashedOut && s.strikesCount >= 1) {
+          const res = cashOutTribute(s, save, () => this.rand());
+          if (res) {
+            this.saveManager.syncPowerRecord();
+            this.audio.playForgeGreat();
+            this.vibrate('heavy');
+            this.anvilStageFx.cashOutNotice = `宗门纳贡成功！灵石+${res.stonesEarned} · 天工贡点+${res.tributePointsEarned}${res.crystalEarned > 0 ? ` · 赤晶+${res.crystalEarned}` : ''}${res.orderMatched ? '（悬赏命中！）' : ''}`;
+          }
+        }
+        return;
+      }
+      if (id === 'anvil_cancel') {
+        if (s.strikesCount === 0 && !s.shattered && !s.cashedOut) {
+          save.spiritStones += s.investedStones;
+          save.materials.iron += s.investedIron;
+          save.materials.crystal += s.investedCrystal;
+          save.materials.core += s.investedCore;
+          this.resetAnvilOverlay(null);
+          this.saveManager.save();
+          this.audio.playUiClick();
+        }
+        return;
+      }
+      if (id === 'anvil_retry') {
+        if (s.finished || s.shattered || s.cashedOut) {
+          const next = startAnvilSession(save, this.forgeSlot, this.forgeFurnace, () => this.rand());
+          if (next) {
+            this.resetAnvilOverlay(next);
+            this.saveManager.save();
+            this.audio.playUiClick();
+          } else {
+            this.anvilStageFx.cashOutNotice = '材料不足，无法再开一炉';
+            this.audio.playMisfire();
+          }
+        }
+        return;
+      }
+      if (id === 'anvil_close') {
+        if (s.finished || s.shattered || s.cashedOut) {
+          this.resetAnvilOverlay(null);
+          this.audio.playUiClick();
+        }
+        return;
+      }
+      return;
+    }
+
     // Allow tapping anywhere/button to skip active furnace anim (#178)
     if (this.forgeAnim.active) {
       if (id === 'forge_do_craft' || id === 'forge_do_temper') {
@@ -1099,13 +1430,15 @@ export class GameEngine {
       return;
     }
 
-    const save = this.saveManager.getData();
     if (id === 'close_subpage') {
       this.resetToTitle();
     } else if (id === 'goto_codex') {
       this.openCodexPage();
     } else if (id === 'forge_tab_craft') {
       this.forgeTab = 'craft';
+      this.forgeAnim.lastOutcome = null;
+    } else if (id === 'forge_tab_relics') {
+      this.forgeTab = 'relics';
       this.forgeAnim.lastOutcome = null;
     } else if (id === 'forge_tab_temper') {
       this.forgeTab = 'temper';
@@ -1114,6 +1447,50 @@ export class GameEngine {
         const firstId = Object.keys(save.ownedArtifacts)[0];
         if (firstId) this.temperTargetId = firstId;
       }
+    } else if (id === 'forge_open_anvil') {
+      const session = startAnvilSession(save, this.forgeSlot, this.forgeFurnace, () => this.rand());
+      if (session) {
+        this.resetAnvilOverlay(session);
+        this.saveManager.save();
+        this.audio.playUiClick();
+      } else {
+        this.forgeNoticeText = '材料或灵石不足，暂无法开炉';
+        this.forgeNoticeTimer = 2.2;
+        this.audio.playMisfire();
+      }
+    } else if (id.startsWith('forge_relic_')) {
+      const relicId = id.replace('forge_relic_', '') as ForgeRelicId;
+      const alreadyUnlocked = save.unlockedForgeRelics.includes(relicId);
+      const alreadyEquipped = save.equippedForgeRelics.includes(relicId);
+      if (alreadyUnlocked && !alreadyEquipped && save.equippedForgeRelics.length >= 3) {
+        this.forgeNoticeText = '最多装配 3 件天工秘宝，请先卸下一件';
+        this.forgeNoticeTimer = 2.4;
+        this.audio.playMisfire();
+        this.vibrate('light');
+        return;
+      }
+      const res = unlockOrToggleForgeRelic(save, relicId);
+      if (!res.ok) {
+        this.forgeNoticeText = res.action === 'insufficient' ? '天工贡点不足' : '秘宝无效';
+        this.forgeNoticeTimer = 2.0;
+        this.audio.playMisfire();
+        return;
+      }
+      // Enforce max 3 equipped even on fresh unlock
+      if (res.action === 'unlocked' && save.equippedForgeRelics.length > 3) {
+        const extraIdx = save.equippedForgeRelics.indexOf(relicId);
+        if (extraIdx >= 0) save.equippedForgeRelics.splice(extraIdx, 1);
+        this.forgeNoticeText = '已解锁秘宝！已装满 3 件，可先卸下旧秘宝再装配';
+        this.forgeNoticeTimer = 2.6;
+      }
+      if (res.action === 'unlocked') {
+        this.audio.playLevelUp();
+        this.vibrate('medium');
+      } else {
+        this.audio.playUiClick();
+        this.vibrate('light');
+      }
+      this.saveManager.syncPowerRecord();
     } else if (id.startsWith('forge_slot_')) {
       this.forgeSlot = id.replace('forge_slot_', '') as ArtifactSlot;
     } else if (id.startsWith('forge_furnace_')) {
@@ -1148,6 +1525,264 @@ export class GameEngine {
     }
   }
 
+  triggerAnvilHammerStrike(): void {
+    const s = this.anvilSession;
+    if (!s || !s.active || s.finished || s.shattered) return;
+
+    const fx = this.anvilStageFx;
+    if (fx.hitStopFrames > 0 || fx.hammerPhase === 'windup' || fx.hammerPhase === 'snap') {
+      fx.pendingHammerClick = true;
+      return;
+    }
+
+    fx.hammerPhase = 'windup';
+    fx.hammerProgress = 0;
+    this.anvilVfx.hammerSwingTimer = 0.22;
+  }
+
+  private resolveAnvilHammerImpact(): void {
+    const s = this.anvilSession;
+    if (!s || !s.active || s.finished || s.shattered) return;
+    const save = this.saveManager.getData();
+    const res = executeAnvilStrike(s, save, () => this.rand());
+    if (!res) return;
+
+    this.saveManager.save();
+
+    const fx = this.anvilStageFx;
+    const vfx = this.anvilVfx;
+    const tierRank = Math.floor(res.toLevel / 3);
+
+    fx.embryoSquashX = 1.38;
+    fx.embryoSquashY = 0.66;
+    fx.flashFrames = 5;
+    vfx.anvilFlashFrames = 5;
+    fx.stampScale = 1.9;
+    vfx.calloutTimer = 2.0;
+    vfx.calloutHeadline = res.headline;
+    vfx.calloutSubline = res.subline;
+
+    if (res.shattered) {
+      this.audio.playAnvilShatter();
+      this.vibrate('heavy');
+      fx.hitStopFrames = 9;
+      fx.flashColor = '#ff4a3d';
+      vfx.calloutColor = '#ff5d47';
+      vfx.anvilShakeX = 14;
+      vfx.anvilShakeY = 9;
+      this.emitAnvilShatterFx();
+    } else if (res.outcome === 'mega_success' || res.evolvedRarity !== null) {
+      this.audio.playAnvilMegaCrit();
+      this.vibrate('heavy');
+      fx.hitStopFrames = 7;
+      fx.flashColor = '#ffd463';
+      vfx.calloutColor = '#ffd463';
+      vfx.anvilShakeX = 10;
+      vfx.anvilShakeY = 7;
+      this.emitAnvilSparksAndRings('#ffd463', 24, 155, 2);
+    } else if (res.addedVariant !== null) {
+      this.audio.playAnvilMutate();
+      this.vibrate('heavy');
+      fx.hitStopFrames = 5;
+      fx.flashColor = '#68f0ff';
+      vfx.calloutColor = '#68f0ff';
+      fx.weldSlamTimer = 0.4;
+      vfx.anvilShakeX = 8;
+      vfx.anvilShakeY = 6;
+      this.emitAnvilSparksAndRings('#68f0ff', 20, 140, 2);
+    } else if (res.outcome === 'great_success' || res.phoenixRescued) {
+      this.audio.playAnvilClang(res.combo, tierRank + 1);
+      this.vibrate('medium');
+      fx.hitStopFrames = 5;
+      fx.flashColor = res.phoenixRescued ? '#ff7b5c' : '#c28bff';
+      vfx.calloutColor = fx.flashColor;
+      vfx.anvilShakeX = 7;
+      vfx.anvilShakeY = 5;
+      this.emitAnvilSparksAndRings(fx.flashColor, 18, 125, 1);
+    } else {
+      this.audio.playAnvilClang(res.combo, tierRank);
+      this.vibrate('light');
+      fx.hitStopFrames = 3;
+      fx.flashColor = '#ffd463';
+      vfx.calloutColor = res.outcome === 'steady' ? '#9fb0c4' : '#59d2b0';
+      vfx.anvilShakeX = 4;
+      vfx.anvilShakeY = 3;
+      this.emitAnvilSparksAndRings(vfx.calloutColor, 12, 95, 1);
+    }
+
+    if (res.frenzyTriggered) {
+      this.audio.playAnvilFrenzyIgnite();
+      fx.rings.push({ r: 22, maxR: 175, life: 0.45, maxLife: 0.45, color: '#ff964f' });
+    }
+  }
+
+  private emitAnvilSparksAndRings(
+    color: string,
+    sparkCount: number,
+    ringMaxR: number,
+    ringCount: number,
+  ): void {
+    const fx = this.anvilStageFx;
+    for (let i = 0; i < ringCount; i++) {
+      if (fx.rings.length >= 16) fx.rings.shift();
+      fx.rings.push({
+        r: 16 + i * 10,
+        maxR: ringMaxR * (1 + i * 0.25),
+        life: 0.34 + i * 0.08,
+        maxLife: 0.34 + i * 0.08,
+        color: i === 0 ? '#fff7dc' : color,
+      });
+    }
+    for (let i = 0; i < sparkCount; i++) {
+      if (fx.sparks.length >= 90) fx.sparks.shift();
+      const ang = -Math.PI + this.rand() * Math.PI * 2;
+      const spd = 120 + this.rand() * 240;
+      const vy = Math.sin(ang) * spd - 90;
+      const life = 0.32 + this.rand() * 0.28;
+      fx.sparks.push({
+        x: (this.rand() - 0.5) * 18,
+        y: (this.rand() - 0.5) * 14,
+        vx: Math.cos(ang) * spd,
+        vy,
+        vy0: vy,
+        life,
+        maxLife: life,
+        size: 2.5 + this.rand() * 2.5,
+        color: i % 3 === 0 ? '#fff7dc' : color,
+      });
+    }
+  }
+
+  private emitAnvilShatterFx(): void {
+    const fx = this.anvilStageFx;
+    this.emitAnvilSparksAndRings('#ff5d47', 16, 165, 2);
+    for (let i = 0; i < 10; i++) {
+      const ang = (i / 10) * Math.PI * 2 + this.rand() * 0.3;
+      const spd = 95 + this.rand() * 140;
+      const life = 0.65 + this.rand() * 0.25;
+      fx.shards.push({
+        x: (this.rand() - 0.5) * 16,
+        y: (this.rand() - 0.5) * 16,
+        vx: Math.cos(ang) * spd,
+        vy: Math.sin(ang) * spd - 110,
+        rot: this.rand() * Math.PI * 2,
+        vrot: (this.rand() - 0.5) * 14,
+        life,
+        maxLife: life,
+        color: i % 2 === 0 ? '#7a7570' : '#ff7b5c',
+      });
+    }
+    for (let i = 0; i < 8; i++) {
+      const life = 0.6 + this.rand() * 0.35;
+      fx.smokes.push({
+        x: (this.rand() - 0.5) * 32,
+        y: (this.rand() - 0.5) * 20,
+        vx: (this.rand() - 0.5) * 45,
+        vy: -35 - this.rand() * 55,
+        r: 12 + this.rand() * 12,
+        life,
+        maxLife: life,
+      });
+    }
+  }
+
+  private updateAnvilStage(): void {
+    const fx = this.anvilStageFx;
+    const vfx = this.anvilVfx;
+    if (this.forgeNoticeTimer > 0) {
+      this.forgeNoticeTimer = Math.max(0, this.forgeNoticeTimer - FIXED_DT);
+      if (this.forgeNoticeTimer === 0) this.forgeNoticeText = '';
+    }
+    if (!this.anvilSession) return;
+
+    vfx.frenzyPulsePhase += FIXED_DT * 6;
+    if (vfx.hammerSwingTimer > 0) {
+      vfx.hammerSwingTimer = Math.max(0, vfx.hammerSwingTimer - FIXED_DT);
+    }
+
+    if (fx.hitStopFrames > 0) {
+      fx.hitStopFrames -= 1;
+      const sign = fx.hitStopFrames % 2 === 0 ? 1 : -1;
+      vfx.anvilShakeX = sign * Math.max(3, Math.abs(vfx.anvilShakeX));
+      vfx.anvilShakeY = -sign * Math.max(2, Math.abs(vfx.anvilShakeY));
+      if (fx.hitStopFrames === 0 && fx.pendingHammerClick) {
+        fx.pendingHammerClick = false;
+        this.triggerAnvilHammerStrike();
+      }
+      return;
+    }
+
+    if (fx.hammerPhase === 'windup') {
+      fx.hammerProgress += FIXED_DT / 0.045;
+      if (fx.hammerProgress >= 1) {
+        fx.hammerPhase = 'snap';
+        fx.hammerProgress = 0;
+      }
+    } else if (fx.hammerPhase === 'snap') {
+      fx.hammerProgress += FIXED_DT / 0.03;
+      if (fx.hammerProgress >= 1) {
+        fx.hammerPhase = 'rebound';
+        fx.hammerProgress = 0;
+        this.resolveAnvilHammerImpact();
+      }
+    } else if (fx.hammerPhase === 'rebound') {
+      fx.hammerProgress += FIXED_DT / 0.14;
+      if (fx.hammerProgress >= 1) {
+        fx.hammerPhase = 'idle';
+        fx.hammerProgress = 0;
+        if (fx.pendingHammerClick) {
+          fx.pendingHammerClick = false;
+          this.triggerAnvilHammerStrike();
+        }
+      }
+    }
+
+    fx.embryoSquashX += (1 - fx.embryoSquashX) * 0.22;
+    fx.embryoSquashY += (1 - fx.embryoSquashY) * 0.22;
+    if (fx.weldSlamTimer > 0) fx.weldSlamTimer = Math.max(0, fx.weldSlamTimer - FIXED_DT);
+    if (fx.stampScale > 1) fx.stampScale = Math.max(1, fx.stampScale - FIXED_DT * 4.5);
+    if (fx.flashFrames > 0) fx.flashFrames -= 1;
+    if (vfx.anvilFlashFrames > 0) vfx.anvilFlashFrames -= 1;
+    if (vfx.calloutTimer > 0) vfx.calloutTimer = Math.max(0, vfx.calloutTimer - FIXED_DT);
+
+    vfx.anvilShakeX *= 0.78;
+    vfx.anvilShakeY *= 0.78;
+    if (Math.abs(vfx.anvilShakeX) < 0.2) vfx.anvilShakeX = 0;
+    if (Math.abs(vfx.anvilShakeY) < 0.2) vfx.anvilShakeY = 0;
+
+    for (let i = fx.sparks.length - 1; i >= 0; i--) {
+      const sp = fx.sparks[i];
+      sp.x += sp.vx * FIXED_DT;
+      sp.y += sp.vy * FIXED_DT;
+      sp.vy += 420 * FIXED_DT;
+      sp.life -= FIXED_DT;
+      if (sp.life <= 0) fx.sparks.splice(i, 1);
+    }
+    for (let i = fx.rings.length - 1; i >= 0; i--) {
+      const rg = fx.rings[i];
+      rg.r += (rg.maxR - rg.r) * 0.28;
+      rg.life -= FIXED_DT;
+      if (rg.life <= 0) fx.rings.splice(i, 1);
+    }
+    for (let i = fx.shards.length - 1; i >= 0; i--) {
+      const sh = fx.shards[i];
+      sh.x += sh.vx * FIXED_DT;
+      sh.y += sh.vy * FIXED_DT;
+      sh.vy += 320 * FIXED_DT;
+      sh.rot += sh.vrot * FIXED_DT;
+      sh.life -= FIXED_DT;
+      if (sh.life <= 0) fx.shards.splice(i, 1);
+    }
+    for (let i = fx.smokes.length - 1; i >= 0; i--) {
+      const sm = fx.smokes[i];
+      sm.x += sm.vx * FIXED_DT;
+      sm.y += sm.vy * FIXED_DT;
+      sm.r += 14 * FIXED_DT;
+      sm.life -= FIXED_DT;
+      if (sm.life <= 0) fx.smokes.splice(i, 1);
+    }
+  }
+
   private handleCodexButton(id: string): void {
     const save = this.saveManager.getData();
     if (id === 'close_subpage') {
@@ -1156,6 +1791,8 @@ export class GameEngine {
       this.openForgePage('craft');
     } else if (id === 'codex_filter_all') {
       this.codexFilter = 'all';
+    } else if (id === 'codex_filter_variants') {
+      this.codexFilter = 'variants';
     } else if (id.startsWith('codex_filter_')) {
       this.codexFilter = id.replace('codex_filter_', '') as ArtifactSlot;
     } else if (id.startsWith('codex_pick_')) {
@@ -1331,6 +1968,7 @@ export class GameEngine {
 
     if (this.phase === 'FORGE') {
       this.updateForgeAnim();
+      this.updateAnvilStage();
       return;
     }
 
@@ -1343,6 +1981,10 @@ export class GameEngine {
       this.phase === 'CODEX' ||
       this.phase === 'LEADERBOARD'
     ) {
+      return;
+    }
+
+    if (this.guideModalOpen && this.phase === 'PLAYING') {
       return;
     }
 
@@ -1409,6 +2051,7 @@ export class GameEngine {
   }
 
   private handleKeyboardInput(): void {
+    if (this.guideModalOpen) return;
     const keys = this.platform.getKeyState?.();
     if (!keys) return;
 
@@ -1419,6 +2062,7 @@ export class GameEngine {
     if (keys.up) ky -= 1;
     if (keys.down) ky += 1;
     if (kx !== 0 || ky !== 0) {
+      this.markTutorialMoved();
       const len = Math.hypot(kx, ky);
       const speed = this.getPlayerMoveSpeed();
       this.movePlayerBy((kx / len) * speed * FIXED_DT, (ky / len) * speed * FIXED_DT);
@@ -1611,6 +2255,14 @@ export class GameEngine {
 
     if (tier === 'golden') {
       this.goldenBursts += 1;
+      const save = this.saveManager.getData();
+      if (!save.tutorial.goldenReleased) {
+        save.tutorial.goldenReleased = true;
+        this.syncTutorialCompletion();
+        this.saveManager.save();
+        this.tutorialPraiseText = '天人合一！清弹连爆太帅了！';
+        this.tutorialPraiseTimer = 2.6;
+      }
       this.audio.playBurstGolden();
       this.vibrate('medium');
       this.triggerShake(TUNING.shakeGolden, 'horizontal');
@@ -1684,8 +2336,19 @@ export class GameEngine {
 
     this.applyBurstImpact(p.x, p.y, radius, dmg, tier);
 
-    if (this.tribulation.active && tier === 'golden') {
-      this.completeTribulation(true);
+    if (tier === 'golden' && this.tribulation.active && this.tribulation.mode === 'active') {
+      const t = this.tribulation;
+      const distToAltar = dist(p.x, p.y, t.altarX, t.altarY);
+      if (t.altarX <= 0 || distToAltar <= t.altarRadius + 40 || distToAltar <= radius + 40) {
+        t.goldenBurstsLanded += 1;
+        t.successChance = Math.min(1.0, t.successChance + TRIBULATION_CONFIG.goldenBurstBonus);
+        t.strikes = t.strikes.filter((st) => dist(p.x, p.y, st.x, st.y) > radius + 60);
+        const pctText = Math.round(TRIBULATION_CONFIG.goldenBurstBonus * 100);
+        this.spawnFloatingText(p.x, p.y - 38, `成功率 +${pctText}%!`, '#ffd463', 15);
+        if (t.successChance >= 1.0) {
+          this.completeTribulation(true);
+        }
+      }
     }
     return tier;
   }
@@ -2133,8 +2796,9 @@ export class GameEngine {
     const minPad = WORLD_CONFIG.padding + 12;
     const camLeft = this.camera.x;
     const camTop = this.camera.y;
-    const camW = this.viewport.width;
-    const camH = this.viewport.height;
+    const zoom = Math.max(0.5, this.camera.zoom || 1);
+    const camW = this.viewport.width / zoom;
+    const camH = this.viewport.height / zoom;
     const edge = Math.floor(this.rand() * 4);
     let x = 0;
     let y = 0;
@@ -2557,6 +3221,7 @@ export class GameEngine {
         }
         if (gainedLevels > 0 && this.phase === 'PLAYING') {
           this.pendingLevelUps += gainedLevels;
+          this.seenBankedSkillTip = true;
           this.audio.playLevelUp();
           this.vibrate('light');
           this.spawnFloatingText(
@@ -2574,50 +3239,86 @@ export class GameEngine {
     }
   }
 
+  private pickTribulationAltarSpot(): { x: number; y: number } {
+    const candidate = this.pickEventSpot(true);
+    const d = dist(candidate.x, candidate.y, this.player.x, this.player.y);
+    if (d >= 220 && d <= 420) return candidate;
+
+    const w = this.camera.worldWidth;
+    const h = this.camera.worldHeight;
+    const margin = WORLD_CONFIG.padding + TRIBULATION_CONFIG.altarRadius + 16;
+    const towardCenter = Math.atan2(h / 2 - this.player.y, w / 2 - this.player.x);
+    for (let i = 0; i < 8; i++) {
+      const ang = towardCenter + (i === 0 ? 0 : (this.rand() - 0.5) * Math.PI * 1.4);
+      const r = 250 + this.rand() * 140;
+      const x = clamp(this.player.x + Math.cos(ang) * r, margin, w - margin);
+      const y = clamp(this.player.y + Math.sin(ang) * r, margin, h - margin);
+      const dd = dist(x, y, this.player.x, this.player.y);
+      if (dd >= 220 && dd <= 420) return { x, y };
+    }
+    return candidate;
+  }
+
   private checkTribulationTrigger(): void {
-    if (this.phase !== 'PLAYING' || this.tribulation.active) return;
+    if (this.phase !== 'PLAYING' || this.tribulation.active || this.isTribulationPendingAltar()) {
+      return;
+    }
     const nextLv = this.getNextEvolutionLevel();
     if (nextLv === null || this.player.level < nextLv) return;
+
     const targetStage = (this.player.evolutionStage + 1) as EvolutionStage;
-    const stageCfg = EVOLUTION_MAP[targetStage];
+    const spot = this.pickTribulationAltarSpot();
+    const pityBonus = (this.tribulationPityByStage[targetStage] || 0) * TRIBULATION_CONFIG.failPityBonus;
+    const baseSuccess = TRIBULATION_CONFIG.baseSuccessByStage[targetStage as 2 | 3 | 4];
+    const successChance = clamp(
+      baseSuccess +
+        pityBonus +
+        this.metaLevel('jiyuan') * 0.02 +
+        this.getGearStats().tribulationBonus,
+      TRIBULATION_CONFIG.minSuccessChance,
+      0.98,
+    );
+
     this.tribulation = {
-      active: true,
-      mode: 'active',
+      active: false,
+      mode: 'altar_wait',
       targetStage,
-      timerSec: TRIBULATION_CONFIG.durationSec,
-      maxTimerSec: TRIBULATION_CONFIG.durationSec,
-      strikeCooldownSec: 1.0,
+      timerSec: 0,
+      maxTimerSec: 0,
+      strikeCooldownSec: 0,
       strikes: [],
-      altarX: this.player.x,
-      altarY: this.player.y,
+      altarX: spot.x,
+      altarY: spot.y,
       altarRadius: TRIBULATION_CONFIG.altarRadius,
       altarHoldSec: 0,
       inAltarSec: 0,
-      successChance: TRIBULATION_CONFIG.baseSuccessByStage[targetStage as 2 | 3 | 4],
-      pityBonus: 0,
+      successChance,
+      pityBonus,
       retryCooldownSec: 0,
       goldenBurstsLanded: 0,
     };
-    this.spawnTribulationStrike();
-    this.audio.playTribulationStart();
-    this.vibrate('medium');
-    this.triggerShake(6, 'vertical');
+    this.seenTribulationTip = true;
+    this.audio.playLevelUp();
     this.spawnFloatingText(
       this.player.x,
       this.player.y - 44,
-      `${stageCfg.tribulationTitle}降临 · 满蓄破劫!`,
-      stageCfg.accentColor,
-      16,
+      '渡劫灵坛已现 · 循金箭入坛!',
+      '#ffd463',
+      15,
     );
   }
 
   private spawnTribulationStrike(): void {
+    const t = this.tribulation;
+    const useAltarCenter = t.altarX > 0 && this.rand() < 0.5;
+    const cx = useAltarCenter ? t.altarX : this.player.x;
+    const cy = useAltarCenter ? t.altarY : this.player.y;
     const ang = this.rand() * Math.PI * 2;
-    const offset = 36 + this.rand() * 84;
+    const offset = 32 + this.rand() * 82;
     const pad = WORLD_CONFIG.padding + TRIBULATION_CONFIG.strikeRadius + 6;
-    const sx = clamp(this.player.x + Math.cos(ang) * offset, pad, this.camera.worldWidth - pad);
-    const sy = clamp(this.player.y + Math.sin(ang) * offset, pad, this.camera.worldHeight - pad);
-    this.tribulation.strikes.push({
+    const sx = clamp(cx + Math.cos(ang) * offset, pad, this.camera.worldWidth - pad);
+    const sy = clamp(cy + Math.sin(ang) * offset, pad, this.camera.worldHeight - pad);
+    t.strikes.push({
       id: this.nextEntityId++,
       x: sx,
       y: sy,
@@ -2629,27 +3330,85 @@ export class GameEngine {
   }
 
   private updateTribulation(): void {
-    if (!this.tribulation.active) {
+    const t = this.tribulation;
+
+    if (t.mode === 'cooldown') {
+      t.retryCooldownSec -= FIXED_DT;
+      if (t.retryCooldownSec <= 0) {
+        this.tribulation = this.createEmptyTribulation();
+        this.checkTribulationTrigger();
+      }
+      return;
+    }
+
+    if (!t.active) {
+      if (t.mode === 'altar_wait' && t.altarX > 0) {
+        const inAltar = dist(this.player.x, this.player.y, t.altarX, t.altarY) <= t.altarRadius;
+        if (inAltar) {
+          t.altarHoldSec += FIXED_DT;
+          if (t.altarHoldSec >= TRIBULATION_CONFIG.altarActivateSec) {
+            const stageCfg = EVOLUTION_MAP[t.targetStage];
+            t.mode = 'active';
+            t.active = true;
+            t.timerSec = TRIBULATION_CONFIG.durationSec;
+            t.maxTimerSec = TRIBULATION_CONFIG.durationSec;
+            t.strikeCooldownSec = 0.9;
+            t.inAltarSec = 0;
+            t.goldenBurstsLanded = 0;
+            this.spawnTribulationStrike();
+            this.audio.playTribulationStart();
+            this.vibrate('medium');
+            this.triggerShake(6, 'vertical');
+            this.spawnFloatingText(
+              this.player.x,
+              this.player.y - 44,
+              '⚡ 天劫降临 · 金圈稳固道心!',
+              stageCfg.accentColor,
+              16,
+            );
+          }
+        } else {
+          t.altarHoldSec = Math.max(0, t.altarHoldSec - FIXED_DT * 0.8);
+        }
+        return;
+      }
       this.checkTribulationTrigger();
       return;
     }
 
-    this.tribulation.timerSec -= FIXED_DT;
-    this.tribulation.strikeCooldownSec -= FIXED_DT;
+    // Active tribulation countdown + altar steady-mind accumulation
+    if (t.altarX > 0 && dist(this.player.x, this.player.y, t.altarX, t.altarY) <= t.altarRadius) {
+      const prevBonus = Math.min(
+        TRIBULATION_CONFIG.inAltarRateCap,
+        t.inAltarSec * TRIBULATION_CONFIG.inAltarRatePerSec,
+      );
+      t.inAltarSec += FIXED_DT;
+      const nextBonus = Math.min(
+        TRIBULATION_CONFIG.inAltarRateCap,
+        t.inAltarSec * TRIBULATION_CONFIG.inAltarRatePerSec,
+      );
+      const delta = nextBonus - prevBonus;
+      if (delta > 0) {
+        t.successChance = Math.min(1.0, t.successChance + delta);
+      }
+    }
+
+    t.timerSec -= FIXED_DT;
+    t.strikeCooldownSec -= FIXED_DT;
     if (
-      this.tribulation.strikeCooldownSec <= 0 &&
-      this.tribulation.strikes.length < TRIBULATION_CONFIG.maxActiveStrikes
+      t.strikeCooldownSec <= 0 &&
+      t.strikes.length < TRIBULATION_CONFIG.maxActiveStrikes
     ) {
-      this.tribulation.strikeCooldownSec = TRIBULATION_CONFIG.strikeIntervalSec;
+      t.strikeCooldownSec = TRIBULATION_CONFIG.strikeIntervalSec;
       this.spawnTribulationStrike();
     }
 
-    for (let i = this.tribulation.strikes.length - 1; i >= 0; i--) {
-      const st = this.tribulation.strikes[i];
+    for (let i = t.strikes.length - 1; i >= 0; i--) {
+      const st = t.strikes[i];
       if (st.flashFrames > 0) {
         st.flashFrames -= 1;
         if (st.flashFrames <= 0) {
-          this.tribulation.strikes.splice(i, 1);
+          t.strikes.splice(i, 1);
         }
         continue;
       }
@@ -2665,9 +3424,65 @@ export class GameEngine {
       }
     }
 
-    if (this.phase === 'PLAYING' && this.tribulation.active && this.tribulation.timerSec <= 0) {
-      this.completeTribulation(false);
+    if (this.phase === 'PLAYING' && t.active && t.timerSec <= 0) {
+      this.resolveTribulationRoll();
     }
+  }
+
+  private resolveTribulationRoll(): void {
+    if (!this.tribulation.active) return;
+    if (this.rand() < this.tribulation.successChance) {
+      this.completeTribulation(false);
+    } else {
+      this.failTribulationRecoil();
+    }
+  }
+
+  private failTribulationRecoil(): void {
+    const t = this.tribulation;
+    const p = this.player;
+    const targetStage = t.targetStage;
+
+    // Non-lethal雷劫反噬: consume 1 shield OR reduce HP keeping >= 1
+    if (p.shield > 0) {
+      p.shield -= 1;
+    } else {
+      p.hp = Math.max(1, p.hp - 1);
+    }
+    p.invulnFrames = Math.max(p.invulnFrames, 55);
+    p.hurtFrames = 20;
+    p.flashFrames = 6;
+
+    const kx = t.altarX > 0 ? p.x - t.altarX : -1;
+    const ky = t.altarY > 0 ? p.y - t.altarY : 1;
+    const kd = Math.hypot(kx, ky) || 1;
+    this.movePlayerBy((kx / kd) * 38, (ky / kd) * 38);
+
+    this.triggerShake(10, 'horizontal');
+    this.triggerScreenFlash('#ff4a3d', 5);
+    this.audio.playPlayerHit();
+    this.vibrate('heavy');
+
+    this.tribulationPityByStage[targetStage] = (this.tribulationPityByStage[targetStage] || 0) + 1;
+    this.ascensionBannerTitle = '渡劫失败 · 雷劫反噬！';
+    this.ascensionBannerSub = '道心沉淀(下次+20%)';
+    this.ascensionBannerTimer = 2.6;
+    this.spawnFloatingText(
+      p.x,
+      p.y - 36,
+      '渡劫失败 · 雷劫反噬！道心沉淀(下次+20%)',
+      '#ff6e54',
+      15,
+    );
+
+    t.mode = 'cooldown';
+    t.active = false;
+    t.retryCooldownSec = TRIBULATION_CONFIG.retryCooldownSec;
+    t.strikes = [];
+    t.timerSec = 0;
+    t.altarHoldSec = 0;
+    t.inAltarSec = 0;
+    t.goldenBurstsLanded = 0;
   }
 
   completeTribulation(perfect: boolean): void {
@@ -2676,6 +3491,7 @@ export class GameEngine {
     const stageCfg = EVOLUTION_MAP[targetStage];
     const p = this.player;
 
+    this.tribulationPityByStage[targetStage] = 0;
     this.tribulation = this.createEmptyTribulation();
     p.evolutionStage = targetStage;
     p.radius = TUNING.playerRadius + stageCfg.hitboxRadiusBonus;
@@ -2713,6 +3529,7 @@ export class GameEngine {
       this.ascensionBannerSub = `${stageCfg.perkSummary} (+气血/护盾)`;
     } else {
       this.bullets = this.bullets.filter((b) => dist(p.x, p.y, b.x, b.y) > 180);
+      p.shield += 1;
       p.invulnFrames = Math.max(p.invulnFrames, 45);
       this.triggerScreenFlash(stageCfg.accentColor, 2);
       this.vibrate('medium');
@@ -3073,6 +3890,12 @@ export class GameEngine {
 
   private updateFxAndShake(): void {
     if (this.screenFlashFrames > 0) this.screenFlashFrames -= 1;
+    if (this.tutorialPraiseTimer > 0) {
+      this.tutorialPraiseTimer = Math.max(0, this.tutorialPraiseTimer - FIXED_DT);
+      if (this.tutorialPraiseTimer === 0) {
+        this.tutorialPraiseText = '';
+      }
+    }
 
     if (this.shakeTimer > 0) {
       this.shakeTimer -= 1;
