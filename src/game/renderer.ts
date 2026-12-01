@@ -1,11 +1,13 @@
 import { BIOME_MAP, WORLD_CONFIG } from '../config/biomes';
-import { EVOLUTION_MAP } from '../config/evolution';
+import { EVOLUTION_MAP, TRIBULATION_CONFIG } from '../config/evolution';
+import { ARTIFACT_VARIANT_MAP, type ArtifactVariantId } from '../config/forgeTax';
 import { BOSS_CONFIG, ENEMY_ARCHETYPES, TUNING } from '../config/params';
 import type { PlatformCanvas } from '../platform/types';
 import type { GameEngine } from './engine';
 import {
   ARCHETYPE_TO_SPRITE,
   MATERIAL_INDEX,
+  VARIANT_INLAY_INDEX,
   WORLD_OBJECT_INDEX,
   drawAtlasIcon,
   resolveBossFrame,
@@ -61,23 +63,28 @@ export class WorldRenderer {
     const cam = engine.camera;
     const camX = isTitle ? 0 : cam.x;
     const camY = isTitle ? 0 : cam.y;
+    const zoom = isTitle ? 1 : Math.max(0.5, cam.zoom || 1);
+    const viewW = width / zoom;
+    const viewH = height / zoom;
 
-    // World-space transform (camera + directional screen shake)
+    // World-space transform (camera zoom + directional screen shake)
     ctx.save();
-    ctx.translate(engine.shakeX - camX, engine.shakeY - camY);
+    ctx.scale(zoom, zoom);
+    ctx.translate(engine.shakeX / zoom - camX, engine.shakeY / zoom - camY);
 
     // 1. Tiled seamless biome ground + world perimeter + Bagua altar
-    this.drawWorldFloor(ctx, engine, width, height, dpr, camX, camY, isTitle, nowSec);
+    this.drawWorldFloor(ctx, engine, viewW, viewH, dpr, camX, camY, isTitle, nowSec);
 
     if (isTitle) {
       this.drawTitleSeal(ctx, engine);
     } else {
-      this.drawWorldProps(ctx, engine, camX, camY, width, height);
-      this.drawWorldEvents(ctx, engine, camX, camY, width, height, nowSec);
+      this.drawWorldProps(ctx, engine, camX, camY, viewW, viewH);
+      this.drawWorldEvents(ctx, engine, camX, camY, viewW, viewH, nowSec);
+      this.drawTribulationAltar(ctx, engine, nowSec);
     }
 
     // 3. Pickups & Decoys
-    this.drawPickups(ctx, engine, nowSec, camX, camY, width, height);
+    this.drawPickups(ctx, engine, nowSec, camX, camY, viewW, viewH);
     this.drawDecoys(ctx, engine, nowSec);
 
     // 4. Charge Resonance Ring (under player & enemies)
@@ -92,11 +99,11 @@ export class WorldRenderer {
 
     // 5. Shockwaves & ink smoke (behind characters)
     this.drawShockwaves(ctx, engine);
-    this.drawParticles(ctx, engine, 'smoke', camX, camY, width, height);
+    this.drawParticles(ctx, engine, 'smoke', camX, camY, viewW, viewH);
 
     // 6. Enemies & Boss
     for (const e of engine.enemies) {
-      if (this.isInView(e.x, e.y, e.radius + 45, camX, camY, width, height)) {
+      if (this.isInView(e.x, e.y, e.radius + 45, camX, camY, viewW, viewH)) {
         this.drawEnemy(ctx, engine, e, nowSec);
       }
     }
@@ -105,12 +112,12 @@ export class WorldRenderer {
     }
 
     // 7. Bullets & Homing Needles
-    this.drawBullets(ctx, engine, camX, camY, width, height);
+    this.drawBullets(ctx, engine, camX, camY, viewW, viewH);
     this.drawNeedles(ctx, engine);
 
     // 8. Hit-marks (#130) & sparks BEFORE player so player stays crisp (#035)
     this.drawHitMarks(ctx, engine);
-    this.drawParticles(ctx, engine, 'spark', camX, camY, width, height);
+    this.drawParticles(ctx, engine, 'spark', camX, camY, viewW, viewH);
 
     // 9. Player Xianxia Cultivator (#035 always clearly visible)
     this.drawPlayer(ctx, engine, nowSec);
@@ -126,8 +133,8 @@ export class WorldRenderer {
         this.drawBossHudBar(ctx, engine);
       }
       if (engine.phase === 'PLAYING') {
-        this.drawOffscreenIndicators(ctx, engine, camX, camY, width, height);
-        this.drawMiniMap(ctx, engine);
+        this.drawOffscreenIndicators(ctx, engine, camX, camY, width, height, zoom);
+        this.drawMiniMap(ctx, engine, viewW, viewH);
       }
     }
 
@@ -385,13 +392,69 @@ export class WorldRenderer {
 
     // Prompt line below seal
     ctx.fillStyle = locked ? '#ffd463' : 'rgba(232, 220, 194, 0.86)';
-    ctx.font = '13px "PingFang SC", "Microsoft YaHei", sans-serif';
+    ctx.font = 'bold 13px "PingFang SC", "Microsoft YaHei", sans-serif';
     ctx.fillText(
       locked ? '松手立即引爆破阵！' : '按住拖动靠近 · 套住封印松手',
       0,
       r + 28,
     );
     ctx.restore();
+
+    // Beat 1 Tutorial Hand: animated finger-orb + dashed pulse ring sliding upward toward title seal
+    const tut = engine.saveManager.getData().tutorial;
+    if (!tut.completed && !tut.moved && !seal.shattering && !locked) {
+      const nowSec = engine.platform.now() * 0.001;
+      const cycle = (nowSec * 0.72) % 1;
+      const ease = 1 - Math.pow(1 - Math.min(1, cycle * 1.15), 2);
+      const fade = cycle < 0.12 ? cycle / 0.12 : cycle > 0.85 ? Math.max(0, (1 - cycle) / 0.15) : 1;
+      const startX = engine.player.x;
+      const startY = engine.player.y - 12;
+      const endX = seal.x;
+      const endY = seal.y + r * 0.45;
+      const hx = startX + (endX - startX) * ease;
+      const hy = startY + (endY - startY) * ease;
+
+      ctx.save();
+      ctx.globalAlpha = fade;
+
+      // Motion wake line
+      ctx.strokeStyle = 'rgba(255, 212, 99, 0.45)';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(startX, startY);
+      ctx.lineTo(hx, hy);
+      ctx.stroke();
+
+      // Dashed pulse ring around finger-orb
+      const pulseR = 18 + Math.sin(nowSec * 8) * 3;
+      ctx.strokeStyle = '#ffd463';
+      ctx.lineWidth = 2;
+      ctx.setLineDash([5, 4]);
+      ctx.beginPath();
+      ctx.arc(hx, hy, pulseR, nowSec * 1.8, nowSec * 1.8 + Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      // Translucent finger-orb
+      ctx.fillStyle = 'rgba(255, 224, 130, 0.42)';
+      ctx.beginPath();
+      ctx.arc(hx, hy, 12, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#fff3c4';
+      ctx.strokeStyle = '#0c0c10';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.arc(hx, hy, 6.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = '#ffd463';
+      ctx.font = 'bold 13px "PingFang SC", "Microsoft YaHei", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('按住上拖', hx + 38, hy);
+      ctx.restore();
+    }
   }
 
   private drawChargeRing(
@@ -524,8 +587,11 @@ export class WorldRenderer {
     ctx.scale(p.squashX, p.squashY);
 
     // Equipped artifact visual aura (#180 look cool & reflect gear rarity)
-    const diskId = engine.saveManager.getData().equipped.disk;
-    const ownedDisk = diskId ? engine.saveManager.getData().ownedArtifacts[diskId] : null;
+    const save = engine.saveManager.getData();
+    const diskId = save.equipped.disk;
+    const orbId = save.equipped.orb;
+    const ownedDisk = diskId ? save.ownedArtifacts[diskId] : null;
+    const ownedOrb = orbId ? save.ownedArtifacts[orbId] : null;
     if (ownedDisk) {
       const rarityColor =
         diskId === 'disk_celestial'
@@ -694,6 +760,175 @@ export class WorldRenderer {
       }
     }
 
+    // Equipped Absurdist Inlays orbiting along cultivator halo
+    const inlayAtlas = this.sprites?.getAtlas('variant_inlays');
+    if (inlayAtlas) {
+      const variants: ArtifactVariantId[] = [];
+      for (const owned of [ownedDisk, ownedOrb]) {
+        if (owned?.variant && !variants.includes(owned.variant)) {
+          variants.push(owned.variant);
+        }
+        if (owned?.secondaryVariant && !variants.includes(owned.secondaryVariant)) {
+          variants.push(owned.secondaryVariant);
+        }
+      }
+      const orbitCount = Math.min(2, variants.length);
+      for (let i = 0; i < orbitCount; i++) {
+        const vid = variants[i];
+        const vIdx = VARIANT_INLAY_INDEX[vid];
+        const vDef = ARTIFACT_VARIANT_MAP[vid];
+        if (vIdx === undefined || !vDef) continue;
+        const ang = nowSec * 1.65 + (i * Math.PI * 2) / Math.max(1, orbitCount);
+        const orbitR = p.radius + 17 + Math.sin(nowSec * 4.5 + i * 2) * 2.2;
+        const ox = Math.cos(ang) * orbitR;
+        const oy = Math.sin(ang) * orbitR * 0.86;
+        ctx.fillStyle = 'rgba(10, 11, 16, 0.72)';
+        ctx.strokeStyle = vDef.tintColor;
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.arc(ox, oy, 11.5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        drawAtlasIcon(ctx, inlayAtlas, vIdx, ox, oy, 22);
+      }
+    }
+
+    ctx.restore();
+  }
+
+  private drawTribulationAltar(
+    ctx: CanvasRenderingContext2D,
+    engine: GameEngine,
+    nowSec: number,
+  ): void {
+    const t = engine.tribulation;
+    if (t.altarX <= 0 || (t.mode !== 'altar_wait' && t.mode !== 'active')) return;
+
+    const r = t.altarRadius || TRIBULATION_CONFIG.altarRadius;
+    const playerInside = Math.hypot(engine.player.x - t.altarX, engine.player.y - t.altarY) <= r;
+    const pulse = 1 + Math.sin(nowSec * 4.2) * 0.03;
+
+    const primaryColor =
+      t.mode === 'active'
+        ? playerInside
+          ? '#6ce6c1'
+          : '#ff964f'
+        : '#ffd463';
+    const fillColor =
+      t.mode === 'active'
+        ? playerInside
+          ? 'rgba(108, 230, 193, 0.16)'
+          : 'rgba(255, 150, 79, 0.13)'
+        : 'rgba(255, 212, 99, 0.11)';
+
+    ctx.save();
+    ctx.translate(t.altarX, t.altarY);
+
+    // Layered translucent perimeter glow (zero shadowBlur)
+    ctx.fillStyle = fillColor;
+    ctx.beginPath();
+    ctx.arc(0, 0, r * pulse, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.strokeStyle = primaryColor;
+    ctx.globalAlpha = 0.28;
+    ctx.lineWidth = 8;
+    ctx.beginPath();
+    ctx.arc(0, 0, r * pulse, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.globalAlpha = 1;
+
+    // Outer rotating golden Bagua lightning ring
+    ctx.save();
+    ctx.rotate(nowSec * (t.mode === 'active' ? 1.25 : 0.65));
+    ctx.strokeStyle = primaryColor;
+    ctx.lineWidth = 2.6;
+    ctx.setLineDash([12, 7]);
+    ctx.beginPath();
+    ctx.arc(0, 0, r, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * Math.PI * 2;
+      ctx.beginPath();
+      ctx.moveTo(Math.cos(a) * (r - 10), Math.sin(a) * (r - 10));
+      ctx.lineTo(Math.cos(a) * (r + 5), Math.sin(a) * (r + 5));
+      ctx.stroke();
+    }
+    ctx.restore();
+
+    // Inner counter-rotating octagon Bagua seal
+    ctx.save();
+    ctx.rotate(-nowSec * (t.mode === 'active' ? 1.05 : 0.55));
+    ctx.strokeStyle = t.mode === 'active' && !playerInside ? '#ffd463' : primaryColor;
+    ctx.globalAlpha = 0.72;
+    ctx.lineWidth = 1.8;
+    const innerR = r * 0.62;
+    ctx.beginPath();
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * Math.PI * 2 + Math.PI / 8;
+      const px = Math.cos(a) * innerR;
+      const py = Math.sin(a) * innerR;
+      if (i === 0) ctx.moveTo(px, py);
+      else ctx.lineTo(px, py);
+    }
+    ctx.closePath();
+    ctx.stroke();
+
+    ctx.fillStyle = primaryColor;
+    ctx.font = '13px serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * Math.PI * 2;
+      ctx.fillText(BAGUA_TRIGRAMS[i], Math.cos(a) * (r * 0.78), Math.sin(a) * (r * 0.78));
+    }
+    ctx.restore();
+
+    // Hold-fill progress arc in altar_wait mode
+    if (t.mode === 'altar_wait') {
+      const holdProg = Math.max(
+        0,
+        Math.min(1, t.altarHoldSec / Math.max(0.05, TRIBULATION_CONFIG.altarActivateSec)),
+      );
+      if (holdProg > 0) {
+        ctx.strokeStyle = '#6ce6c1';
+        ctx.lineWidth = 5;
+        ctx.beginPath();
+        ctx.arc(0, 0, r + 6, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * holdProg);
+        ctx.stroke();
+      }
+    }
+
+    // Floating status tag above altar
+    const tagText =
+      t.mode === 'altar_wait'
+        ? '⚡ 渡劫灵坛 · 站入引雷'
+        : `渡劫成功率 ${Math.round(t.successChance * 100)}%`;
+    ctx.font = 'bold 13px "PingFang SC", "Microsoft YaHei", sans-serif';
+    const textW = ctx.measureText(tagText).width;
+    const pillW = textW + 18;
+    const pillY = -r - 24;
+    ctx.fillStyle = 'rgba(10, 11, 16, 0.86)';
+    ctx.strokeStyle = primaryColor;
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.rect(-pillW / 2, pillY - 12, pillW, 24);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = primaryColor;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(tagText, 0, pillY);
+
+    if (t.mode === 'active' && !playerInside) {
+      ctx.fillStyle = '#ff964f';
+      ctx.font = 'bold 13px "PingFang SC", sans-serif';
+      ctx.fillText('快入坛中稳固道心!', 0, r + 18);
+    }
+
     ctx.restore();
   }
 
@@ -786,7 +1021,7 @@ export class WorldRenderer {
     const sprite = this.sprites?.get(ARCHETYPE_TO_SPRITE[e.archetype]);
     if (sprite) {
       const bob = 1 + Math.sin(nowSec * 6.5 + e.id) * 0.04;
-      const sz = r * 3.18;
+      const sz = r * 3.55;
       ctx.save();
       ctx.scale(bob, 2 - bob);
       this.drawSpriteFrame(
@@ -926,7 +1161,7 @@ export class WorldRenderer {
 
     const bossSprite = this.sprites?.get('boss_xuanming');
     if (bossSprite) {
-      const sz = b.radius * 3.25;
+      const sz = b.radius * 3.55;
       const hoverPulse = 1 + Math.sin(nowSec * 3.6) * 0.025;
       ctx.save();
       ctx.scale(hoverPulse, hoverPulse);
@@ -990,11 +1225,12 @@ export class WorldRenderer {
   ): void {
     const assets = this.sprites?.getBiomeAssets(engine.activeBiome);
     for (const prop of engine.worldProps) {
-      if (!this.isInView(prop.x, prop.y, prop.size + 12, camX, camY, vw, vh)) continue;
+      const drawSz = prop.size * 1.18;
+      if (!this.isInView(prop.x, prop.y, drawSz + 12, camX, camY, vw, vh)) continue;
       // Soft grounding shadow ellipse
       ctx.fillStyle = 'rgba(6, 7, 10, 0.45)';
       ctx.beginPath();
-      ctx.ellipse(prop.x, prop.y + prop.size * 0.32, prop.size * 0.34, prop.size * 0.14, 0, 0, Math.PI * 2);
+      ctx.ellipse(prop.x, prop.y + drawSz * 0.32, drawSz * 0.34, drawSz * 0.14, 0, 0, Math.PI * 2);
       ctx.fill();
 
       const img = assets?.props[prop.variant] ?? null;
@@ -1003,10 +1239,10 @@ export class WorldRenderer {
         ctx.globalAlpha = 0.88;
         ctx.drawImage(
           img as unknown as CanvasImageSource,
-          prop.x - prop.size / 2,
-          prop.y - prop.size / 2,
-          prop.size,
-          prop.size,
+          prop.x - drawSz / 2,
+          prop.y - drawSz / 2,
+          drawSz,
+          drawSz,
         );
         ctx.restore();
       } else {
@@ -1014,7 +1250,7 @@ export class WorldRenderer {
         ctx.strokeStyle = 'rgba(216, 179, 102, 0.28)';
         ctx.lineWidth = 1.6;
         ctx.beginPath();
-        ctx.arc(prop.x, prop.y, prop.size * 0.28, 0, Math.PI * 2);
+        ctx.arc(prop.x, prop.y, drawSz * 0.28, 0, Math.PI * 2);
         ctx.fill();
         ctx.stroke();
       }
@@ -1066,10 +1302,10 @@ export class WorldRenderer {
         ctx.setLineDash([]);
 
         ctx.fillStyle = '#9ef5dd';
-        ctx.font = 'bold 11px "PingFang SC", sans-serif';
+        ctx.font = 'bold 13px "PingFang SC", sans-serif';
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
-        ctx.fillText('聚灵泉', 0, -r - 9);
+        ctx.fillText('聚灵泉', 0, -r - 11);
       } else {
         const flash = ev.hitFlashFrames > 0;
         const r = ev.radius;
@@ -1109,9 +1345,9 @@ export class WorldRenderer {
         }
 
         ctx.fillStyle = '#ffd463';
-        ctx.font = 'bold 11px "PingFang SC", sans-serif';
+        ctx.font = 'bold 13px "PingFang SC", sans-serif';
         ctx.textAlign = 'center';
-        ctx.fillText(`赤晶矿 ${ev.hp}/${ev.maxHp}`, 0, -r - 10);
+        ctx.fillText(`赤晶矿 ${ev.hp}/${ev.maxHp}`, 0, -r - 12);
       }
       ctx.restore();
     }
@@ -1124,7 +1360,7 @@ export class WorldRenderer {
     const barY = engine.viewport.safeTop + 58;
 
     ctx.fillStyle = '#f2dfba';
-    ctx.font = 'bold 12px "PingFang SC", "Microsoft YaHei", sans-serif';
+    ctx.font = 'bold 13px "PingFang SC", "Microsoft YaHei", sans-serif';
     ctx.textAlign = 'center';
     ctx.fillText(
       b.weakFrames > 0
@@ -1156,41 +1392,85 @@ export class WorldRenderer {
     camY: number,
     vw: number,
     vh: number,
+    zoom: number,
   ): void {
-    const padX = 22;
-    const minY = engine.viewport.safeTop + 76;
-    const maxY = engine.viewport.height - engine.viewport.safeBottom - 28;
+    const padX = 28;
+    const minY = engine.viewport.safeTop + 82;
+    const maxY = engine.viewport.height - engine.viewport.safeBottom - 36;
     const cx = vw * 0.5;
     const cy = vh * 0.5;
+    const nowSec = engine.platform.now() * 0.001;
 
-    const drawMarker = (wx: number, wy: number, color: string, tag: string) => {
-      const sx = wx - camX;
-      const sy = wy - camY;
+    const drawMarker = (
+      wx: number,
+      wy: number,
+      color: string,
+      tag: string,
+      pulse = false,
+    ) => {
+      const sx = (wx - camX) * zoom;
+      const sy = (wy - camY) * zoom;
       if (sx >= 14 && sx <= vw - 14 && sy >= minY - 12 && sy <= maxY + 12) return;
       const ang = Math.atan2(sy - cy, sx - cx);
       const px = Math.max(padX, Math.min(vw - padX, sx));
       const py = Math.max(minY, Math.min(maxY, sy));
+      const scale = pulse ? 1 + Math.sin(nowSec * 8) * 0.14 : 1;
 
       ctx.save();
       ctx.translate(px, py);
       ctx.rotate(ang);
+      ctx.scale(scale, scale);
       ctx.fillStyle = color;
       ctx.strokeStyle = '#0c0c10';
-      ctx.lineWidth = 1.8;
+      ctx.lineWidth = 2;
       ctx.beginPath();
-      ctx.moveTo(8, 0);
-      ctx.lineTo(-5, -5);
-      ctx.lineTo(-5, 5);
+      ctx.moveTo(10.5, 0);
+      ctx.lineTo(-6.5, -6.5);
+      ctx.lineTo(-6.5, 6.5);
       ctx.closePath();
       ctx.fill();
       ctx.stroke();
       ctx.restore();
 
-      ctx.fillStyle = color;
-      ctx.font = 'bold 10px "PingFang SC", sans-serif';
+      ctx.save();
+      ctx.font = 'bold 13px "PingFang SC", sans-serif';
       ctx.textAlign = 'center';
-      ctx.fillText(tag, px, py + (py > cy ? -12 : 14));
+      ctx.textBaseline = 'middle';
+      const tw = ctx.measureText(tag).width;
+      const pillW = tw + 12;
+      const pillH = 20;
+      const pillX = Math.max(6, Math.min(vw - pillW - 6, px - pillW / 2));
+      const tagCenterY = py + (py > cy ? -20 : 20);
+      const pillY = Math.max(minY - 8, Math.min(maxY + 8 - pillH, tagCenterY - pillH / 2));
+
+      ctx.fillStyle = 'rgba(10, 11, 16, 0.88)';
+      ctx.strokeStyle = color;
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      const rad = 6;
+      ctx.moveTo(pillX + rad, pillY);
+      ctx.lineTo(pillX + pillW - rad, pillY);
+      ctx.arcTo(pillX + pillW, pillY, pillX + pillW, pillY + rad, rad);
+      ctx.lineTo(pillX + pillW, pillY + pillH - rad);
+      ctx.arcTo(pillX + pillW, pillY + pillH, pillX + pillW - rad, pillY + pillH, rad);
+      ctx.lineTo(pillX + rad, pillY + pillH);
+      ctx.arcTo(pillX, pillY + pillH, pillX, pillY + pillH - rad, rad);
+      ctx.lineTo(pillX, pillY + rad);
+      ctx.arcTo(pillX, pillY, pillX + rad, pillY, rad);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = color;
+      ctx.fillText(tag, pillX + pillW / 2, pillY + pillH / 2 + 0.5);
+      ctx.restore();
     };
+
+    // Highest-priority pulsing gold indicator for Tribulation Altar
+    const t = engine.tribulation;
+    if (t.altarX > 0 && (t.mode === 'altar_wait' || t.mode === 'active')) {
+      drawMarker(t.altarX, t.altarY, '#ffd463', '渡劫坛', true);
+    }
 
     if (engine.boss.active) {
       drawMarker(engine.boss.x, engine.boss.y, '#eb6ad2', '魔尊');
@@ -1205,15 +1485,21 @@ export class WorldRenderer {
     }
   }
 
-  private drawMiniMap(ctx: CanvasRenderingContext2D, engine: GameEngine): void {
+  private drawMiniMap(
+    ctx: CanvasRenderingContext2D,
+    engine: GameEngine,
+    viewW: number,
+    viewH: number,
+  ): void {
     const { width, safeTop, capsuleBottom } = engine.viewport;
-    const mapW = 60;
+    const mapW = 76;
     const mapH = Math.round((mapW * engine.camera.worldHeight) / Math.max(1, engine.camera.worldWidth));
     const mx = width - mapW - 14;
-    const my = Math.max(safeTop + 50, capsuleBottom + 44);
+    const my = Math.max(safeTop + 50, capsuleBottom + 48);
     const sx = mapW / Math.max(1, engine.camera.worldWidth);
     const sy = mapH / Math.max(1, engine.camera.worldHeight);
     const biomeCfg = BIOME_MAP[engine.activeBiome];
+    const nowSec = engine.platform.now() * 0.001;
 
     ctx.save();
     ctx.fillStyle = 'rgba(10, 11, 15, 0.72)';
@@ -1224,20 +1510,46 @@ export class WorldRenderer {
     ctx.strokeRect(mx, my, mapW, mapH);
     ctx.globalAlpha = 1;
 
-    // Camera viewport window rectangle
+    // Camera viewport window rectangle (zoom-aware)
     ctx.strokeStyle = 'rgba(255, 255, 255, 0.35)';
     ctx.lineWidth = 1;
     ctx.strokeRect(
       mx + engine.camera.x * sx,
       my + engine.camera.y * sy,
-      width * sx,
-      engine.viewport.height * sy,
+      viewW * sx,
+      viewH * sy,
     );
 
     // Events
     for (const ev of engine.worldEvents) {
       ctx.fillStyle = ev.kind === 'spring' ? '#59d2b0' : '#ff7b5c';
       ctx.fillRect(mx + ev.x * sx - 1.5, my + ev.y * sy - 1.5, 3, 3);
+    }
+
+    // Tribulation Altar pulsing golden marker
+    const t = engine.tribulation;
+    if (t.altarX > 0 && (t.mode === 'altar_wait' || t.mode === 'active')) {
+      const ax = mx + t.altarX * sx;
+      const ay = my + t.altarY * sy;
+      const pulseR = 3.2 + Math.sin(nowSec * 7) * 1.1;
+      ctx.strokeStyle = '#ffd463';
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.arc(ax, ay, pulseR + 1.5, 0, Math.PI * 2);
+      ctx.stroke();
+
+      ctx.fillStyle = '#fff3b8';
+      ctx.beginPath();
+      for (let i = 0; i < 8; i++) {
+        const a = (i / 8) * Math.PI * 2 + nowSec * 1.5;
+        const rad = i % 2 === 0 ? pulseR : pulseR * 0.45;
+        const px = ax + Math.cos(a) * rad;
+        const py = ay + Math.sin(a) * rad;
+        if (i === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      }
+      ctx.closePath();
+      ctx.fill();
     }
 
     // Enemies
@@ -1250,14 +1562,14 @@ export class WorldRenderer {
     if (engine.boss.active) {
       ctx.fillStyle = '#eb6ad2';
       ctx.beginPath();
-      ctx.arc(mx + engine.boss.x * sx, my + engine.boss.y * sy, 2.8, 0, Math.PI * 2);
+      ctx.arc(mx + engine.boss.x * sx, my + engine.boss.y * sy, 3.2, 0, Math.PI * 2);
       ctx.fill();
     }
 
     // Player
     ctx.fillStyle = '#ffd463';
     ctx.beginPath();
-    ctx.arc(mx + engine.player.x * sx, my + engine.player.y * sy, 2.6, 0, Math.PI * 2);
+    ctx.arc(mx + engine.player.x * sx, my + engine.player.y * sy, 2.8, 0, Math.PI * 2);
     ctx.fill();
     ctx.restore();
   }
@@ -1294,7 +1606,7 @@ export class WorldRenderer {
     if (worldAtlas) {
       for (const n of engine.needles) {
         const ang = Math.atan2(n.vy, n.vx);
-        drawAtlasIcon(ctx, worldAtlas, WORLD_OBJECT_INDEX.sword, n.x, n.y, 28, {
+        drawAtlasIcon(ctx, worldAtlas, WORLD_OBJECT_INDEX.sword, n.x, n.y, 34, {
           rotation: ang,
         });
       }
@@ -1322,9 +1634,9 @@ export class WorldRenderer {
   ): void {
     const matAtlas = this.sprites?.getAtlas('materials');
     for (const orb of engine.pickups) {
-      if (!this.isInView(orb.x, orb.y, 14, camX, camY, vw, vh)) continue;
+      if (!this.isInView(orb.x, orb.y, 18, camX, camY, vw, vh)) continue;
       if (orb.stones > 0 && matAtlas) {
-        const sz = 15 + Math.sin(nowSec * 9 + orb.x) * 1.4;
+        const sz = 19 + Math.sin(nowSec * 9 + orb.x) * 1.4;
         drawAtlasIcon(ctx, matAtlas, MATERIAL_INDEX.stone, orb.x, orb.y, sz);
         continue;
       }
