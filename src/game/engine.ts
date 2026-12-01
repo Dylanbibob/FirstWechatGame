@@ -1,0 +1,2473 @@
+import {
+  computePowerBreakdown,
+  type ArtifactSlot,
+  type FurnaceTierId,
+} from '../config/artifacts';
+import { CHAPTER_1_WAVES, buildEndlessWave, type WaveDefinition } from '../config/chapters';
+import { META_UPGRADES, getMetaUpgradeCost, type MetaUpgradeId } from '../config/metaUpgrades';
+import {
+  BOSS_CONFIG,
+  ENEMY_ARCHETYPES,
+  FIXED_DT,
+  TUNING,
+  type EnemyArchetypeId,
+} from '../config/params';
+import { SKILL_DEFS, type SkillId } from '../config/skills';
+import type { SynthAudio } from '../audio/SynthAudio';
+import type { AdPlacement, HapticTier, PlatformAdapter, ViewportMetrics } from '../platform/types';
+import {
+  claimCodexMilestone,
+  craftArtifact,
+  equipArtifact,
+  getArtifactCombatStats,
+  temperArtifact,
+  type ArtifactCombatStats,
+} from './forge';
+import type { SaveManager } from './storage';
+import type {
+  AdSimulationState,
+  BossState,
+  ChargeTier,
+  DecoyEntity,
+  Enemy,
+  EnemyBullet,
+  FloatingTextFx,
+  ForgeAnimState,
+  ForgeOutcome,
+  GameMode,
+  GamePhase,
+  HitMarkFx,
+  HomingNeedle,
+  ParticleFx,
+  PendingChainBlast,
+  PendingEchoBurst,
+  PickupOrb,
+  PlayerState,
+  Rect,
+  RunSummary,
+  ShockwaveFx,
+  SkillDraftState,
+  TitleSealState,
+  UiButtonHitbox,
+} from './types';
+
+function clamp(v: number, lo: number, hi: number): number {
+  return v < lo ? lo : v > hi ? hi : v;
+}
+
+function dist(x1: number, y1: number, x2: number, y2: number): number {
+  return Math.hypot(x2 - x1, y2 - y1);
+}
+
+function pointInRect(px: number, py: number, r: Rect): boolean {
+  return px >= r.x && px <= r.x + r.w && py >= r.y && py <= r.y + r.h;
+}
+
+export class GameEngine {
+  readonly platform: PlatformAdapter;
+  readonly audio: SynthAudio;
+  readonly saveManager: SaveManager;
+
+  viewport: ViewportMetrics;
+  phase: GamePhase = 'TITLE_PLAYABLE';
+  mode: GameMode = 'chapter1';
+  phaseBeforePause: GamePhase = 'PLAYING';
+
+  player!: PlayerState;
+  titleSeal!: TitleSealState;
+  enemies: Enemy[] = [];
+  bullets: EnemyBullet[] = [];
+  needles: HomingNeedle[] = [];
+  pickups: PickupOrb[] = [];
+  decoys: DecoyEntity[] = [];
+  pendingEchoes: PendingEchoBurst[] = [];
+  pendingChains: PendingChainBlast[] = [];
+
+  shockwaves: ShockwaveFx[] = [];
+  hitMarks: HitMarkFx[] = [];
+  particles: ParticleFx[] = [];
+  floatingTexts: FloatingTextFx[] = [];
+
+  boss: BossState;
+
+  // Run telemetry
+  score = 0;
+  kills = 0;
+  maxChain = 0;
+  goldenBursts = 0;
+  stonesEarnedThisRun = 0;
+  ironEarnedThisRun = 0;
+  crystalEarnedThisRun = 0;
+  coreEarnedThisRun = 0;
+  revivedThisRun = false;
+  waveNumber = 1;
+  waveTimer = 0;
+  spawnCooldown = 0;
+  waveBannerTimer = 0;
+  waveBannerText = '';
+  transitionTimer = 0;
+  runSummary: RunSummary | null = null;
+  skillDraft: SkillDraftState | null = null;
+  skillRanks: Partial<Record<SkillId, number>> = {};
+
+  // Forge / Codex / Leaderboard UI states
+  forgeTab: 'craft' | 'temper' = 'craft';
+  forgeSlot: ArtifactSlot = 'disk';
+  forgeFurnace: FurnaceTierId = 'mortal';
+  temperTargetId = 'disk_bamboo';
+  temperUseCrystal = false;
+  temperUseCore = false;
+  temperUseCharm = false;
+  forgeAnim: ForgeAnimState = {
+    active: false,
+    kind: 'craft',
+    elapsed: 0,
+    duration: 0.72,
+    strikesPlayed: 0,
+    pendingSlot: 'disk',
+    pendingFurnace: 'mortal',
+    pendingArtifactId: 'disk_bamboo',
+    pendingOpts: { useCrystal: false, useCore: false, useCharm: false },
+    lastOutcome: null,
+  };
+  codexFilter: 'all' | ArtifactSlot = 'all';
+  codexSelectedId: string | null = 'disk_bamboo';
+  leaderboardTab: 'power' | 'score' = 'power';
+
+  // Juice / timing state
+  hitStopFrames = 0;
+  shakeTimer = 0;
+  shakeMag = 0;
+  shakeMode: 'vertical' | 'mixed' | 'horizontal' = 'vertical';
+  shakeX = 0;
+  shakeY = 0;
+  screenFlashFrames = 0;
+  screenFlashColor = '#ffffff';
+  titleHintBannerTimer = 0;
+
+  // Input state
+  private pointerDown = false;
+  private lastPointerX = 0;
+  private lastPointerY = 0;
+  private pressedButtonId: string | null = null;
+  private keyChargingLast = false;
+  private chargeStartBuffer = 0;
+  private releaseBuffer = 0;
+
+  // UI hitboxes populated by uiRenderer each frame
+  uiButtons: UiButtonHitbox[] = [];
+
+  // Simulated Ad Overlay state (browser / tourist mode)
+  adSim: AdSimulationState = { active: false, secondsLeft: 0, placementLabel: '' };
+  private adPending = false;
+
+  // ID counters & PRNG
+  private nextEntityId = 1;
+  private rngSeed: number;
+  simTimeSec = 0;
+  private cachedGearStats: ArtifactCombatStats | null = null;
+
+  constructor(platform: PlatformAdapter, audio: SynthAudio, saveManager: SaveManager) {
+    this.platform = platform;
+    this.audio = audio;
+    this.saveManager = saveManager;
+    this.viewport = platform.getViewport();
+    this.rngSeed = (Date.now() ^ 0x5deece66d) >>> 0 || 1234567;
+    this.boss = this.createEmptyBoss();
+    this.resetToTitle();
+  }
+
+  setSeed(seed: number): void {
+    this.rngSeed = seed >>> 0 || 1;
+  }
+
+  private rand(): number {
+    // Mulberry32 deterministic generator (#187)
+    let t = (this.rngSeed += 0x6d2b79f5);
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  }
+
+  private createEmptyBoss(): BossState {
+    return {
+      active: false,
+      x: 0,
+      y: 0,
+      targetX: 0,
+      targetY: 0,
+      radius: BOSS_CONFIG.radius,
+      hp: BOSS_CONFIG.baseHp,
+      maxHp: BOSS_CONFIG.baseHp,
+      stagger: 0,
+      maxStagger: BOSS_CONFIG.baseStagger,
+      weakFrames: 0,
+      hitFlashFrames: 0,
+      patternIndex: 0,
+      patternTimer: 1.4,
+      beamTelegraphFrames: 0,
+      beamActiveFrames: 0,
+      beamAngle: Math.PI / 2,
+      castPoseFrames: 0,
+      lockedByRing: false,
+      scaleWave: 1,
+    };
+  }
+
+  resize(metrics: ViewportMetrics): void {
+    this.viewport = metrics;
+    if (this.phase === 'TITLE_PLAYABLE') {
+      this.titleSeal.x = metrics.width / 2;
+      this.titleSeal.y = metrics.height * 0.36;
+    }
+    this.clampPlayerPosition();
+  }
+
+  metaLevel(id: MetaUpgradeId): number {
+    return this.saveManager.getData().metaLevels[id] || 0;
+  }
+
+  skillRank(id: SkillId): number {
+    return this.skillRanks[id] || 0;
+  }
+
+  invalidateGearCache(): void {
+    this.cachedGearStats = null;
+  }
+
+  getGearStats(): ArtifactCombatStats {
+    if (!this.cachedGearStats) {
+      this.cachedGearStats = getArtifactCombatStats(this.saveManager.getData());
+    }
+    return this.cachedGearStats;
+  }
+
+  private createFreshPlayer(): PlayerState {
+    const gear = this.getGearStats();
+    const maxHp = TUNING.playerBaseMaxHp + this.metaLevel('qihai') + gear.hpBonus;
+    return {
+      x: this.viewport.width / 2,
+      y: this.viewport.height * 0.64,
+      vx: 0,
+      vy: 0,
+      radius: TUNING.playerRadius,
+      hp: maxHp,
+      maxHp,
+      shield: 0,
+      invulnFrames: 0,
+      charging: false,
+      chargeRatio: 0,
+      overchargeTimer: 0,
+      sweetSpotAnnounced: false,
+      recoveryFrames: 0,
+      recoilFrames: 0,
+      flashFrames: 0,
+      hurtFrames: 0,
+      facing: 1,
+      squashX: 1,
+      squashY: 1,
+      level: 1,
+      xp: 0,
+      xpToNext: TUNING.baseXpToLevel,
+    };
+  }
+
+  resetToTitle(): void {
+    this.invalidateGearCache();
+    this.phase = 'TITLE_PLAYABLE';
+    this.player = this.createFreshPlayer();
+    this.player.y = this.viewport.height * 0.64;
+    this.titleSeal = {
+      x: this.viewport.width / 2,
+      y: this.viewport.height * 0.36,
+      radius: 40,
+      pulsePhase: 0,
+      shattering: false,
+    };
+    this.clearCombatEntities();
+    this.hitStopFrames = 0;
+    this.shakeTimer = 0;
+    this.screenFlashFrames = 0;
+    this.titleHintBannerTimer = 0;
+  }
+
+  private clearCombatEntities(): void {
+    this.enemies = [];
+    this.bullets = [];
+    this.needles = [];
+    this.pickups = [];
+    this.decoys = [];
+    this.pendingEchoes = [];
+    this.pendingChains = [];
+    this.shockwaves = [];
+    this.hitMarks = [];
+    this.particles = [];
+    this.floatingTexts = [];
+    this.boss = this.createEmptyBoss();
+  }
+
+  startNewRun(mode: GameMode): void {
+    this.invalidateGearCache();
+    this.mode = mode;
+    this.player = this.createFreshPlayer();
+    this.clearCombatEntities();
+    this.score = 0;
+    this.kills = 0;
+    this.maxChain = 0;
+    this.goldenBursts = 0;
+    this.stonesEarnedThisRun = 0;
+    this.ironEarnedThisRun = 0;
+    this.crystalEarnedThisRun = 0;
+    this.coreEarnedThisRun = 0;
+    this.revivedThisRun = false;
+    this.skillRanks = {};
+    this.skillDraft = null;
+    this.runSummary = null;
+    this.chargeStartBuffer = 0;
+    this.releaseBuffer = 0;
+    this.hitStopFrames = 0;
+    this.shakeTimer = 0;
+    this.screenFlashFrames = 0;
+
+    // 机缘灵根 Lv>=1 grants 1 random starting perk!
+    if (this.metaLevel('jiyuan') >= 1) {
+      const idx = Math.floor(this.rand() * SKILL_DEFS.length);
+      const starter = SKILL_DEFS[idx];
+      this.skillRanks[starter.id] = 1;
+      this.spawnFloatingText(
+        this.player.x,
+        this.player.y - 38,
+        `机缘赐法：${starter.name}`,
+        '#ffd463',
+        14,
+      );
+    }
+
+    this.phase = 'PLAYING';
+    this.enterWave(1);
+  }
+
+  private getCurrentWaveDef(): WaveDefinition {
+    if (this.mode === 'chapter1') {
+      return CHAPTER_1_WAVES[Math.min(CHAPTER_1_WAVES.length - 1, this.waveNumber - 1)];
+    }
+    return buildEndlessWave(this.waveNumber);
+  }
+
+  private enterWave(waveNum: number): void {
+    this.waveNumber = waveNum;
+    const def = this.getCurrentWaveDef();
+    this.waveTimer = def.durationSec;
+    this.spawnCooldown = 0.55;
+    this.waveBannerText = def.title;
+    this.waveBannerTimer = 2.4;
+
+    // 护体金钟 + 法袍自带波次护盾刷新
+    const bellRank = this.skillRank('golden_bell');
+    const gearShield = this.getGearStats().waveShield;
+    const waveShieldTotal = (bellRank > 0 ? (bellRank >= 3 ? 2 : 1) : 0) + gearShield;
+    if (waveShieldTotal > 0) {
+      this.player.shield = Math.max(this.player.shield, waveShieldTotal);
+    }
+
+    // 零捡取自动产材：上一波通关自动入账玄铁
+    if (waveNum > 1) {
+      const waveIron = 2 + Math.floor(waveNum / 2);
+      this.ironEarnedThisRun += waveIron;
+      this.spawnFloatingText(
+        this.player.x,
+        this.player.y - 40,
+        `破阵收获 玄铁+${waveIron}`,
+        '#c9a65b',
+        13,
+      );
+    }
+
+    if (def.isBossWave) {
+      this.spawnBoss(this.mode === 'endless' ? 1 + (waveNum - 5) * 0.14 : 1);
+      this.audio.playBossWarning();
+      this.triggerShake(9, 'horizontal');
+    } else {
+      // Spawn initial opening pair immediately so action never stalls (#073)
+      this.spawnEnemyBatch(Math.min(2, def.batchSize));
+    }
+  }
+
+  private spawnBoss(scaleWave: number): void {
+    const safeTop = this.viewport.safeTop;
+    const maxHp = Math.round(BOSS_CONFIG.baseHp * scaleWave);
+    const maxStagger = Math.round(BOSS_CONFIG.baseStagger * (1 + (scaleWave - 1) * 0.4));
+    this.boss = {
+      active: true,
+      x: this.viewport.width / 2,
+      y: safeTop + 118,
+      targetX: this.viewport.width / 2,
+      targetY: safeTop + 125,
+      radius: BOSS_CONFIG.radius,
+      hp: maxHp,
+      maxHp,
+      stagger: 0,
+      maxStagger,
+      weakFrames: 0,
+      hitFlashFrames: 0,
+      patternIndex: 0,
+      patternTimer: 1.5,
+      beamTelegraphFrames: 0,
+      beamActiveFrames: 0,
+      beamAngle: Math.PI / 2,
+      castPoseFrames: 0,
+      lockedByRing: false,
+      scaleWave: scaleWave,
+    };
+  }
+
+  getSweetSpotThreshold(): number {
+    const gearShift = this.getGearStats().sweetSpotShift;
+    return Math.max(
+      0.56,
+      TUNING.sweetSpotStart - this.skillRank('golden_window') * 0.05 - gearShift,
+    );
+  }
+
+  getChargeDurationSec(): number {
+    const gearCharge = this.getGearStats().chargePct;
+    const speedBonus =
+      1 +
+      this.metaLevel('juling') * 0.07 +
+      this.skillRank('quick_gather') * 0.16 +
+      gearCharge;
+    return TUNING.chargeDurationSec / speedBonus;
+  }
+
+  getCurrentRingRadius(): number {
+    const clamped = clamp(this.player.chargeRatio, 0, 1);
+    const base =
+      TUNING.minRingRadius + (TUNING.maxRingRadius - TUNING.minRingRadius) * clamped;
+    if (this.player.chargeRatio > 1) {
+      const wobble = Math.sin(this.player.overchargeTimer * 42) * 5;
+      return base + wobble;
+    }
+    return base;
+  }
+
+  getPlayerMoveSpeed(): number {
+    const gear = this.getGearStats();
+    let mult =
+      1 +
+      this.metaLevel('shenfa') * 0.05 +
+      this.skillRank('swift_step') * 0.14 +
+      gear.movePct;
+    if (this.player.charging) {
+      const chargeSpeedMult = Math.min(
+        0.92,
+        TUNING.playerChargeSpeedMult + gear.chargeMobilityBonus,
+      );
+      mult *=
+        this.player.chargeRatio > 1
+          ? TUNING.playerOverchargeSpeedMult
+          : chargeSpeedMult;
+    }
+    return TUNING.playerBaseSpeed * mult;
+  }
+
+  // ---- Input Handling ----
+
+  onPointerStart(x: number, y: number): void {
+    this.audio.unlock();
+    this.pointerDown = true;
+    this.lastPointerX = x;
+    this.lastPointerY = y;
+
+    if (this.adSim.active || this.adPending) return;
+
+    // Check UI buttons first when menus/overlays or HUD pause are visible
+    for (let i = this.uiButtons.length - 1; i >= 0; i--) {
+      const btn = this.uiButtons[i];
+      if (pointInRect(x, y, btn.rect)) {
+        this.pressedButtonId = btn.id;
+        this.audio.playUiClick();
+        this.vibrate('light');
+        return;
+      }
+    }
+
+    if (this.phase === 'TITLE_PLAYABLE' || this.phase === 'PLAYING') {
+      this.requestChargeStart();
+    }
+  }
+
+  onPointerMove(x: number, y: number): void {
+    if (!this.pointerDown) return;
+    const dx = x - this.lastPointerX;
+    const dy = y - this.lastPointerY;
+    this.lastPointerX = x;
+    this.lastPointerY = y;
+
+    if (this.pressedButtonId !== null || this.adSim.active || this.adPending) return;
+
+    if (this.phase === 'TITLE_PLAYABLE' || this.phase === 'PLAYING') {
+      if (this.hitStopFrames <= 0) {
+        const moveScale =
+          (this.player.charging
+            ? this.player.chargeRatio > 1
+              ? 0.56
+              : 0.78
+            : 1.0) * TUNING.dragSensitivity;
+        this.movePlayerBy(dx * moveScale, dy * moveScale);
+      }
+    }
+  }
+
+  onPointerEnd(x: number, y: number): void {
+    this.pointerDown = false;
+    if (this.pressedButtonId !== null) {
+      const id = this.pressedButtonId;
+      this.pressedButtonId = null;
+      const target = this.uiButtons.find((b) => b.id === id);
+      if (target && pointInRect(x, y, target.rect)) {
+        this.handleButtonAction(id);
+      }
+      return;
+    }
+
+    if (this.adSim.active || this.adPending) return;
+
+    if (this.phase === 'TITLE_PLAYABLE' || this.phase === 'PLAYING') {
+      if (this.player.charging || this.chargeStartBuffer > 0) {
+        this.requestChargeRelease();
+      }
+    }
+  }
+
+  getPressedButtonId(): string | null {
+    return this.pressedButtonId;
+  }
+
+  private requestChargeStart(): void {
+    if (this.hitStopFrames > 0 || this.player.recoveryFrames > 0) {
+      this.chargeStartBuffer = TUNING.inputBufferFrames;
+      return;
+    }
+    this.beginCharge();
+  }
+
+  private beginCharge(): void {
+    if (this.player.charging) return;
+    this.player.charging = true;
+    this.player.chargeRatio = 0.04;
+    this.player.overchargeTimer = 0;
+    this.player.sweetSpotAnnounced = false;
+    // #049 Instant squash anticipation on frame 1 of charge!
+    this.player.squashX = 1.2;
+    this.player.squashY = 0.82;
+  }
+
+  private requestChargeRelease(): void {
+    if (this.hitStopFrames > 0) {
+      this.releaseBuffer = TUNING.inputBufferFrames;
+      return;
+    }
+    this.releaseBurst();
+  }
+
+  // ---- UI Button Dispatch ----
+
+  private handleButtonAction(id: string): void {
+    if (id === 'toggle_mute') {
+      const save = this.saveManager.getData();
+      save.muted = !save.muted;
+      this.audio.setMuted(save.muted);
+      this.saveManager.save();
+      return;
+    }
+    if (id === 'toggle_haptics') {
+      const save = this.saveManager.getData();
+      save.hapticsEnabled = !save.hapticsEnabled;
+      this.saveManager.save();
+      return;
+    }
+
+    if (this.phase === 'TITLE_PLAYABLE') {
+      if (id === 'open_meta') {
+        this.phase = 'META_SHOP';
+      } else if (id === 'open_forge') {
+        this.openForgePage('craft');
+      } else if (id === 'open_codex') {
+        this.openCodexPage();
+      } else if (id === 'open_rank') {
+        this.openLeaderboardPage();
+      } else if (id === 'start_endless' && this.saveManager.getData().endlessUnlocked) {
+        this.startNewRun('endless');
+      }
+      return;
+    }
+
+    if (this.phase === 'PLAYING') {
+      if (id === 'pause') {
+        this.phaseBeforePause = 'PLAYING';
+        this.phase = 'PAUSED';
+      }
+      return;
+    }
+
+    if (this.phase === 'PAUSED') {
+      if (id === 'resume') {
+        this.phase = 'PLAYING';
+      } else if (id === 'restart') {
+        this.startNewRun(this.mode);
+      } else if (id === 'back_title') {
+        this.resetToTitle();
+      }
+      return;
+    }
+
+    if (this.phase === 'SKILL_DRAFT' && this.skillDraft) {
+      if (id.startsWith('pick_skill_')) {
+        const idx = Number(id.replace('pick_skill_', ''));
+        const picked = this.skillDraft.choices[idx];
+        if (picked) {
+          this.applySkillChoice(picked);
+        }
+      } else if (id === 'reroll_skill' && !this.skillDraft.rerolled) {
+        this.triggerRewardedAd('reroll', () => {
+          if (!this.skillDraft) return;
+          this.skillDraft.rerolled = true;
+          this.skillDraft.choices = this.rollSkillChoices(3, this.skillDraft.choices);
+        });
+      }
+      return;
+    }
+
+    if (this.phase === 'REVIVE_OFFER') {
+      if (id === 'revive_ad') {
+        this.triggerRewardedAd('revive', () => {
+          this.performRevive();
+        });
+      } else if (id === 'revive_skip') {
+        this.finalizeRun(false);
+      }
+      return;
+    }
+
+    if (this.phase === 'RESULT' && this.runSummary) {
+      if (id === 'double_stones' && !this.runSummary.doubled) {
+        this.triggerRewardedAd('double_stones', () => {
+          if (!this.runSummary || this.runSummary.doubled) return;
+          this.runSummary.doubled = true;
+          const sBonus = this.runSummary.stonesEarned;
+          const iBonus = this.runSummary.ironEarned;
+          const cBonus = this.runSummary.crystalEarned;
+          const coreBonus = this.runSummary.coreEarned;
+          this.runSummary.stonesEarned *= 2;
+          this.runSummary.ironEarned *= 2;
+          this.runSummary.crystalEarned *= 2;
+          this.runSummary.coreEarned *= 2;
+          this.saveManager.addSpiritStones(sBonus);
+          this.saveManager.addMaterials({
+            iron: iBonus,
+            crystal: cBonus,
+            core: coreBonus,
+          });
+          this.audio.playLevelUp();
+        });
+      } else if (id === 'retry_run') {
+        this.startNewRun(this.mode);
+      } else if (id === 'goto_meta') {
+        this.phase = 'META_SHOP';
+      } else if (id === 'goto_forge') {
+        this.openForgePage('craft');
+      } else if (id === 'share_result') {
+        const powerInfo = computePowerBreakdown(this.saveManager.getData());
+        this.platform.shareScore({
+          score: this.runSummary.score,
+          wave: this.runSummary.wave,
+          clearedChapter: this.runSummary.victory,
+          mode: this.runSummary.mode,
+          combatPower: powerInfo.totalPower,
+          realmName: powerInfo.realm.name,
+        });
+      } else if (id === 'back_title') {
+        this.resetToTitle();
+      }
+      return;
+    }
+
+    if (this.phase === 'META_SHOP') {
+      if (id === 'close_subpage') {
+        this.resetToTitle();
+      } else if (id.startsWith('buy_meta_')) {
+        const metaId = id.replace('buy_meta_', '') as MetaUpgradeId;
+        this.buyMetaUpgrade(metaId);
+      }
+      return;
+    }
+
+    if (this.phase === 'FORGE') {
+      this.handleForgeButton(id);
+      return;
+    }
+
+    if (this.phase === 'CODEX') {
+      this.handleCodexButton(id);
+      return;
+    }
+
+    if (this.phase === 'LEADERBOARD') {
+      if (id === 'close_subpage') {
+        this.resetToTitle();
+      } else if (id === 'rank_tab_power') {
+        this.leaderboardTab = 'power';
+        this.postRankMessage();
+      } else if (id === 'rank_tab_score') {
+        this.leaderboardTab = 'score';
+        this.postRankMessage();
+      }
+    }
+  }
+
+  private openForgePage(tab: 'craft' | 'temper', targetId?: string): void {
+    this.forgeTab = tab;
+    this.forgeAnim.active = false;
+    this.forgeAnim.lastOutcome = null;
+    const save = this.saveManager.getData();
+    if (targetId && save.ownedArtifacts[targetId]) {
+      this.temperTargetId = targetId;
+    } else if (!save.ownedArtifacts[this.temperTargetId]) {
+      this.temperTargetId =
+        save.equipped.disk ||
+        save.equipped.robe ||
+        save.equipped.orb ||
+        Object.keys(save.ownedArtifacts)[0] ||
+        'disk_bamboo';
+    }
+    this.phase = 'FORGE';
+  }
+
+  private openCodexPage(): void {
+    const save = this.saveManager.getData();
+    if (!this.codexSelectedId) {
+      this.codexSelectedId = save.equipped.disk || 'disk_bamboo';
+    }
+    this.phase = 'CODEX';
+  }
+
+  private openLeaderboardPage(): void {
+    this.saveManager.syncPowerRecord();
+    this.phase = 'LEADERBOARD';
+    this.postRankMessage();
+  }
+
+  private postRankMessage(): void {
+    this.platform.postOpenData({
+      type: 'renderRank',
+      tab: this.leaderboardTab,
+      width: Math.round(this.viewport.width - 52),
+      height: 280,
+    });
+  }
+
+  private handleForgeButton(id: string): void {
+    // Allow tapping anywhere/button to skip active furnace anim (#178)
+    if (this.forgeAnim.active) {
+      if (id === 'forge_do_craft' || id === 'forge_do_temper') {
+        this.finalizeForgeAnim();
+      }
+      return;
+    }
+
+    const save = this.saveManager.getData();
+    if (id === 'close_subpage') {
+      this.resetToTitle();
+    } else if (id === 'goto_codex') {
+      this.openCodexPage();
+    } else if (id === 'forge_tab_craft') {
+      this.forgeTab = 'craft';
+      this.forgeAnim.lastOutcome = null;
+    } else if (id === 'forge_tab_temper') {
+      this.forgeTab = 'temper';
+      this.forgeAnim.lastOutcome = null;
+      if (!save.ownedArtifacts[this.temperTargetId]) {
+        const firstId = Object.keys(save.ownedArtifacts)[0];
+        if (firstId) this.temperTargetId = firstId;
+      }
+    } else if (id.startsWith('forge_slot_')) {
+      this.forgeSlot = id.replace('forge_slot_', '') as ArtifactSlot;
+    } else if (id.startsWith('forge_furnace_')) {
+      this.forgeFurnace = id.replace('forge_furnace_', '') as FurnaceTierId;
+    } else if (id === 'forge_do_craft') {
+      this.startCraftAnim();
+    } else if (id.startsWith('temper_select_')) {
+      const target = id.replace('temper_select_', '');
+      if (save.ownedArtifacts[target]) {
+        this.temperTargetId = target;
+        this.forgeAnim.lastOutcome = null;
+      }
+    } else if (id === 'temper_toggle_crystal') {
+      this.temperUseCrystal = !this.temperUseCrystal;
+    } else if (id === 'temper_toggle_core') {
+      this.temperUseCore = !this.temperUseCore;
+    } else if (id === 'temper_toggle_charm') {
+      this.temperUseCharm = !this.temperUseCharm;
+    } else if (id === 'temper_ad_charm') {
+      this.triggerRewardedAd('forge_charm', () => {
+        this.saveManager.addMaterials({ charms: 1 });
+        this.audio.playLevelUp();
+      });
+    } else if (id === 'forge_equip_selected') {
+      if (equipArtifact(save, this.temperTargetId)) {
+        this.invalidateGearCache();
+        this.saveManager.syncPowerRecord();
+        this.audio.playUiClick();
+      }
+    } else if (id === 'forge_do_temper') {
+      this.startTemperAnim();
+    }
+  }
+
+  private handleCodexButton(id: string): void {
+    const save = this.saveManager.getData();
+    if (id === 'close_subpage') {
+      this.resetToTitle();
+    } else if (id === 'goto_forge') {
+      this.openForgePage('craft');
+    } else if (id === 'codex_filter_all') {
+      this.codexFilter = 'all';
+    } else if (id.startsWith('codex_filter_')) {
+      this.codexFilter = id.replace('codex_filter_', '') as ArtifactSlot;
+    } else if (id.startsWith('codex_pick_')) {
+      this.codexSelectedId = id.replace('codex_pick_', '');
+    } else if (id === 'codex_equip' && this.codexSelectedId) {
+      if (equipArtifact(save, this.codexSelectedId)) {
+        this.invalidateGearCache();
+        this.saveManager.syncPowerRecord();
+        this.audio.playLevelUp();
+        this.vibrate('light');
+      }
+    } else if (id === 'codex_goto_temper' && this.codexSelectedId) {
+      if (save.ownedArtifacts[this.codexSelectedId]) {
+        this.openForgePage('temper', this.codexSelectedId);
+      }
+    } else if (id.startsWith('codex_claim_')) {
+      const target = Number(id.replace('codex_claim_', ''));
+      if (claimCodexMilestone(save, target)) {
+        this.saveManager.syncPowerRecord();
+        this.audio.playForgeGreat();
+        this.vibrate('medium');
+      }
+    }
+  }
+
+  private startCraftAnim(): void {
+    this.forgeAnim = {
+      active: true,
+      kind: 'craft',
+      elapsed: 0,
+      duration: 0.72,
+      strikesPlayed: 0,
+      pendingSlot: this.forgeSlot,
+      pendingFurnace: this.forgeFurnace,
+      pendingArtifactId: '',
+      pendingOpts: { useCrystal: false, useCore: false, useCharm: false },
+      lastOutcome: null,
+    };
+  }
+
+  private startTemperAnim(): void {
+    this.forgeAnim = {
+      active: true,
+      kind: 'temper',
+      elapsed: 0,
+      duration: 0.72,
+      strikesPlayed: 0,
+      pendingSlot: this.forgeSlot,
+      pendingFurnace: this.forgeFurnace,
+      pendingArtifactId: this.temperTargetId,
+      pendingOpts: {
+        useCrystal: this.temperUseCrystal,
+        useCore: this.temperUseCore,
+        useCharm: this.temperUseCharm,
+      },
+      lastOutcome: null,
+    };
+  }
+
+  private updateForgeAnim(): void {
+    const anim = this.forgeAnim;
+    if (!anim.active) return;
+    anim.elapsed += FIXED_DT;
+    const strikeTimes = [0.06, 0.26, 0.46];
+    while (
+      anim.strikesPlayed < strikeTimes.length &&
+      anim.elapsed >= strikeTimes[anim.strikesPlayed]
+    ) {
+      this.audio.playForgeStrike(anim.strikesPlayed);
+      this.vibrate('light');
+      anim.strikesPlayed += 1;
+    }
+    if (anim.elapsed >= anim.duration) {
+      this.finalizeForgeAnim();
+    }
+  }
+
+  private finalizeForgeAnim(): void {
+    const anim = this.forgeAnim;
+    if (!anim.active) return;
+    anim.active = false;
+
+    const save = this.saveManager.getData();
+    let outcome: ForgeOutcome | null = null;
+    if (anim.kind === 'craft') {
+      outcome = craftArtifact(save, anim.pendingSlot, anim.pendingFurnace, () => this.rand());
+      if (outcome?.artifactId) {
+        this.temperTargetId = outcome.artifactId;
+        this.codexSelectedId = outcome.artifactId;
+      }
+    } else {
+      outcome = temperArtifact(
+        save,
+        anim.pendingArtifactId,
+        anim.pendingOpts,
+        () => this.rand(),
+      );
+      if (save.materials.crystal <= 0) this.temperUseCrystal = false;
+      if (save.materials.core <= 0) this.temperUseCore = false;
+      if (save.materials.charms <= 0) this.temperUseCharm = false;
+    }
+
+    if (!outcome) return;
+    anim.lastOutcome = outcome;
+    this.invalidateGearCache();
+    this.saveManager.syncPowerRecord();
+
+    if (outcome.status === 'great') {
+      this.audio.playForgeGreat();
+      this.vibrate('heavy');
+      this.triggerShake(9, 'horizontal');
+      this.triggerScreenFlash('#ffd463', 4);
+    } else if (outcome.status === 'success') {
+      this.audio.playForgeSuccess();
+      this.vibrate('medium');
+      this.triggerShake(5, 'mixed');
+      this.triggerScreenFlash('#6ce6c1', 3);
+    } else {
+      this.audio.playForgeFail();
+      this.vibrate('heavy');
+      this.triggerShake(8, 'vertical');
+      this.triggerScreenFlash('#262224', 3);
+    }
+  }
+
+  private triggerRewardedAd(placement: AdPlacement, onReward: () => void): void {
+    if (this.adPending) return;
+    this.adPending = true;
+    const labels: Record<AdPlacement, string> = {
+      revive: '观影续命（复活清屏 + 2秒无敌）',
+      reroll: '天机重演（重随一组功法）',
+      double_stones: '福报翻倍（灵石与锻材全双倍）',
+      forge_charm: '天工赐符（获赠 1 枚护炉符）',
+    };
+    void this.platform
+      .showRewardedAd(placement, (active, secondsLeft) => {
+        this.adSim = {
+          active,
+          secondsLeft,
+          placementLabel: labels[placement],
+        };
+      })
+      .then((rewarded) => {
+        this.adPending = false;
+        this.adSim.active = false;
+        if (rewarded) {
+          onReward();
+        }
+      });
+  }
+
+  buyMetaUpgrade(id: MetaUpgradeId): boolean {
+    const def = META_UPGRADES.find((u) => u.id === id);
+    if (!def) return false;
+    const cur = this.metaLevel(id);
+    if (cur >= def.maxLevel) return false;
+    const cost = getMetaUpgradeCost(def, cur);
+    if (!this.saveManager.spendSpiritStones(cost)) return false;
+    this.saveManager.getData().metaLevels[id] = cur + 1;
+    this.saveManager.syncPowerRecord();
+    this.audio.playLevelUp();
+    this.vibrate('medium');
+    return true;
+  }
+
+  // ---- Main Simulation Tick (Fixed 60Hz) ----
+
+  stepFixed(): void {
+    if (this.adSim.active || this.adPending) return;
+
+    // Always animate visual FX even during hit-stop (#130)
+    this.updateFxAndShake();
+
+    if (this.phase === 'FORGE') {
+      this.updateForgeAnim();
+      return;
+    }
+
+    if (
+      this.phase === 'PAUSED' ||
+      this.phase === 'SKILL_DRAFT' ||
+      this.phase === 'REVIVE_OFFER' ||
+      this.phase === 'RESULT' ||
+      this.phase === 'META_SHOP' ||
+      this.phase === 'CODEX' ||
+      this.phase === 'LEADERBOARD'
+    ) {
+      return;
+    }
+
+    if (this.phase === 'TRANSITION_TO_PLAY') {
+      this.transitionTimer -= FIXED_DT;
+      if (this.transitionTimer <= 0) {
+        this.startNewRun('chapter1');
+      }
+      return;
+    }
+
+    // Handle Hit-Stop freeze (#003, #047)
+    if (this.hitStopFrames > 0) {
+      this.hitStopFrames -= 1;
+      if (this.hitStopFrames === 0 && this.releaseBuffer > 0) {
+        this.releaseBuffer = 0;
+        this.releaseBurst();
+      }
+      return;
+    }
+
+    this.simTimeSec += FIXED_DT;
+
+    // Handle buffered inputs
+    if (this.chargeStartBuffer > 0) {
+      this.chargeStartBuffer -= 1;
+      if (this.player.recoveryFrames <= 0 && !this.player.charging) {
+        this.chargeStartBuffer = 0;
+        this.beginCharge();
+      }
+    }
+    if (this.releaseBuffer > 0) {
+      this.releaseBuffer -= 1;
+      if (this.player.charging) {
+        this.releaseBuffer = 0;
+        this.releaseBurst();
+      }
+    }
+
+    this.handleKeyboardInput();
+    this.updatePlayerState();
+
+    if (this.phase === 'TITLE_PLAYABLE') {
+      this.titleSeal.pulsePhase += FIXED_DT * 3.5;
+      if (this.titleHintBannerTimer > 0) this.titleHintBannerTimer -= FIXED_DT;
+      return;
+    }
+
+    // Active Combat (`PLAYING`)
+    this.updatePendingEchoes();
+    this.updatePendingChains();
+    this.updateDecoys();
+    this.updateWaveDirector();
+    this.updateEnemies();
+    this.updateBoss();
+    this.updateBullets();
+    this.updateNeedles();
+    this.updatePickups();
+  }
+
+  private handleKeyboardInput(): void {
+    const keys = this.platform.getKeyState?.();
+    if (!keys) return;
+
+    let kx = 0;
+    let ky = 0;
+    if (keys.left) kx -= 1;
+    if (keys.right) kx += 1;
+    if (keys.up) ky -= 1;
+    if (keys.down) ky += 1;
+    if (kx !== 0 || ky !== 0) {
+      const len = Math.hypot(kx, ky);
+      const speed = this.getPlayerMoveSpeed();
+      this.movePlayerBy((kx / len) * speed * FIXED_DT, (ky / len) * speed * FIXED_DT);
+    }
+
+    if (keys.charge && !this.keyChargingLast) {
+      this.audio.unlock();
+      this.requestChargeStart();
+    } else if (!keys.charge && this.keyChargingLast) {
+      if (this.player.charging || this.chargeStartBuffer > 0) {
+        this.requestChargeRelease();
+      }
+    }
+    this.keyChargingLast = keys.charge;
+  }
+
+  private movePlayerBy(dx: number, dy: number): void {
+    this.player.x += dx;
+    this.player.y += dy;
+    if (Math.abs(dx) > 0.45) {
+      this.player.facing = dx >= 0 ? 1 : -1;
+    }
+    this.clampPlayerPosition();
+  }
+
+  private clampPlayerPosition(): void {
+    const pad = TUNING.arenaPadding + this.player.radius;
+    const topPad = this.viewport.safeTop + 62;
+    const bottomPad = this.viewport.safeBottom + 26;
+    this.player.x = clamp(this.player.x, pad, this.viewport.width - pad);
+    this.player.y = clamp(this.player.y, topPad, this.viewport.height - bottomPad);
+  }
+
+  private updatePlayerState(): void {
+    const p = this.player;
+    if (p.invulnFrames > 0) p.invulnFrames -= 1;
+    if (p.recoveryFrames > 0) p.recoveryFrames -= 1;
+    if (p.recoilFrames > 0) p.recoilFrames -= 1;
+    if (p.flashFrames > 0) p.flashFrames -= 1;
+    if (p.hurtFrames > 0) p.hurtFrames -= 1;
+
+    // Smoothly return squash/stretch to 1.0 (#028, #120)
+    p.squashX += (1 - p.squashX) * 0.22;
+    p.squashY += (1 - p.squashY) * 0.22;
+
+    if (p.charging) {
+      const rate = FIXED_DT / this.getChargeDurationSec();
+      p.chargeRatio += rate;
+
+      const sweetThreshold = this.getSweetSpotThreshold();
+      if (!p.sweetSpotAnnounced && p.chargeRatio >= sweetThreshold) {
+        p.sweetSpotAnnounced = true;
+        this.audio.playSweetSpotCue();
+        this.vibrate('light');
+        this.spawnShockwave(p.x, p.y, this.getCurrentRingRadius() * 1.05, '#ffd463', 2.5, 14);
+        this.spawnFloatingText(p.x, p.y - 30, '天人合一!', '#ffd463', 15);
+      } else {
+        this.audio.playChargeStep(clamp(p.chargeRatio, 0, 1));
+      }
+
+      // 吸灵漩涡: gently pulls nearby enemies/pickups inward while charging
+      const vortexRank = this.skillRank('spirit_vortex');
+      if (vortexRank > 0 && this.phase === 'PLAYING') {
+        const pullRange = this.getCurrentRingRadius() + 75;
+        const pullStrength = 42 * (1 + vortexRank * 0.45) * FIXED_DT;
+        for (const e of this.enemies) {
+          const d = dist(e.x, e.y, p.x, p.y);
+          if (d > 24 && d < pullRange) {
+            const nx = (p.x - e.x) / d;
+            const ny = (p.y - e.y) / d;
+            e.x += nx * pullStrength;
+            e.y += ny * pullStrength;
+          }
+        }
+      }
+
+      // Overcharge risk countdown
+      if (p.chargeRatio > 1.0) {
+        p.overchargeTimer += FIXED_DT;
+        if (p.overchargeTimer >= TUNING.overchargeGraceSec) {
+          this.triggerOverchargeMisfire();
+        }
+      }
+
+      // Update lock-on visual state for targets inside ring
+      const ringR = this.getCurrentRingRadius();
+      for (const e of this.enemies) {
+        e.lockedByRing = dist(p.x, p.y, e.x, e.y) <= ringR + e.radius;
+      }
+      if (this.boss.active) {
+        this.boss.lockedByRing =
+          dist(p.x, p.y, this.boss.x, this.boss.y) <= ringR + this.boss.radius;
+      }
+    } else {
+      for (const e of this.enemies) e.lockedByRing = false;
+      this.boss.lockedByRing = false;
+    }
+  }
+
+  private triggerOverchargeMisfire(): void {
+    const p = this.player;
+    p.charging = false;
+    p.chargeRatio = 0;
+    p.overchargeTimer = 0;
+    p.recoveryFrames = TUNING.misfireRecoveryFrames;
+    p.recoilFrames = TUNING.recoilFrames;
+    p.hurtFrames = 18;
+    p.flashFrames = 6;
+    p.squashX = 0.72;
+    p.squashY = 1.32;
+
+    this.audio.playMisfire();
+    this.vibrate('light');
+    this.triggerShake(4, 'vertical');
+    this.spawnShockwave(p.x, p.y, TUNING.misfireRadius, '#b53a32', 2.5, 16);
+    this.spawnFloatingText(p.x, p.y - 28, '灵力走火!', '#ff6e54', 15);
+
+    if (this.phase === 'PLAYING') {
+      this.applyBurstImpact(
+        p.x,
+        p.y,
+        TUNING.misfireRadius,
+        this.computeBaseBlastDamage() * TUNING.misfireDamageMult,
+        'misfire',
+      );
+    }
+  }
+
+  private computeBaseBlastDamage(): number {
+    const gear = this.getGearStats();
+    return TUNING.baseBlastDamage * (1 + this.metaLevel('zhenwei') * 0.1 + gear.blastPct);
+  }
+
+  releaseBurst(): ChargeTier | null {
+    const p = this.player;
+    if (!p.charging) return null;
+
+    const ratio = p.chargeRatio;
+    const radius = this.getCurrentRingRadius();
+    const sweet = this.getSweetSpotThreshold();
+
+    let tier: ChargeTier;
+    if (ratio >= sweet) tier = 'golden';
+    else if (ratio >= TUNING.lightThreshold) tier = 'mid';
+    else tier = 'light';
+
+    p.charging = false;
+    p.chargeRatio = 0;
+    p.overchargeTimer = 0;
+
+    // #062, #077 Exaggerated release recoil pose
+    p.squashX = tier === 'golden' ? 0.68 : 0.78;
+    p.squashY = tier === 'golden' ? 1.38 : 1.24;
+    p.recoilFrames = TUNING.recoilFrames;
+    p.recoveryFrames =
+      tier === 'golden'
+        ? TUNING.goldenRecoveryFrames
+        : tier === 'mid'
+          ? TUNING.midRecoveryFrames
+          : TUNING.lightRecoveryFrames;
+
+    // Playable Title Screen Seal Check! (#017, #233)
+    if (this.phase === 'TITLE_PLAYABLE') {
+      this.handleTitleBurst(radius, tier);
+      return tier;
+    }
+
+    const gear = this.getGearStats();
+    const baseDmg = this.computeBaseBlastDamage();
+    const goldenMult =
+      TUNING.goldenDamageMult + this.skillRank('golden_window') * 0.25 + gear.critBonus;
+    const dmg =
+      tier === 'golden'
+        ? baseDmg * goldenMult
+        : tier === 'mid'
+          ? baseDmg * TUNING.midDamageMult
+          : baseDmg * TUNING.lightDamageMult;
+
+    if (tier === 'golden') {
+      this.goldenBursts += 1;
+      this.audio.playBurstGolden();
+      this.vibrate('medium');
+      this.triggerShake(TUNING.shakeGolden, 'horizontal');
+      this.triggerScreenFlash('#ffd463', 3);
+      this.spawnShockwave(p.x, p.y, radius, '#ffd463', 5, 22);
+      this.spawnShockwave(p.x, p.y, radius * 0.78, '#ff6e54', 3, 18);
+    } else if (tier === 'mid') {
+      this.audio.playBurstMid();
+      this.vibrate('light');
+      this.triggerShake(TUNING.shakeMid, 'mixed');
+      this.spawnShockwave(p.x, p.y, radius, '#6ce6c1', 4, 18);
+    } else {
+      this.audio.playBurstLight();
+      this.triggerShake(TUNING.shakeLight, 'vertical');
+      this.spawnShockwave(p.x, p.y, radius, '#d7ceb8', 2.5, 13);
+    }
+
+    // 剑阵盘法宝自带破阵追踪飞剑
+    if (gear.burstSwords > 0 && (tier === 'mid' || tier === 'golden')) {
+      const swordDmg = Math.round(baseDmg * 0.55);
+      for (let s = 0; s < gear.burstSwords; s++) {
+        const ang = (s / gear.burstSwords) * Math.PI * 2;
+        this.spawnNeedle(
+          p.x + Math.cos(ang) * 14,
+          p.y + Math.sin(ang) * 14,
+          swordDmg,
+        );
+      }
+    }
+
+    // 剑意余波: delayed second inner echo
+    const echoRank = this.skillRank('sword_echo');
+    if (echoRank > 0) {
+      this.pendingEchoes.push({
+        x: p.x,
+        y: p.y,
+        radius: radius * 0.82,
+        damage: dmg * (0.25 + echoRank * 0.2),
+        delayFrames: 14,
+      });
+    }
+
+    // 残影替身: spawn decoy at release location
+    const decoyRank = this.skillRank('ink_decoy');
+    if (decoyRank > 0) {
+      const lifeFrames = Math.round((1.2 + decoyRank * 0.6) * 60);
+      this.decoys.push({
+        x: p.x,
+        y: p.y,
+        lifeFrames,
+        maxLifeFrames: lifeFrames,
+      });
+    }
+
+    this.applyBurstImpact(p.x, p.y, radius, dmg, tier);
+    return tier;
+  }
+
+  private handleTitleBurst(radius: number, tier: ChargeTier): void {
+    const p = this.player;
+    const seal = this.titleSeal;
+    const hitSeal = dist(p.x, p.y, seal.x, seal.y) <= radius + seal.radius;
+    const color = tier === 'golden' ? '#ffd463' : '#6ce6c1';
+    this.spawnShockwave(p.x, p.y, radius, color, 4, 18);
+
+    if (hitSeal && !seal.shattering) {
+      seal.shattering = true;
+      this.audio.playBurstGolden();
+      this.vibrate('heavy');
+      this.hitStopFrames = TUNING.hitStopTitleShatter;
+      this.triggerShake(11, 'horizontal');
+      this.triggerScreenFlash('#ffd463', 4);
+      this.spawnExplosion(seal.x, seal.y, '#ffd463', 1.45);
+      this.spawnHitMark(seal.x, seal.y, 0, '#ffd463', 28);
+      this.spawnFloatingText(seal.x, seal.y, '灵阵已破 · 入劫!', '#ffd463', 18);
+      this.phase = 'TRANSITION_TO_PLAY';
+      this.transitionTimer = TUNING.transitionDurationSec;
+    } else {
+      this.audio.playBurstLight();
+      this.titleHintBannerTimer = 2.6;
+    }
+  }
+
+  private applyBurstImpact(
+    cx: number,
+    cy: number,
+    radius: number,
+    damage: number,
+    tier: ChargeTier,
+  ): void {
+    let hitEnemyCount = 0;
+    let killedCount = 0;
+
+    // 1. Erase bullets inside ring (and optionally spawn homing needles!)
+    let erasedBullets = 0;
+    for (let i = this.bullets.length - 1; i >= 0; i--) {
+      const b = this.bullets[i];
+      if (dist(cx, cy, b.x, b.y) <= radius + b.radius + 4) {
+        this.bullets.splice(i, 1);
+        erasedBullets += 1;
+        this.spawnSpark(b.x, b.y, '#6ce6c1', 4);
+        if (this.skillRank('bullet_needle') > 0) {
+          this.spawnNeedle(b.x, b.y);
+        }
+      }
+    }
+    if (erasedBullets > 0) {
+      this.audio.playBulletErase();
+      this.score += erasedBullets * 10;
+      if (tier !== 'light' && tier !== 'misfire') {
+        // Erased bullets also condense a small XP shard
+        this.pickups.push({
+          x: cx + (this.rand() - 0.5) * 24,
+          y: cy + (this.rand() - 0.5) * 24,
+          vx: 0,
+          vy: 0,
+          xp: Math.min(3, Math.ceil(erasedBullets / 2)),
+          stones: 0,
+          lifeFrames: 420,
+        });
+      }
+    }
+
+    // 2. Damage enemies inside ring
+    for (let i = this.enemies.length - 1; i >= 0; i--) {
+      const e = this.enemies[i];
+      if (dist(cx, cy, e.x, e.y) <= radius + e.radius) {
+        hitEnemyCount += 1;
+        const killed = this.damageEnemy(e, damage, tier, cx, cy, 0);
+        if (killed) killedCount += 1;
+      }
+    }
+
+    // 3. Damage Boss if inside ring
+    if (this.boss.active && dist(cx, cy, this.boss.x, this.boss.y) <= radius + this.boss.radius) {
+      hitEnemyCount += 1;
+      this.damageBoss(damage, tier, cx, cy);
+    }
+
+    // 4. Hit-stop only when meaningful impact landed (#003, #047)
+    if (hitEnemyCount > 0 || erasedBullets >= 3) {
+      const targetFreeze =
+        tier === 'golden'
+          ? TUNING.hitStopGolden
+          : tier === 'mid'
+            ? TUNING.hitStopMid
+            : TUNING.hitStopLight;
+      this.hitStopFrames = Math.max(this.hitStopFrames, targetFreeze);
+    }
+
+    // 5. 渡劫回春: heal on multi-kill
+    const bloodRank = this.skillRank('blood_tribulation');
+    if (bloodRank > 0 && killedCount >= Math.max(3, 6 - bloodRank)) {
+      if (this.player.hp < this.player.maxHp) {
+        this.player.hp += 1;
+        this.spawnFloatingText(this.player.x, this.player.y - 26, '+1 气血', '#76e07f', 14);
+      }
+    }
+
+    // 6. 零捡取自动产材：天人合一精准连杀 >= 3 敌奖励赤晶+1
+    if (tier === 'golden' && killedCount >= 3) {
+      this.crystalEarnedThisRun += 1;
+      this.spawnFloatingText(cx, cy - 28, '天人破煞 · 赤晶+1', '#ff7b5c', 13);
+    }
+  }
+
+  private damageEnemy(
+    enemy: Enemy,
+    rawDamage: number,
+    tier: ChargeTier,
+    fromX: number,
+    fromY: number,
+    chainDepth: number,
+  ): boolean {
+    const cfg = ENEMY_ARCHETYPES[enemy.archetype];
+    let finalDmg = rawDamage;
+
+    // 铁甲妖 armor logic: golden bursts or chain blasts shatter armor!
+    if (cfg.armorReduction > 0 && !enemy.armorBroken) {
+      if (tier === 'golden' || chainDepth > 0 || this.skillRank('armor_pierce') >= 2) {
+        enemy.armorBroken = true;
+        this.crystalEarnedThisRun += 1;
+        this.spawnFloatingText(enemy.x, enemy.y - 20, '破甲! 赤晶+1', '#ffd463', 13);
+      } else {
+        const pierceBonus = this.skillRank('armor_pierce') * 0.15;
+        finalDmg *= Math.max(0.28, 1 - cfg.armorReduction + pierceBonus);
+      }
+    }
+
+    if (cfg.armorReduction > 0) {
+      finalDmg *= 1 + this.skillRank('armor_pierce') * 0.35;
+    }
+
+    enemy.hp -= finalDmg;
+    enemy.hitFlashFrames = 5;
+
+    // Knockback away from burst center
+    const d = Math.max(1, dist(fromX, fromY, enemy.x, enemy.y));
+    const push = tier === 'golden' ? 28 : 16;
+    enemy.x += ((enemy.x - fromX) / d) * push;
+    enemy.y += ((enemy.y - fromY) / d) * push;
+
+    // #130 Directional dark-outlined star hit-mark
+    const angle = Math.atan2(enemy.y - fromY, enemy.x - fromX);
+    this.spawnHitMark(
+      enemy.x,
+      enemy.y,
+      angle,
+      tier === 'golden' ? '#ffd463' : '#ff6e54',
+      tier === 'golden' ? 20 : 14,
+    );
+
+    if (enemy.hp <= 0) {
+      const idx = this.enemies.indexOf(enemy);
+      if (idx !== -1) this.enemies.splice(idx, 1);
+      this.onEnemyKilled(enemy, tier, chainDepth);
+      return true;
+    }
+    return false;
+  }
+
+  private onEnemyKilled(enemy: Enemy, tier: ChargeTier, chainDepth: number): void {
+    const cfg = ENEMY_ARCHETYPES[enemy.archetype];
+    this.kills += 1;
+    const comboMult = 1 + chainDepth * 0.25;
+    this.score += Math.round(cfg.score * comboMult);
+    if (chainDepth + 1 > this.maxChain) {
+      this.maxChain = chainDepth + 1;
+    }
+
+    this.audio.playChainPop(chainDepth);
+    this.spawnExplosion(enemy.x, enemy.y, cfg.accent, chainDepth > 0 ? 1.15 : 0.95);
+
+    if (chainDepth >= 1) {
+      this.spawnFloatingText(
+        enemy.x,
+        enemy.y - 16,
+        `连破 x${chainDepth + 1}!`,
+        '#ffd463',
+        Math.min(20, 13 + chainDepth),
+      );
+    }
+
+    // Drop XP & occasional spirit stone (capped at 45 orbs to avoid mobile lag)
+    const stoneDrop = this.rand() < 0.32 ? 1 : 0;
+    if (this.pickups.length >= 45) {
+      this.pickups[0].xp += cfg.xp;
+      this.pickups[0].stones += stoneDrop;
+    } else {
+      this.pickups.push({
+        x: enemy.x,
+        y: enemy.y,
+        vx: (this.rand() - 0.5) * 45,
+        vy: (this.rand() - 0.5) * 45,
+        xp: cfg.xp,
+        stones: stoneDrop,
+        lifeFrames: 600,
+      });
+    }
+
+    // Queue Domino Chain Blast (capped at 32 pending chains)
+    if (this.pendingChains.length < 32) {
+      const chainRank = this.skillRank('thunder_chain');
+      const gear = this.getGearStats();
+      const chainRadius =
+        TUNING.baseChainRadius *
+        (tier === 'golden' ? TUNING.goldenChainRadiusMult : 1.0) *
+        (1 + chainRank * 0.22 + gear.chainRadiusPct);
+      const chainDmg =
+        (TUNING.chainDamageBase + this.metaLevel('zhenwei') * 3) *
+        (1 + chainDepth * TUNING.chainComboStepMult + chainRank * 0.15 + gear.blastPct * 0.5);
+
+      this.pendingChains.push({
+        x: enemy.x,
+        y: enemy.y,
+        radius: chainRadius,
+        damage: chainDmg,
+        delayFrames: TUNING.chainDelayFrames,
+        comboDepth: chainDepth + 1,
+      });
+    }
+  }
+
+  private damageBoss(rawDamage: number, tier: ChargeTier, fromX: number, fromY: number): void {
+    const b = this.boss;
+    if (!b.active) return;
+
+    const gear = this.getGearStats();
+    const armorMult = 1 + this.skillRank('armor_pierce') * 0.35 + gear.staggerPct;
+    const weakMult = b.weakFrames > 0 ? BOSS_CONFIG.weakDamageMult : 1.0;
+    const dmg = rawDamage * armorMult * weakMult;
+
+    b.hp -= dmg;
+    b.hitFlashFrames = 6;
+
+    const angle = Math.atan2(b.y - fromY, b.x - fromX);
+    this.spawnHitMark(b.x, b.y, angle, b.weakFrames > 0 ? '#ffd463' : '#eb6ad2', 24);
+
+    if (b.weakFrames <= 0) {
+      const staggerGain = (tier === 'golden' ? 38 : 16) * armorMult;
+      b.stagger += staggerGain;
+      if (b.stagger >= b.maxStagger) {
+        b.stagger = 0;
+        b.weakFrames = Math.round(BOSS_CONFIG.weakDurationSec * 60);
+        b.beamTelegraphFrames = 0;
+        b.beamActiveFrames = 0;
+        b.castPoseFrames = 0;
+        this.hitStopFrames = Math.max(this.hitStopFrames, TUNING.hitStopBossBreak);
+        this.triggerShake(TUNING.shakeBossBreak, 'horizontal');
+        this.triggerScreenFlash('#ffd463', 4);
+        this.audio.playBossBreak();
+        this.vibrate('heavy');
+        this.spawnShockwave(b.x, b.y, 120, '#ffd463', 5, 22);
+        this.spawnFloatingText(b.x, b.y - 42, '妖王破防 · 速攻!', '#ffd463', 17);
+      }
+    }
+
+    if (b.hp <= 0) {
+      b.hp = 0;
+      this.onBossDefeated();
+    }
+  }
+
+  private onBossDefeated(): void {
+    const b = this.boss;
+    b.active = false;
+    this.bullets = [];
+    this.enemies = [];
+
+    this.score += Math.round(BOSS_CONFIG.score * b.scaleWave);
+    this.stonesEarnedThisRun += Math.round(BOSS_CONFIG.stones * b.scaleWave);
+    this.ironEarnedThisRun += 3;
+    this.crystalEarnedThisRun += 2;
+    this.coreEarnedThisRun += 2;
+    this.hitStopFrames = TUNING.hitStopBossKill;
+    this.triggerShake(16, 'horizontal');
+    this.triggerScreenFlash('#ffffff', 5);
+    this.vibrate('heavy');
+    this.spawnExplosion(b.x, b.y, '#ffd463', 2.2);
+    this.spawnShockwave(b.x, b.y, 190, '#ffd463', 6, 28);
+
+    if (this.mode === 'chapter1') {
+      this.audio.playVictory();
+      this.finalizeRun(true);
+    } else {
+      // Endless mode advances into the next tribulation wave!
+      this.audio.playBossBreak();
+      this.spawnFloatingText(b.x, b.y - 20, '妖尊伏诛 · 再入新劫!', '#ffd463', 16);
+      this.enterWave(this.waveNumber + 1);
+    }
+  }
+
+  // ---- Secondary Systems ----
+
+  private updatePendingEchoes(): void {
+    for (let i = this.pendingEchoes.length - 1; i >= 0; i--) {
+      const echo = this.pendingEchoes[i];
+      echo.delayFrames -= 1;
+      if (echo.delayFrames <= 0) {
+        this.pendingEchoes.splice(i, 1);
+        this.audio.playBurstLight();
+        this.spawnShockwave(echo.x, echo.y, echo.radius, '#e8c368', 3, 14);
+        this.applyBurstImpact(echo.x, echo.y, echo.radius, echo.damage, 'mid');
+      }
+    }
+  }
+
+  private updatePendingChains(): void {
+    for (let i = this.pendingChains.length - 1; i >= 0; i--) {
+      const ch = this.pendingChains[i];
+      ch.delayFrames -= 1;
+      if (ch.delayFrames <= 0) {
+        this.pendingChains.splice(i, 1);
+        this.spawnShockwave(ch.x, ch.y, ch.radius, '#a985ff', 2.5, 12);
+
+        // Erase nearby bullets on chain pop
+        for (let bi = this.bullets.length - 1; bi >= 0; bi--) {
+          const b = this.bullets[bi];
+          if (dist(ch.x, ch.y, b.x, b.y) <= ch.radius) {
+            this.bullets.splice(bi, 1);
+            this.spawnSpark(b.x, b.y, '#a985ff', 3);
+          }
+        }
+
+        for (let ei = this.enemies.length - 1; ei >= 0; ei--) {
+          const e = this.enemies[ei];
+          if (dist(ch.x, ch.y, e.x, e.y) <= ch.radius + e.radius) {
+            this.damageEnemy(e, ch.damage, 'mid', ch.x, ch.y, ch.comboDepth);
+          }
+        }
+
+        if (this.boss.active && dist(ch.x, ch.y, this.boss.x, this.boss.y) <= ch.radius + this.boss.radius) {
+          this.damageBoss(ch.damage * 0.75, 'mid', ch.x, ch.y);
+        }
+      }
+    }
+  }
+
+  private updateDecoys(): void {
+    for (let i = this.decoys.length - 1; i >= 0; i--) {
+      this.decoys[i].lifeFrames -= 1;
+      if (this.decoys[i].lifeFrames <= 0) {
+        this.decoys.splice(i, 1);
+      }
+    }
+  }
+
+  private updateWaveDirector(): void {
+    if (this.waveBannerTimer > 0) this.waveBannerTimer -= FIXED_DT;
+    const def = this.getCurrentWaveDef();
+
+    if (!def.isBossWave) {
+      this.waveTimer -= FIXED_DT;
+      if (this.waveTimer <= 0) {
+        this.enterWave(this.waveNumber + 1);
+        return;
+      }
+    }
+
+    this.spawnCooldown -= FIXED_DT;
+    if (this.spawnCooldown <= 0 && this.enemies.length < def.maxConcurrent) {
+      this.spawnCooldown = def.spawnIntervalSec;
+      const room = def.maxConcurrent - this.enemies.length;
+      this.spawnEnemyBatch(Math.min(def.batchSize, room));
+    }
+  }
+
+  private spawnEnemyBatch(count: number): void {
+    const def = this.getCurrentWaveDef();
+    for (let i = 0; i < count; i++) {
+      const arch = this.pickWeightedArchetype(def.weights);
+      this.spawnSingleEnemy(arch);
+    }
+  }
+
+  private pickWeightedArchetype(
+    weights: Partial<Record<EnemyArchetypeId, number>>,
+  ): EnemyArchetypeId {
+    const entries = Object.entries(weights) as [EnemyArchetypeId, number][];
+    let total = 0;
+    for (const [, w] of entries) total += w;
+    let roll = this.rand() * Math.max(1, total);
+    for (const [id, w] of entries) {
+      roll -= w;
+      if (roll <= 0) return id;
+    }
+    return 'moth';
+  }
+
+  private spawnSingleEnemy(archetype: EnemyArchetypeId): void {
+    const cfg = ENEMY_ARCHETYPES[archetype];
+    const w = this.viewport.width;
+    const h = this.viewport.height;
+    const safeTop = this.viewport.safeTop + 52;
+    const edge = Math.floor(this.rand() * 4);
+    let x = 0;
+    let y = 0;
+    if (edge === 0) {
+      x = this.rand() * w;
+      y = safeTop - 16;
+    } else if (edge === 1) {
+      x = w + 16;
+      y = safeTop + this.rand() * (h - safeTop - 30);
+    } else if (edge === 2) {
+      x = this.rand() * w;
+      y = h + 16;
+    } else {
+      x = -16;
+      y = safeTop + this.rand() * (h - safeTop - 30);
+    }
+
+    const waveHpScale = 1 + (this.waveNumber - 1) * 0.12;
+    const hp = Math.round(cfg.hp * waveHpScale);
+
+    this.enemies.push({
+      id: this.nextEntityId++,
+      archetype,
+      x,
+      y,
+      vx: 0,
+      vy: 0,
+      radius: cfg.radius,
+      hp,
+      maxHp: hp,
+      speed: cfg.speed,
+      armorBroken: false,
+      hitFlashFrames: 0,
+      aiTimer: 0.7 + this.rand() * 1.1,
+      telegraphFrames: 0,
+      telegraphAngle: 0,
+      dashingFrames: 0,
+      dashVx: 0,
+      dashVy: 0,
+      lockedByRing: false,
+      facing: 1,
+      attackPoseFrames: 0,
+    });
+  }
+
+  private getAggroTarget(ex: number, ey: number): { x: number; y: number } {
+    let best = { x: this.player.x, y: this.player.y };
+    let bestD = dist(ex, ey, best.x, best.y);
+    for (const d of this.decoys) {
+      const dd = dist(ex, ey, d.x, d.y);
+      if (dd < bestD * 1.35) {
+        bestD = dd;
+        best = { x: d.x, y: d.y };
+      }
+    }
+    return best;
+  }
+
+  private updateEnemies(): void {
+    const p = this.player;
+    for (const e of this.enemies) {
+      if (e.hitFlashFrames > 0) e.hitFlashFrames -= 1;
+      if ((e.attackPoseFrames ?? 0) > 0) {
+        e.attackPoseFrames = (e.attackPoseFrames ?? 0) - 1;
+      }
+
+      const target = this.getAggroTarget(e.x, e.y);
+      const dx = target.x - e.x;
+      const dy = target.y - e.y;
+      const d = Math.max(1, Math.hypot(dx, dy));
+      const angleToTarget = Math.atan2(dy, dx);
+
+      if (e.dashingFrames > 0) {
+        e.dashingFrames -= 1;
+        e.x += e.dashVx * FIXED_DT;
+        e.y += e.dashVy * FIXED_DT;
+        if (Math.abs(e.dashVx) > 5) {
+          e.facing = e.dashVx >= 0 ? 1 : -1;
+        }
+      } else if (e.telegraphFrames > 0) {
+        e.telegraphFrames -= 1;
+        e.facing = Math.cos(e.telegraphAngle) >= 0 ? 1 : -1;
+        if (e.telegraphFrames === 0) {
+          if (e.archetype === 'feather') {
+            this.spawnBullet(e.x, e.y, e.telegraphAngle, 215, '#ff6e54', 5);
+            e.attackPoseFrames = 14;
+          } else if (e.archetype === 'bolt') {
+            e.dashingFrames = 18;
+            e.dashVx = Math.cos(e.telegraphAngle) * 320;
+            e.dashVy = Math.sin(e.telegraphAngle) * 320;
+          } else if (e.archetype === 'wisp') {
+            for (const spread of [-0.28, 0, 0.28]) {
+              this.spawnBullet(e.x, e.y, e.telegraphAngle + spread, 155, '#eb6ad2', 5);
+            }
+            e.attackPoseFrames = 14;
+          }
+        }
+      } else {
+        // Archetype-specific movement & windups
+        if (e.archetype === 'feather' || e.archetype === 'wisp') {
+          const desiredDist = e.archetype === 'feather' ? 195 : 155;
+          const moveDir = d > desiredDist ? 1 : d < desiredDist - 40 ? -0.6 : 0;
+          const strafe = e.id % 2 === 0 ? 1 : -1;
+          const vx = ((dx / d) * moveDir - (dy / d) * 0.45 * strafe) * e.speed;
+          const vy = ((dy / d) * moveDir + (dx / d) * 0.45 * strafe) * e.speed;
+          e.x += vx * FIXED_DT;
+          e.y += vy * FIXED_DT;
+          if (Math.abs(vx) > 4) {
+            e.facing = vx >= 0 ? 1 : -1;
+          }
+
+          e.aiTimer -= FIXED_DT;
+          if (e.aiTimer <= 0) {
+            e.aiTimer = e.archetype === 'feather' ? 2.4 : 2.9;
+            e.telegraphFrames = 32; // Clear ~0.53s windup (#049)
+            e.telegraphAngle = angleToTarget;
+          }
+        } else if (e.archetype === 'bolt') {
+          e.x += (dx / d) * e.speed * FIXED_DT;
+          e.y += (dy / d) * e.speed * FIXED_DT;
+          if (Math.abs(dx) > 4) {
+            e.facing = dx >= 0 ? 1 : -1;
+          }
+          e.aiTimer -= FIXED_DT;
+          if (e.aiTimer <= 0 && d < 240) {
+            e.aiTimer = 2.6;
+            e.telegraphFrames = 26;
+            e.telegraphAngle = angleToTarget;
+          }
+        } else {
+          // moth & iron march directly
+          e.x += (dx / d) * e.speed * FIXED_DT;
+          e.y += (dy / d) * e.speed * FIXED_DT;
+          if (Math.abs(dx) > 4) {
+            e.facing = dx >= 0 ? 1 : -1;
+          }
+        }
+      }
+
+      // Soft keep-in-bounds once entered
+      e.x = clamp(e.x, -22, this.viewport.width + 22);
+      e.y = clamp(e.y, this.viewport.safeTop + 30, this.viewport.height + 22);
+
+      // Player contact check
+      if (dist(e.x, e.y, p.x, p.y) < e.radius + p.radius - 2) {
+        this.damagePlayer(e.x, e.y);
+      }
+    }
+  }
+
+  private updateBoss(): void {
+    const b = this.boss;
+    if (!b.active) return;
+
+    if (b.hitFlashFrames > 0) b.hitFlashFrames -= 1;
+    if (b.castPoseFrames > 0) b.castPoseFrames -= 1;
+
+    if (b.weakFrames > 0) {
+      b.weakFrames -= 1;
+      return;
+    }
+
+    // Gentle figure-eight hover at upper arena using deterministic simulation clock
+    const t = this.simTimeSec;
+    b.targetX = this.viewport.width / 2 + Math.sin(t * 0.85) * (this.viewport.width * 0.24);
+    b.targetY = this.viewport.safeTop + 122 + Math.cos(t * 1.3) * 18;
+    b.x += (b.targetX - b.x) * 0.04;
+    b.y += (b.targetY - b.y) * 0.04;
+
+    // Telegraphed Beam Attack
+    if (b.beamTelegraphFrames > 0) {
+      b.beamTelegraphFrames -= 1;
+      if (b.beamTelegraphFrames === 0) {
+        b.beamActiveFrames = 24;
+        this.triggerShake(6, 'vertical');
+      }
+      return;
+    }
+    if (b.beamActiveFrames > 0) {
+      b.beamActiveFrames -= 1;
+      b.beamAngle += 0.018;
+      // Line-to-circle hit check
+      const bx2 = b.x + Math.cos(b.beamAngle) * 700;
+      const by2 = b.y + Math.sin(b.beamAngle) * 700;
+      if (this.pointToSegmentDist(this.player.x, this.player.y, b.x, b.y, bx2, by2) < this.player.radius + 9) {
+        this.damagePlayer(b.x, b.y);
+      }
+      return;
+    }
+
+    b.patternTimer -= FIXED_DT;
+    if (b.patternTimer <= 0) {
+      const pIdx = b.patternIndex % 3;
+      b.patternIndex += 1;
+
+      if (pIdx === 0) {
+        // Pattern 1: 10-way spiral burst
+        const baseA = Math.atan2(this.player.y - b.y, this.player.x - b.x);
+        const count = 10;
+        for (let k = 0; k < count; k++) {
+          const ang = baseA + (k / count) * Math.PI * 2;
+          this.spawnBullet(b.x, b.y, ang, 145, '#eb6ad2', 6);
+        }
+        b.castPoseFrames = 24;
+        b.patternTimer = 1.65;
+      } else if (pIdx === 1) {
+        // Pattern 2: Telegraphed Demon Beam (#049 clear windup!)
+        b.beamAngle = Math.atan2(this.player.y - b.y, this.player.x - b.x) - 0.22;
+        b.beamTelegraphFrames = 54; // ~0.9s telegraph
+        b.patternTimer = 2.0;
+      } else {
+        // Pattern 3: Summon 2 minions (creates domino opportunity!)
+        if (this.enemies.length < 7) {
+          this.spawnSingleEnemy('moth');
+          this.spawnSingleEnemy('wisp');
+        }
+        b.castPoseFrames = 24;
+        b.patternTimer = 1.8;
+      }
+    }
+
+    if (dist(b.x, b.y, this.player.x, this.player.y) < b.radius + this.player.radius - 3) {
+      this.damagePlayer(b.x, b.y);
+    }
+  }
+
+  private pointToSegmentDist(px: number, py: number, x1: number, y1: number, x2: number, y2: number): number {
+    const vx = x2 - x1;
+    const vy = y2 - y1;
+    const wx = px - x1;
+    const wy = py - y1;
+    const c1 = vx * wx + vy * wy;
+    if (c1 <= 0) return Math.hypot(px - x1, py - y1);
+    const c2 = vx * vx + vy * vy;
+    if (c2 <= c1) return Math.hypot(px - x2, py - y2);
+    const b = c1 / c2;
+    return Math.hypot(px - (x1 + b * vx), py - (y1 + b * vy));
+  }
+
+  private spawnBullet(
+    x: number,
+    y: number,
+    angle: number,
+    speed: number,
+    color: string,
+    radius: number,
+  ): void {
+    this.bullets.push({
+      id: this.nextEntityId++,
+      x,
+      y,
+      vx: Math.cos(angle) * speed,
+      vy: Math.sin(angle) * speed,
+      radius,
+      color,
+      lifeFrames: 360,
+    });
+  }
+
+  private updateBullets(): void {
+    const p = this.player;
+    for (let i = this.bullets.length - 1; i >= 0; i--) {
+      const b = this.bullets[i];
+      b.x += b.vx * FIXED_DT;
+      b.y += b.vy * FIXED_DT;
+      b.lifeFrames -= 1;
+
+      if (
+        b.lifeFrames <= 0 ||
+        b.x < -30 ||
+        b.x > this.viewport.width + 30 ||
+        b.y < -30 ||
+        b.y > this.viewport.height + 30
+      ) {
+        this.bullets.splice(i, 1);
+        continue;
+      }
+
+      if (dist(b.x, b.y, p.x, p.y) < b.radius + p.radius - 3) {
+        this.bullets.splice(i, 1);
+        this.damagePlayer(b.x, b.y);
+      }
+    }
+  }
+
+  private spawnNeedle(x: number, y: number, damageOverride?: number): void {
+    const rank = this.skillRank('bullet_needle');
+    if (rank <= 0 && damageOverride === undefined) return;
+    let tx = this.viewport.width / 2;
+    let ty = this.viewport.safeTop + 80;
+    let bestD = Infinity;
+    for (const e of this.enemies) {
+      const d = dist(x, y, e.x, e.y);
+      if (d < bestD) {
+        bestD = d;
+        tx = e.x;
+        ty = e.y;
+      }
+    }
+    if (this.boss.active && dist(x, y, this.boss.x, this.boss.y) < bestD) {
+      tx = this.boss.x;
+      ty = this.boss.y;
+    }
+    const ang = Math.atan2(ty - y, tx - x);
+    this.needles.push({
+      x,
+      y,
+      vx: Math.cos(ang) * 370,
+      vy: Math.sin(ang) * 370,
+      damage: damageOverride ?? 9 + rank * 5,
+      lifeFrames: 75,
+    });
+  }
+
+  private updateNeedles(): void {
+    for (let i = this.needles.length - 1; i >= 0; i--) {
+      const n = this.needles[i];
+      n.x += n.vx * FIXED_DT;
+      n.y += n.vy * FIXED_DT;
+      n.lifeFrames -= 1;
+      if (n.lifeFrames <= 0) {
+        this.needles.splice(i, 1);
+        continue;
+      }
+
+      let hit = false;
+      for (let ei = this.enemies.length - 1; ei >= 0; ei--) {
+        const e = this.enemies[ei];
+        if (dist(n.x, n.y, e.x, e.y) <= e.radius + 8) {
+          this.damageEnemy(e, n.damage, 'mid', n.x, n.y, 0);
+          hit = true;
+          break;
+        }
+      }
+      if (!hit && this.boss.active && dist(n.x, n.y, this.boss.x, this.boss.y) <= this.boss.radius + 8) {
+        this.damageBoss(n.damage, 'mid', n.x, n.y);
+        hit = true;
+      }
+      if (hit) this.needles.splice(i, 1);
+    }
+  }
+
+  private updatePickups(): void {
+    const p = this.player;
+    const gear = this.getGearStats();
+    const magnetRadius =
+      TUNING.xpMagnetRadius * (1 + this.skillRank('stone_magnet') * 0.55 + gear.magnetPct);
+
+    for (let i = this.pickups.length - 1; i >= 0; i--) {
+      const orb = this.pickups[i];
+      orb.lifeFrames -= 1;
+      orb.vx *= 0.9;
+      orb.vy *= 0.9;
+      orb.x += orb.vx * FIXED_DT;
+      orb.y += orb.vy * FIXED_DT;
+
+      const d = dist(orb.x, orb.y, p.x, p.y);
+      if (d < magnetRadius) {
+        const pull = 360 * FIXED_DT;
+        orb.x += ((p.x - orb.x) / Math.max(1, d)) * pull;
+        orb.y += ((p.y - orb.y) / Math.max(1, d)) * pull;
+      }
+
+      if (d < p.radius + 12) {
+        this.pickups.splice(i, 1);
+        this.audio.playXpPickup();
+        const xpGain = Math.max(1, Math.round(orb.xp * (1 + this.metaLevel('lingmai') * 0.12)));
+        const stoneBonus =
+          1 +
+          this.skillRank('stone_magnet') * 0.25 +
+          this.metaLevel('jiyuan') * 0.15 +
+          gear.yieldPct;
+        if (orb.stones > 0) {
+          this.stonesEarnedThisRun += Math.max(1, Math.round(orb.stones * stoneBonus));
+        }
+        p.xp += xpGain;
+        if (p.xp >= p.xpToNext && this.phase === 'PLAYING') {
+          this.triggerLevelUp();
+        }
+      } else if (orb.lifeFrames <= 0) {
+        this.pickups.splice(i, 1);
+      }
+    }
+  }
+
+  private triggerLevelUp(): void {
+    const p = this.player;
+    p.xp -= p.xpToNext;
+    p.level += 1;
+    p.xpToNext = TUNING.baseXpToLevel + (p.level - 1) * TUNING.xpPerLevelGrowth;
+    // Cancel active charge cleanly so player picks skill without accidental release
+    p.charging = false;
+    p.chargeRatio = 0;
+    p.overchargeTimer = 0;
+
+    const choices = this.rollSkillChoices(3, []);
+    if (choices.length === 0) {
+      // All skills maxed -> grant spirit stones instead!
+      this.stonesEarnedThisRun += 12;
+      this.spawnFloatingText(p.x, p.y - 26, '+12 灵石（万法圆满）', '#ffd463', 14);
+      return;
+    }
+
+    this.audio.playLevelUp();
+    this.vibrate('light');
+    this.skillDraft = {
+      choices,
+      rerolled: false,
+      fromLevel: p.level,
+    };
+    this.phase = 'SKILL_DRAFT';
+  }
+
+  private rollSkillChoices(count: number, exclude: SkillId[]): SkillId[] {
+    const available = SKILL_DEFS.filter(
+      (s) => (this.skillRanks[s.id] || 0) < s.maxRank && !exclude.includes(s.id),
+    );
+    const pool = available.length >= count
+      ? [...available]
+      : SKILL_DEFS.filter((s) => (this.skillRanks[s.id] || 0) < s.maxRank);
+
+    const out: SkillId[] = [];
+    while (out.length < count && pool.length > 0) {
+      const idx = Math.floor(this.rand() * pool.length);
+      out.push(pool.splice(idx, 1)[0].id);
+    }
+    return out;
+  }
+
+  applySkillChoice(id: SkillId): void {
+    const def = SKILL_DEFS.find((s) => s.id === id);
+    if (!def) return;
+    const nextRank = Math.min(def.maxRank, (this.skillRanks[id] || 0) + 1);
+    this.skillRanks[id] = nextRank;
+    if (id === 'golden_bell' && this.player.shield === 0) {
+      this.player.shield = 1;
+    }
+    this.skillDraft = null;
+    this.phase = 'PLAYING';
+    this.player.invulnFrames = Math.max(this.player.invulnFrames, 35);
+    this.spawnFloatingText(this.player.x, this.player.y - 30, `习得「${def.name}」`, def.accent, 15);
+  }
+
+  private damagePlayer(fromX: number, fromY: number): void {
+    const p = this.player;
+    if (p.invulnFrames > 0 || this.phase !== 'PLAYING') return;
+
+    if (p.shield > 0) {
+      p.shield -= 1;
+      p.invulnFrames = 60;
+      p.flashFrames = 5;
+      p.hurtFrames = 10;
+      this.audio.playBurstLight();
+      this.vibrate('medium');
+      this.triggerShake(7, 'vertical');
+      this.spawnShockwave(p.x, p.y, 85, '#f5be49', 4, 16);
+      this.spawnFloatingText(p.x, p.y - 26, '金钟护体!', '#f5be49', 15);
+      return;
+    }
+
+    p.hp = Math.max(0, p.hp - 1);
+    p.invulnFrames = TUNING.playerInvulnFrames;
+    p.flashFrames = 6;
+    p.hurtFrames = 22;
+    p.charging = false;
+    p.chargeRatio = 0;
+    p.overchargeTimer = 0;
+    p.squashX = 1.35;
+    p.squashY = 0.72;
+
+    const d = Math.max(1, dist(fromX, fromY, p.x, p.y));
+    this.movePlayerBy(((p.x - fromX) / d) * 20, ((p.y - fromY) / d) * 20);
+
+    this.hitStopFrames = TUNING.hitStopPlayerHit;
+    this.triggerShake(TUNING.shakePlayerHit, 'horizontal');
+    this.triggerScreenFlash('#ff4a3d', 4);
+    this.audio.playPlayerHit();
+    this.vibrate('heavy');
+
+    if (p.hp <= 0) {
+      this.spawnExplosion(p.x, p.y, '#ff5247', 1.5);
+      if (!this.revivedThisRun) {
+        this.phase = 'REVIVE_OFFER';
+      } else {
+        this.finalizeRun(false);
+      }
+    } else {
+      // Clear tiny ring of nearby bullets so player isn't double-tapped unfairly
+      const gear = this.getGearStats();
+      if (gear.hitCounterBlast) {
+        this.bullets = this.bullets.filter((b) => dist(p.x, p.y, b.x, b.y) > 135);
+        this.spawnShockwave(p.x, p.y, 135, '#ffd463', 4, 16);
+        this.spawnFloatingText(p.x, p.y - 30, '龙鳞反震!', '#ffd463', 14);
+        for (let ei = this.enemies.length - 1; ei >= 0; ei--) {
+          const e = this.enemies[ei];
+          if (dist(p.x, p.y, e.x, e.y) <= 135) {
+            this.damageEnemy(e, this.computeBaseBlastDamage() * 0.9, 'mid', p.x, p.y, 0);
+          }
+        }
+      } else {
+        this.bullets = this.bullets.filter((b) => dist(p.x, p.y, b.x, b.y) > 78);
+      }
+    }
+  }
+
+  performRevive(): void {
+    this.revivedThisRun = true;
+    this.hitStopFrames = 0;
+    this.shakeTimer = 0;
+    const p = this.player;
+    p.hp = Math.max(2, Math.ceil(p.maxHp * 0.6));
+    p.invulnFrames = 120; // 2s safe window (#116)
+    p.hurtFrames = 0;
+    p.flashFrames = 0;
+    p.charging = false;
+    p.chargeRatio = 0;
+    this.bullets = [];
+    // Push back & clear minor enemies near player
+    for (let i = this.enemies.length - 1; i >= 0; i--) {
+      const e = this.enemies[i];
+      if (dist(p.x, p.y, e.x, e.y) < 130) {
+        this.enemies.splice(i, 1);
+        this.spawnExplosion(e.x, e.y, '#ffd463', 0.9);
+      }
+    }
+    this.phase = 'PLAYING';
+    this.audio.playLevelUp();
+    this.spawnShockwave(p.x, p.y, 175, '#ffd463', 5, 22);
+    this.spawnFloatingText(p.x, p.y - 32, '灵魄重聚 · 再战!', '#ffd463', 16);
+  }
+
+  finalizeRun(victory: boolean): void {
+    const gear = this.getGearStats();
+    const waveBonus = this.waveNumber * 5 + this.kills;
+    const clearBonus = victory ? 40 : 0;
+    const yieldMult =
+      1 +
+      this.skillRank('stone_magnet') * 0.25 +
+      this.metaLevel('jiyuan') * 0.15 +
+      gear.yieldPct;
+    const totalStones = Math.max(
+      4,
+      Math.round((this.stonesEarnedThisRun + Math.floor(waveBonus * 0.35) + clearBonus) * yieldMult),
+    );
+    const totalIron = Math.max(
+      2,
+      Math.round((this.ironEarnedThisRun + Math.floor(this.kills * 0.12) + 2) * yieldMult),
+    );
+    const totalCrystal = Math.round(this.crystalEarnedThisRun * yieldMult);
+    const totalCore = this.coreEarnedThisRun;
+
+    this.saveManager.addSpiritStones(totalStones);
+    this.saveManager.addMaterials({
+      iron: totalIron,
+      crystal: totalCrystal,
+      core: totalCore,
+    });
+    this.saveManager.recordRun(this.score, this.waveNumber, victory && this.mode === 'chapter1');
+
+    this.runSummary = {
+      victory,
+      mode: this.mode,
+      score: this.score,
+      wave: this.waveNumber,
+      kills: this.kills,
+      maxChain: this.maxChain,
+      goldenBursts: this.goldenBursts,
+      stonesEarned: totalStones,
+      ironEarned: totalIron,
+      crystalEarned: totalCrystal,
+      coreEarned: totalCore,
+      doubled: false,
+    };
+    this.phase = 'RESULT';
+  }
+
+  // ---- Juice & FX Helpers ----
+
+  private vibrate(tier: HapticTier): void {
+    if (!this.saveManager.getData().hapticsEnabled) return;
+    this.platform.vibrate(tier);
+  }
+
+  private triggerShake(mag: number, mode: 'vertical' | 'mixed' | 'horizontal'): void {
+    if (mag >= this.shakeMag || this.shakeTimer <= 0) {
+      this.shakeMag = mag;
+      this.shakeMode = mode;
+      this.shakeTimer = mode === 'horizontal' ? 14 : mode === 'mixed' ? 10 : 7;
+    }
+  }
+
+  private triggerScreenFlash(color: string, frames: number): void {
+    this.screenFlashColor = color;
+    this.screenFlashFrames = Math.max(this.screenFlashFrames, frames);
+  }
+
+  private spawnShockwave(
+    x: number,
+    y: number,
+    maxRadius: number,
+    color: string,
+    lineWidth: number,
+    maxLife: number,
+  ): void {
+    if (this.shockwaves.length >= 24) {
+      this.shockwaves.shift();
+    }
+    this.shockwaves.push({
+      x,
+      y,
+      radius: Math.min(20, maxRadius * 0.25),
+      maxRadius,
+      life: maxLife,
+      maxLife,
+      color,
+      lineWidth,
+    });
+  }
+
+  private spawnHitMark(x: number, y: number, angle: number, color: string, size: number): void {
+    if (this.hitMarks.length >= 28) {
+      this.hitMarks.shift();
+    }
+    this.hitMarks.push({
+      x,
+      y,
+      angle,
+      size,
+      life: 8,
+      maxLife: 8,
+      color,
+    });
+  }
+
+  private spawnSpark(x: number, y: number, color: string, count: number): void {
+    for (let i = 0; i < count; i++) {
+      if (this.particles.length >= 160) break;
+      const a = this.rand() * Math.PI * 2;
+      const spd = 70 + this.rand() * 140;
+      this.particles.push({
+        x,
+        y,
+        vx: Math.cos(a) * spd,
+        vy: Math.sin(a) * spd,
+        size: 2.5 + this.rand() * 2.5,
+        life: 14,
+        maxLife: 14,
+        color,
+        stage: 'spark',
+      });
+    }
+  }
+
+  private spawnExplosion(x: number, y: number, color: string, scale: number): void {
+    // 3-stage Sakurai explosion (#056): flash wave -> sparks -> ink smoke
+    this.spawnShockwave(x, y, 36 * scale, '#fff7dc', 3.5, 10);
+    this.spawnShockwave(x, y, 48 * scale, color, 2.5, 16);
+    this.spawnSpark(x, y, color, Math.round(7 * scale));
+
+    const smokeCount = Math.round(5 * scale);
+    for (let i = 0; i < smokeCount; i++) {
+      if (this.particles.length >= 160) break;
+      const a = this.rand() * Math.PI * 2;
+      const spd = 24 + this.rand() * 55;
+      this.particles.push({
+        x,
+        y,
+        vx: Math.cos(a) * spd,
+        vy: Math.sin(a) * spd - 12,
+        size: (6 + this.rand() * 6) * scale,
+        life: 24,
+        maxLife: 24,
+        color: '#1b1b20',
+        stage: 'smoke',
+      });
+    }
+  }
+
+  private spawnFloatingText(x: number, y: number, text: string, color: string, size: number): void {
+    if (this.floatingTexts.length > 24) this.floatingTexts.shift();
+    this.floatingTexts.push({
+      x,
+      y,
+      vy: -38,
+      text,
+      color,
+      size,
+      life: 44,
+      maxLife: 44,
+    });
+  }
+
+  private updateFxAndShake(): void {
+    if (this.screenFlashFrames > 0) this.screenFlashFrames -= 1;
+
+    if (this.shakeTimer > 0) {
+      this.shakeTimer -= 1;
+      const decay = this.shakeTimer / 14;
+      const mag = this.shakeMag * decay;
+      const sign = this.shakeTimer % 2 === 0 ? 1 : -1;
+      if (this.shakeMode === 'vertical') {
+        this.shakeX = 0;
+        this.shakeY = sign * mag;
+      } else if (this.shakeMode === 'mixed') {
+        this.shakeX = (this.rand() - 0.5) * mag * 0.9;
+        this.shakeY = sign * mag;
+      } else {
+        this.shakeX = sign * mag;
+        this.shakeY = (this.rand() - 0.5) * mag * 0.6;
+      }
+    } else {
+      this.shakeX = 0;
+      this.shakeY = 0;
+    }
+
+    for (let i = this.shockwaves.length - 1; i >= 0; i--) {
+      const s = this.shockwaves[i];
+      s.life -= 1;
+      const progress = 1 - s.life / s.maxLife;
+      s.radius = s.maxRadius * (0.25 + 0.75 * (1 - Math.pow(1 - progress, 2)));
+      if (s.life <= 0) this.shockwaves.splice(i, 1);
+    }
+
+    for (let i = this.hitMarks.length - 1; i >= 0; i--) {
+      this.hitMarks[i].life -= 1;
+      if (this.hitMarks[i].life <= 0) this.hitMarks.splice(i, 1);
+    }
+
+    for (let i = this.particles.length - 1; i >= 0; i--) {
+      const pt = this.particles[i];
+      pt.x += pt.vx * FIXED_DT;
+      pt.y += pt.vy * FIXED_DT;
+      pt.vx *= 0.92;
+      pt.vy *= 0.92;
+      pt.life -= 1;
+      if (pt.life <= 0) this.particles.splice(i, 1);
+    }
+
+    for (let i = this.floatingTexts.length - 1; i >= 0; i--) {
+      const ft = this.floatingTexts[i];
+      ft.y += ft.vy * FIXED_DT;
+      ft.vy *= 0.94;
+      ft.life -= 1;
+      if (ft.life <= 0) this.floatingTexts.splice(i, 1);
+    }
+  }
+}

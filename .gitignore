@@ -1,0 +1,7 @@
+node_modules/
+dist/
+assets-raw/
+temp_sakurai_clone/
+temp_gamedev_skills_clone/
+.DS_Store
+*.log

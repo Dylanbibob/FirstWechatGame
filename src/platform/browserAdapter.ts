@@ -1,0 +1,284 @@
+import type {
+  AdPlacement,
+  AudioContextLike,
+  HapticTier,
+  KeyState,
+  PlatformAdapter,
+  PlatformCanvas,
+  PlatformImage,
+  PointerHandlers,
+  ShareSummary,
+  ViewportMetrics,
+} from './types';
+
+export class BrowserAdapter implements PlatformAdapter {
+  readonly kind = 'browser' as const;
+  readonly debugEnabled: boolean;
+
+  private canvas: HTMLCanvasElement;
+  private metrics: ViewportMetrics;
+  private cachedRect: DOMRect;
+  private resizeCb: ((metrics: ViewportMetrics) => void) | null = null;
+  private activePointerId: number | null = null;
+  private keyState: KeyState = {
+    up: false,
+    down: false,
+    left: false,
+    right: false,
+    charge: false,
+  };
+  private toastText: string | null = null;
+  private toastTimer: number | null = null;
+
+  constructor(canvas: HTMLCanvasElement) {
+    this.canvas = canvas;
+    this.debugEnabled =
+      typeof window !== 'undefined' &&
+      new URLSearchParams(window.location.search).get('debug') === '1';
+    this.metrics = this.measure();
+    this.applyCanvasScale();
+    this.cachedRect = this.canvas.getBoundingClientRect();
+
+    window.addEventListener('resize', () => {
+      this.metrics = this.measure();
+      this.applyCanvasScale();
+      this.cachedRect = this.canvas.getBoundingClientRect();
+      this.resizeCb?.(this.metrics);
+    });
+  }
+
+  private measure(): ViewportMetrics {
+    const rect = this.canvas.parentElement?.getBoundingClientRect();
+    const rawW = rect && rect.width > 0 ? rect.width : window.innerWidth;
+    const rawH = rect && rect.height > 0 ? rect.height : window.innerHeight;
+    const width = Math.max(320, Math.round(rawW));
+    const height = Math.max(560, Math.round(rawH));
+    const isTouchMobile =
+      width <= 520 || (typeof navigator !== 'undefined' && navigator.maxTouchPoints > 0);
+    const dpr = Math.min(window.devicePixelRatio || 1, isTouchMobile ? 1.5 : 2);
+    return {
+      width,
+      height,
+      dpr,
+      safeTop: 14,
+      safeBottom: 16,
+      capsuleLeft: width - 16,
+      capsuleBottom: 46,
+    };
+  }
+
+  private applyCanvasScale(): void {
+    const { width, height, dpr } = this.metrics;
+    this.canvas.width = Math.round(width * dpr);
+    this.canvas.height = Math.round(height * dpr);
+  }
+
+  getViewport(): ViewportMetrics {
+    return this.metrics;
+  }
+
+  getMainCanvas(): PlatformCanvas {
+    return this.canvas;
+  }
+
+  createOffscreenCanvas(pixelWidth: number, pixelHeight: number): PlatformCanvas | null {
+    try {
+      const c = document.createElement('canvas');
+      c.width = Math.max(1, Math.round(pixelWidth));
+      c.height = Math.max(1, Math.round(pixelHeight));
+      return c;
+    } catch {
+      return null;
+    }
+  }
+
+  loadImage(src: string): Promise<PlatformImage | null> {
+    return new Promise((resolve) => {
+      try {
+        const img = new Image();
+        img.onload = () => resolve(img);
+        img.onerror = () => resolve(null);
+        img.src = src;
+      } catch {
+        resolve(null);
+      }
+    });
+  }
+
+  onResize(cb: (metrics: ViewportMetrics) => void): void {
+    this.resizeCb = cb;
+  }
+
+  onPointer(handlers: PointerHandlers): void {
+    const toLocal = (clientX: number, clientY: number): { x: number; y: number } => ({
+      x: clientX - this.cachedRect.left,
+      y: clientY - this.cachedRect.top,
+    });
+
+    this.canvas.addEventListener('pointerdown', (ev) => {
+      if (this.activePointerId !== null) return;
+      this.activePointerId = ev.pointerId;
+      this.cachedRect = this.canvas.getBoundingClientRect();
+      try {
+        this.canvas.setPointerCapture(ev.pointerId);
+      } catch {
+        // Ignore if unavailable in synthetic environments
+      }
+      const p = toLocal(ev.clientX, ev.clientY);
+      handlers.onStart(p.x, p.y, ev.pointerId);
+    });
+
+    this.canvas.addEventListener('pointermove', (ev) => {
+      if (this.activePointerId !== ev.pointerId) return;
+      const p = toLocal(ev.clientX, ev.clientY);
+      handlers.onMove(p.x, p.y, ev.pointerId);
+    });
+
+    const endHandler = (ev: PointerEvent) => {
+      if (this.activePointerId !== ev.pointerId) return;
+      this.activePointerId = null;
+      const p = toLocal(ev.clientX, ev.clientY);
+      handlers.onEnd(p.x, p.y, ev.pointerId);
+    };
+
+    this.canvas.addEventListener('pointerup', endHandler);
+    this.canvas.addEventListener('pointercancel', endHandler);
+
+    window.addEventListener('keydown', (ev) => {
+      if (ev.code === 'KeyW' || ev.code === 'ArrowUp') this.keyState.up = true;
+      if (ev.code === 'KeyS' || ev.code === 'ArrowDown') this.keyState.down = true;
+      if (ev.code === 'KeyA' || ev.code === 'ArrowLeft') this.keyState.left = true;
+      if (ev.code === 'KeyD' || ev.code === 'ArrowRight') this.keyState.right = true;
+      if (ev.code === 'Space') {
+        ev.preventDefault();
+        this.keyState.charge = true;
+      }
+    });
+
+    window.addEventListener('keyup', (ev) => {
+      if (ev.code === 'KeyW' || ev.code === 'ArrowUp') this.keyState.up = false;
+      if (ev.code === 'KeyS' || ev.code === 'ArrowDown') this.keyState.down = false;
+      if (ev.code === 'KeyA' || ev.code === 'ArrowLeft') this.keyState.left = false;
+      if (ev.code === 'KeyD' || ev.code === 'ArrowRight') this.keyState.right = false;
+      if (ev.code === 'Space') {
+        this.keyState.charge = false;
+      }
+    });
+  }
+
+  getKeyState(): KeyState {
+    return this.keyState;
+  }
+
+  storageGet(key: string): string | null {
+    try {
+      return window.localStorage.getItem(key);
+    } catch {
+      return null;
+    }
+  }
+
+  storageSet(key: string, value: string): void {
+    try {
+      window.localStorage.setItem(key, value);
+    } catch {
+      // Ignore storage quota errors
+    }
+  }
+
+  createAudioContext(): AudioContextLike | null {
+    try {
+      const Ctor =
+        window.AudioContext ||
+        (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+      if (!Ctor) return null;
+      return new Ctor() as unknown as AudioContextLike;
+    } catch {
+      return null;
+    }
+  }
+
+  vibrate(tier: HapticTier): void {
+    if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+      const ms = tier === 'heavy' ? 28 : tier === 'medium' ? 16 : 8;
+      try {
+        navigator.vibrate(ms);
+      } catch {
+        // Ignore on unsupported browsers
+      }
+    }
+  }
+
+  showRewardedAd(
+    placement: AdPlacement,
+    onSimulateOverlay?: (active: boolean, secondsLeft: number, placement: AdPlacement) => void,
+  ): Promise<boolean> {
+    return new Promise((resolve) => {
+      let left = 3;
+      onSimulateOverlay?.(true, left, placement);
+      const timer = window.setInterval(() => {
+        left -= 1;
+        if (left <= 0) {
+          window.clearInterval(timer);
+          onSimulateOverlay?.(false, 0, placement);
+          resolve(true);
+        } else {
+          onSimulateOverlay?.(true, left, placement);
+        }
+      }, 1000);
+    });
+  }
+
+  shareScore(summary: ShareSummary): void {
+    const modeLabel = summary.mode === 'endless' ? '无尽渡劫' : '第一章·玄冥魔境';
+    const text = `我在《灵阵破煞》(${modeLabel})已达${summary.realmName}·战力 ${summary.combatPower}，斩获 ${summary.score} 分（第 ${summary.wave} 波），道友可敢一战？`;
+    if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+      navigator.clipboard.writeText(text).catch(() => undefined);
+    }
+    this.showToast('战力与战绩捷报已复制，可贴入微信群邀战！');
+  }
+
+  uploadScore(_score: number, _wave: number, _combatPower?: number): void {
+    // Browser preview stores high score & power locally via SaveManager.
+  }
+
+  postOpenData(_msg: Record<string, unknown>): void {
+    // Open Data Context is WeChat-only.
+  }
+
+  getSharedCanvas(): PlatformCanvas | null {
+    return null;
+  }
+
+  onLifecycle(onHide: () => void, onShow: () => void): void {
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) onHide();
+      else onShow();
+    });
+  }
+
+  requestFrame(cb: (nowMs: number) => void): number {
+    return window.requestAnimationFrame(cb);
+  }
+
+  cancelFrame(id: number): void {
+    window.cancelAnimationFrame(id);
+  }
+
+  now(): number {
+    return typeof performance !== 'undefined' ? performance.now() : Date.now();
+  }
+
+  getToast(): string | null {
+    return this.toastText;
+  }
+
+  private showToast(msg: string): void {
+    this.toastText = msg;
+    if (this.toastTimer !== null) window.clearTimeout(this.toastTimer);
+    this.toastTimer = window.setTimeout(() => {
+      this.toastText = null;
+      this.toastTimer = null;
+    }, 2400);
+  }
+}

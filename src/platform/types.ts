@@ -1,0 +1,110 @@
+export type HapticTier = 'light' | 'medium' | 'heavy';
+
+export type AdPlacement = 'revive' | 'reroll' | 'double_stones' | 'forge_charm';
+
+export interface ViewportMetrics {
+  width: number;
+  height: number;
+  dpr: number;
+  safeTop: number;
+  safeBottom: number;
+  /** X coordinate to keep right-side HUD / buttons clear of WeChat capsule */
+  capsuleLeft: number;
+  capsuleBottom: number;
+}
+
+export interface PointerHandlers {
+  onStart: (x: number, y: number, id: number) => void;
+  onMove: (x: number, y: number, id: number) => void;
+  onEnd: (x: number, y: number, id: number) => void;
+}
+
+export interface KeyState {
+  up: boolean;
+  down: boolean;
+  left: boolean;
+  right: boolean;
+  charge: boolean;
+}
+
+export interface ShareSummary {
+  score: number;
+  wave: number;
+  clearedChapter: boolean;
+  mode: 'chapter1' | 'endless';
+  combatPower: number;
+  realmName: string;
+}
+
+export interface PlatformCanvas {
+  width: number;
+  height: number;
+  getContext(type: '2d'): CanvasRenderingContext2D | null;
+}
+
+export interface PlatformImage {
+  readonly width: number;
+  readonly height: number;
+}
+
+export interface AudioNodeLike {
+  connect(dest: AudioNodeLike): void;
+  disconnect?(): void;
+}
+
+export interface AudioParamLike {
+  value: number;
+  setValueAtTime(value: number, time: number): void;
+  linearRampToValueAtTime(value: number, time: number): void;
+  exponentialRampToValueAtTime(value: number, time: number): void;
+}
+
+export interface OscillatorLike extends AudioNodeLike {
+  type: OscillatorType;
+  frequency: AudioParamLike;
+  onended?: (() => void) | null;
+  start(when?: number): void;
+  stop(when?: number): void;
+}
+
+export interface GainLike extends AudioNodeLike {
+  gain: AudioParamLike;
+}
+
+export interface AudioContextLike {
+  readonly currentTime: number;
+  readonly state?: string;
+  readonly destination: AudioNodeLike;
+  resume?(): Promise<void> | void;
+  createOscillator(): OscillatorLike;
+  createGain(): GainLike;
+}
+
+export interface PlatformAdapter {
+  readonly kind: 'browser' | 'wechat' | 'headless';
+  readonly debugEnabled: boolean;
+  getViewport(): ViewportMetrics;
+  getMainCanvas(): PlatformCanvas;
+  createOffscreenCanvas?(pixelWidth: number, pixelHeight: number): PlatformCanvas | null;
+  loadImage?(src: string): Promise<PlatformImage | null>;
+  onResize(cb: (metrics: ViewportMetrics) => void): void;
+  onPointer(handlers: PointerHandlers): void;
+  getKeyState?(): KeyState;
+  storageGet(key: string): string | null;
+  storageSet(key: string, value: string): void;
+  createAudioContext(): AudioContextLike | null;
+  vibrate(tier: HapticTier): void;
+  showRewardedAd(
+    placement: AdPlacement,
+    onSimulateOverlay?: (active: boolean, secondsLeft: number, placement: AdPlacement) => void,
+  ): Promise<boolean>;
+  shareScore(summary: ShareSummary): void;
+  uploadScore(score: number, wave: number, combatPower?: number): void;
+  postOpenData(msg: Record<string, unknown>): void;
+  getSharedCanvas(): PlatformCanvas | null;
+  onLifecycle(onHide: () => void, onShow: () => void): void;
+  requestFrame(cb: (nowMs: number) => void): number;
+  cancelFrame(id: number): void;
+  now(): number;
+  getToast(): string | null;
+}

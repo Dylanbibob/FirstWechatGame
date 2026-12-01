@@ -1,0 +1,303 @@
+import type {
+  ArtifactSlot,
+  AwakenedAffixId,
+  FurnaceTierId,
+  OwnedArtifact,
+} from '../config/artifacts';
+import type { EnemyArchetypeId } from '../config/params';
+import type { MetaUpgradeId } from '../config/metaUpgrades';
+import type { SkillId } from '../config/skills';
+
+export type GameMode = 'chapter1' | 'endless';
+
+export type GamePhase =
+  | 'TITLE_PLAYABLE'
+  | 'TRANSITION_TO_PLAY'
+  | 'PLAYING'
+  | 'SKILL_DRAFT'
+  | 'PAUSED'
+  | 'REVIVE_OFFER'
+  | 'RESULT'
+  | 'META_SHOP'
+  | 'FORGE'
+  | 'CODEX'
+  | 'LEADERBOARD';
+
+export type ChargeTier = 'light' | 'mid' | 'golden' | 'misfire';
+
+export interface MaterialsBag {
+  iron: number; // 玄铁
+  crystal: number; // 赤晶
+  core: number; // 妖王内丹
+  charms: number; // 天工护炉符
+}
+
+export interface SaveData {
+  version: number;
+  spiritStones: number;
+  bestScore: number;
+  bestWave: number;
+  bestPower: number;
+  chapter1Cleared: boolean;
+  endlessUnlocked: boolean;
+  muted: boolean;
+  hapticsEnabled: boolean;
+  metaLevels: Record<MetaUpgradeId, number>;
+  materials: MaterialsBag;
+  ownedArtifacts: Record<string, OwnedArtifact>;
+  equipped: Record<ArtifactSlot, string | null>;
+  codexUnlocked: Record<string, boolean>;
+  claimedMilestones: number[];
+  craftPity: number;
+  temperPity: number;
+}
+
+export interface PlayerState {
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  radius: number;
+  hp: number;
+  maxHp: number;
+  shield: number;
+  invulnFrames: number;
+  charging: boolean;
+  chargeRatio: number; // 0 .. >1.0 during overcharge
+  overchargeTimer: number; // seconds spent > 1.0
+  sweetSpotAnnounced: boolean;
+  recoveryFrames: number;
+  recoilFrames: number;
+  flashFrames: number;
+  hurtFrames: number;
+  facing: 1 | -1;
+  squashX: number;
+  squashY: number;
+  level: number;
+  xp: number;
+  xpToNext: number;
+}
+
+export interface Enemy {
+  id: number;
+  archetype: EnemyArchetypeId;
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  radius: number;
+  hp: number;
+  maxHp: number;
+  speed: number;
+  armorBroken: boolean;
+  hitFlashFrames: number;
+  aiTimer: number;
+  telegraphFrames: number; // >0 means showing attack/dash windup
+  telegraphAngle: number;
+  dashingFrames: number;
+  dashVx: number;
+  dashVy: number;
+  lockedByRing: boolean;
+  facing?: 1 | -1;
+  attackPoseFrames?: number;
+}
+
+export interface BossState {
+  active: boolean;
+  x: number;
+  y: number;
+  targetX: number;
+  targetY: number;
+  radius: number;
+  hp: number;
+  maxHp: number;
+  stagger: number;
+  maxStagger: number;
+  weakFrames: number;
+  hitFlashFrames: number;
+  patternIndex: number;
+  patternTimer: number;
+  beamTelegraphFrames: number;
+  beamActiveFrames: number;
+  beamAngle: number;
+  castPoseFrames: number;
+  lockedByRing: boolean;
+  scaleWave: number;
+}
+
+export interface EnemyBullet {
+  id: number;
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  radius: number;
+  color: string;
+  lifeFrames: number;
+}
+
+export interface HomingNeedle {
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  damage: number;
+  lifeFrames: number;
+}
+
+export interface PickupOrb {
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  xp: number;
+  stones: number;
+  lifeFrames: number;
+}
+
+export interface PendingEchoBurst {
+  x: number;
+  y: number;
+  radius: number;
+  damage: number;
+  delayFrames: number;
+}
+
+export interface PendingChainBlast {
+  x: number;
+  y: number;
+  radius: number;
+  damage: number;
+  delayFrames: number;
+  comboDepth: number;
+}
+
+export interface DecoyEntity {
+  x: number;
+  y: number;
+  lifeFrames: number;
+  maxLifeFrames: number;
+}
+
+export interface ShockwaveFx {
+  x: number;
+  y: number;
+  radius: number;
+  maxRadius: number;
+  life: number;
+  maxLife: number;
+  color: string;
+  lineWidth: number;
+}
+
+export interface HitMarkFx {
+  x: number;
+  y: number;
+  angle: number;
+  size: number;
+  life: number;
+  maxLife: number;
+  color: string;
+}
+
+export interface ParticleFx {
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  size: number;
+  life: number;
+  maxLife: number;
+  color: string;
+  stage: 'spark' | 'smoke';
+}
+
+export interface FloatingTextFx {
+  x: number;
+  y: number;
+  vy: number;
+  text: string;
+  color: string;
+  size: number;
+  life: number;
+  maxLife: number;
+}
+
+export interface Rect {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+export interface UiButtonHitbox {
+  id: string;
+  rect: Rect;
+}
+
+export interface TitleSealState {
+  x: number;
+  y: number;
+  radius: number;
+  pulsePhase: number;
+  shattering: boolean;
+}
+
+export interface RunSummary {
+  victory: boolean;
+  mode: GameMode;
+  score: number;
+  wave: number;
+  kills: number;
+  maxChain: number;
+  goldenBursts: number;
+  stonesEarned: number;
+  ironEarned: number;
+  crystalEarned: number;
+  coreEarned: number;
+  doubled: boolean;
+}
+
+export interface ForgeOutcome {
+  kind: 'craft' | 'temper';
+  status: 'success' | 'great' | 'fail_protected' | 'fail_downgrade' | 'fail_craft';
+  artifactId: string | null;
+  fromLevel: number;
+  toLevel: number;
+  isNewCodex: boolean;
+  isDuplicate: boolean;
+  awakenedAffix: AwakenedAffixId | null;
+  powerBefore: number;
+  powerAfter: number;
+  powerDelta: number;
+  message: string;
+}
+
+export interface ForgeAnimState {
+  active: boolean;
+  kind: 'craft' | 'temper';
+  elapsed: number;
+  duration: number;
+  strikesPlayed: number;
+  pendingSlot: ArtifactSlot;
+  pendingFurnace: FurnaceTierId;
+  pendingArtifactId: string;
+  pendingOpts: {
+    useCrystal: boolean;
+    useCore: boolean;
+    useCharm: boolean;
+  };
+  lastOutcome: ForgeOutcome | null;
+}
+
+export interface SkillDraftState {
+  choices: SkillId[];
+  rerolled: boolean;
+  fromLevel: number;
+}
+
+export interface AdSimulationState {
+  active: boolean;
+  secondsLeft: number;
+  placementLabel: string;
+}

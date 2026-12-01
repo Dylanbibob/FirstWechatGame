@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
+    />
+    <title>灵阵破煞 · 微信小游戏预览</title>
+    <style>
+      * {
+        box-sizing: border-box;
+        margin: 0;
+        padding: 0;
+        -webkit-tap-highlight-color: transparent;
+        user-select: none;
+      }
+      html,
+      body {
+        width: 100%;
+        height: 100%;
+        overflow: hidden;
+        background: radial-gradient(circle at 50% 30%, #1c1915 0%, #0d0c0a 70%, #050504 100%);
+        font-family: 'PingFang SC', 'Microsoft YaHei', system-ui, sans-serif;
+        color: #dfd3ba;
+      }
+      #app {
+        width: 100%;
+        height: 100%;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 10px;
+      }
+      .stage-shell {
+        position: relative;
+        width: min(100vw, calc(100vh * 9 / 19.5));
+        height: min(100vh, calc(100vw * 19.5 / 9));
+        max-width: 440px;
+        max-height: 920px;
+        border-radius: 18px;
+        overflow: hidden;
+        box-shadow: 0 24px 70px rgba(0, 0, 0, 0.78), 0 0 0 1px rgba(212, 174, 98, 0.25);
+        background: #101114;
+      }
+      @media (max-width: 520px) {
+        .stage-shell {
+          width: 100vw;
+          height: 100vh;
+          max-width: none;
+          max-height: none;
+          border-radius: 0;
+          box-shadow: none;
+        }
+        .desktop-tip {
+          display: none;
+        }
+      }
+      canvas {
+        display: block;
+        width: 100%;
+        height: 100%;
+        touch-action: none;
+      }
+      .desktop-tip {
+        font-size: 12px;
+        letter-spacing: 0.5px;
+        color: rgba(223, 211, 186, 0.68);
+        text-align: center;
+      }
+      .desktop-tip strong {
+        color: #e8c373;
+        font-weight: 600;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="app">
+      <div class="stage-shell" id="stage-shell">
+        <canvas id="game-canvas"></canvas>
+      </div>
+      <div class="desktop-tip">
+        操作：<strong>按住鼠标拖动聚灵 · 松手破阵</strong>（亦支持 <strong>WASD + 按住空格蓄力</strong>）· URL 加 <code>?debug=1</code> 开启调参面板
+      </div>
+    </div>
+    <script type="module" src="/src/entries/browser.ts"></script>
+  </body>
+</html>

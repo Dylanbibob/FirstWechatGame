@@ -1,0 +1,76 @@
+import { copyFileSync, existsSync, mkdirSync, readdirSync, statSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+
+const rootDir = resolve(process.cwd());
+const templateDir = join(rootDir, 'wechat-template');
+const publicAssetsDir = join(rootDir, 'public', 'assets');
+const outDir = join(rootDir, 'dist', 'wechat');
+
+function copyDir(src, dst) {
+  mkdirSync(dst, { recursive: true });
+  for (const entry of readdirSync(src, { withFileTypes: true })) {
+    const srcPath = join(src, entry.name);
+    const dstPath = join(dst, entry.name);
+    if (entry.isDirectory()) {
+      copyDir(srcPath, dstPath);
+    } else {
+      copyFileSync(srcPath, dstPath);
+    }
+  }
+}
+
+function walkBytes(dir) {
+  let total = 0;
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    const p = join(dir, entry.name);
+    if (entry.isDirectory()) {
+      total += walkBytes(p);
+    } else {
+      total += statSync(p).size;
+    }
+  }
+  return total;
+}
+
+if (!existsSync(join(outDir, 'game.js'))) {
+  console.error('Error: dist/wechat/game.js was not generated.');
+  process.exit(1);
+}
+
+copyDir(templateDir, outDir);
+if (existsSync(publicAssetsDir)) {
+  copyDir(publicAssetsDir, join(outDir, 'assets'));
+}
+
+const requiredFiles = [
+  'game.js',
+  'game.json',
+  'project.config.json',
+  join('openDataContext', 'index.js'),
+  join('assets', 'sprites', 'player.png'),
+  join('assets', 'sprites', 'enemy-moth.png'),
+  join('assets', 'sprites', 'enemy-feather.png'),
+  join('assets', 'sprites', 'enemy-iron.png'),
+  join('assets', 'sprites', 'enemy-bolt.png'),
+  join('assets', 'sprites', 'enemy-wisp.png'),
+  join('assets', 'sprites', 'boss-xuanming.png'),
+];
+
+for (const rel of requiredFiles) {
+  if (!existsSync(join(outDir, rel))) {
+    console.error(`Error: Missing required WeChat package file: ${rel}`);
+    process.exit(1);
+  }
+}
+
+const totalBytes = walkBytes(outDir);
+const totalKB = (totalBytes / 1024).toFixed(2);
+const limitBytes = 4 * 1024 * 1024;
+
+console.log(`[build-wechat] Exported WeChat Mini Game to: ${outDir}`);
+console.log(`[build-wechat] Total package size: ${totalKB} KB (${totalBytes} bytes / limit 4096 KB)`);
+
+if (totalBytes > limitBytes) {
+  console.error('[build-wechat] ERROR: Package exceeds WeChat 4MB main package limit!');
+  process.exit(1);
+}

@@ -1,0 +1,260 @@
+{
+  "schema_version": 1,
+  "art_direction_brief": "docs/art-direction-brief.md",
+  "preview_sheet": "docs/previews/combat-actions-sheet.png",
+  "assets": [
+    {
+      "id": "player",
+      "role": "playable Xianxia cultivator character",
+      "path": "public/assets/sprites/player.png",
+      "status": "approved",
+      "technical": {
+        "dimensions": "640x128",
+        "alpha": true,
+        "bytes": 63043,
+        "anchor": "center",
+        "frames": 5,
+        "frame_map": ["idle_a", "idle_b", "charge", "release", "hit"],
+        "filtering": "linear"
+      },
+      "visual_locks": [
+        "guofeng-ink-cel-shading",
+        "bold-dark-ink-outline",
+        "3-quarter-top-down-view",
+        "palette",
+        "centered-silhouette"
+      ],
+      "source": {
+        "kind": "ai-generated",
+        "url_or_tool": "image-generator + scripts/process-sprites.py",
+        "creator": "FirstWechatGame pipeline",
+        "created_at": "2026-12-01",
+        "license": "project-owned clean-room original",
+        "attribution": "Generated for 《灵阵破煞》",
+        "prompt_or_source_record": "5-frame horizontal spritesheet seeded from player-raw: idle_a, idle_b, Bagua mudra charge, open-sleeve burst release, hurt recoil"
+      },
+      "verification": {
+        "native_scale_reviewed": true,
+        "in_engine_reviewed": true,
+        "technical_checks_passed": true,
+        "approved_by": "Milestone 3 Option C QA Gate"
+      }
+    },
+    {
+      "id": "enemy-moth",
+      "role": "swarm fodder enemy (墨煞)",
+      "path": "public/assets/sprites/enemy-moth.png",
+      "status": "approved",
+      "technical": {
+        "dimensions": "256x128",
+        "alpha": true,
+        "bytes": 16380,
+        "anchor": "center",
+        "frames": 2,
+        "frame_map": ["fly_a", "fly_b"],
+        "filtering": "linear"
+      },
+      "visual_locks": [
+        "seed-enemy-moth-raw",
+        "sharp-triangle-silhouette",
+        "bold-dark-ink-outline",
+        "3-quarter-top-down-view"
+      ],
+      "source": {
+        "kind": "ai-generated",
+        "url_or_tool": "image-generator + scripts/process-sprites.py",
+        "creator": "FirstWechatGame pipeline",
+        "created_at": "2026-12-01",
+        "license": "project-owned clean-room original",
+        "attribution": "Generated for 《灵阵破煞》",
+        "prompt_or_source_record": "2-frame wingbeat strip seeded from enemy-moth-raw: fly_a (wings up), fly_b (wings downstroke)"
+      },
+      "verification": {
+        "native_scale_reviewed": true,
+        "in_engine_reviewed": true,
+        "technical_checks_passed": true,
+        "approved_by": "Milestone 3 Option C QA Gate"
+      }
+    },
+    {
+      "id": "enemy-feather",
+      "role": "telegraphed sniper enemy (朱羽妖)",
+      "path": "public/assets/sprites/enemy-feather.png",
+      "status": "approved",
+      "technical": {
+        "dimensions": "384x128",
+        "alpha": true,
+        "bytes": 33238,
+        "anchor": "center",
+        "frames": 3,
+        "frame_map": ["fly_a", "fly_b", "aim"],
+        "filtering": "linear"
+      },
+      "visual_locks": [
+        "seed-enemy-feather-raw",
+        "swept-dart-wing-silhouette",
+        "bold-dark-ink-outline",
+        "3-quarter-top-down-view"
+      ],
+      "source": {
+        "kind": "ai-generated",
+        "url_or_tool": "image-generator + scripts/process-sprites.py",
+        "creator": "FirstWechatGame pipeline",
+        "created_at": "2026-12-01",
+        "license": "project-owned clean-room original",
+        "attribution": "Generated for 《灵阵破煞》",
+        "prompt_or_source_record": "3-frame strip seeded from enemy-feather-raw: fly_a, fly_b downstroke, aim with fanned golden-crimson feather darts"
+      },
+      "verification": {
+        "native_scale_reviewed": true,
+        "in_engine_reviewed": true,
+        "technical_checks_passed": true,
+        "approved_by": "Milestone 3 Option C QA Gate"
+      }
+    },
+    {
+      "id": "enemy-iron",
+      "role": "heavy armored bulwark enemy (铁甲妖)",
+      "path": "public/assets/sprites/enemy-iron.png",
+      "status": "approved",
+      "technical": {
+        "dimensions": "384x128",
+        "alpha": true,
+        "bytes": 57735,
+        "anchor": "center",
+        "frames": 3,
+        "frame_map": ["march_a", "march_b", "broken"],
+        "filtering": "linear"
+      },
+      "visual_locks": [
+        "seed-enemy-iron-raw",
+        "bulky-octagon-armor-silhouette",
+        "bold-dark-ink-outline",
+        "3-quarter-top-down-view"
+      ],
+      "source": {
+        "kind": "ai-generated",
+        "url_or_tool": "image-generator + scripts/process-sprites.py",
+        "creator": "FirstWechatGame pipeline",
+        "created_at": "2026-12-01",
+        "license": "project-owned clean-room original",
+        "attribution": "Generated for 《灵阵破煞》",
+        "prompt_or_source_record": "3-frame strip seeded from enemy-iron-raw: march_a, stomping march_b, shattered Bagua shield & molten core broken pose"
+      },
+      "verification": {
+        "native_scale_reviewed": true,
+        "in_engine_reviewed": true,
+        "technical_checks_passed": true,
+        "approved_by": "Milestone 3 Option C QA Gate"
+      }
+    },
+    {
+      "id": "enemy-bolt",
+      "role": "telegraphed dash charger enemy (奔雷精)",
+      "path": "public/assets/sprites/enemy-bolt.png",
+      "status": "approved",
+      "technical": {
+        "dimensions": "384x128",
+        "alpha": true,
+        "bytes": 41135,
+        "anchor": "center",
+        "frames": 3,
+        "frame_map": ["prowl_a", "prowl_b", "lunge"],
+        "filtering": "linear"
+      },
+      "visual_locks": [
+        "seed-enemy-bolt-raw",
+        "jagged-lightning-silhouette",
+        "bold-dark-ink-outline",
+        "3-quarter-top-down-view"
+      ],
+      "source": {
+        "kind": "ai-generated",
+        "url_or_tool": "image-generator + scripts/process-sprites.py",
+        "creator": "FirstWechatGame pipeline",
+        "created_at": "2026-12-01",
+        "license": "project-owned clean-room original",
+        "attribution": "Generated for 《灵阵破煞》",
+        "prompt_or_source_record": "3-frame strip seeded from enemy-bolt-raw: prowl_a, alternate stride prowl_b, snarling electric-arc lunge"
+      },
+      "verification": {
+        "native_scale_reviewed": true,
+        "in_engine_reviewed": true,
+        "technical_checks_passed": true,
+        "approved_by": "Milestone 3 Option C QA Gate"
+      }
+    },
+    {
+      "id": "enemy-wisp",
+      "role": "3-way bullet caster enemy (裂阵魅)",
+      "path": "public/assets/sprites/enemy-wisp.png",
+      "status": "approved",
+      "technical": {
+        "dimensions": "384x128",
+        "alpha": true,
+        "bytes": 35652,
+        "anchor": "center",
+        "frames": 3,
+        "frame_map": ["float_a", "float_b", "cast"],
+        "filtering": "linear"
+      },
+      "visual_locks": [
+        "seed-enemy-wisp-raw",
+        "floating-lantern-ribbon-silhouette",
+        "bold-dark-ink-outline",
+        "3-quarter-top-down-view"
+      ],
+      "source": {
+        "kind": "ai-generated",
+        "url_or_tool": "image-generator + scripts/process-sprites.py",
+        "creator": "FirstWechatGame pipeline",
+        "created_at": "2026-12-01",
+        "license": "project-owned clean-room original",
+        "attribution": "Generated for 《灵阵破煞》",
+        "prompt_or_source_record": "3-frame strip seeded from enemy-wisp-raw: float_a, opposite-wave float_b, open-slat blazing lantern cast"
+      },
+      "verification": {
+        "native_scale_reviewed": true,
+        "in_engine_reviewed": true,
+        "technical_checks_passed": true,
+        "approved_by": "Milestone 3 Option C QA Gate"
+      }
+    },
+    {
+      "id": "boss-xuanming",
+      "role": "Chapter 1 Boss (玄冥魔尊)",
+      "path": "public/assets/sprites/boss-xuanming.png",
+      "status": "approved",
+      "technical": {
+        "dimensions": "768x192",
+        "alpha": true,
+        "bytes": 149755,
+        "anchor": "center",
+        "frames": 4,
+        "frame_map": ["hover_a", "hover_b", "cast", "weak"],
+        "filtering": "linear"
+      },
+      "visual_locks": [
+        "seed-boss-xuanming-raw",
+        "massive-crowned-sovereign-silhouette",
+        "bold-dark-ink-outline",
+        "3-quarter-top-down-view"
+      ],
+      "source": {
+        "kind": "ai-generated",
+        "url_or_tool": "image-generator + scripts/process-sprites.py",
+        "creator": "FirstWechatGame pipeline",
+        "created_at": "2026-12-01",
+        "license": "project-owned clean-room original",
+        "attribution": "Generated for 《灵阵破煞》",
+        "prompt_or_source_record": "4-frame strip seeded from boss-xuanming-raw: hover_a, wide-cloak hover_b, overhead demonic-orb cast, kneeling shattered-halo weak stagger"
+      },
+      "verification": {
+        "native_scale_reviewed": true,
+        "in_engine_reviewed": true,
+        "technical_checks_passed": true,
+        "approved_by": "Milestone 3 Option C QA Gate"
+      }
+    }
+  ]
+}

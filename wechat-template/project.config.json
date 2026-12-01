@@ -1,0 +1,19 @@
+{
+  "description": "灵阵破煞 - 微信小游戏工程",
+  "packOptions": {
+    "ignore": []
+  },
+  "setting": {
+    "urlCheck": false,
+    "es6": true,
+    "enhance": true,
+    "postcss": false,
+    "minified": true,
+    "newFeature": true
+  },
+  "compileType": "game",
+  "libVersion": "3.4.0",
+  "appid": "touristappid",
+  "projectname": "lingzhen-posha",
+  "condition": {}
+}

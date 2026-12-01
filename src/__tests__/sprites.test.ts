@@ -1,0 +1,338 @@
+import { describe, expect, it, vi } from 'vitest';
+import { SynthAudio } from '../audio/SynthAudio';
+import { ENEMY_ARCHETYPES } from '../config/params';
+import { GameEngine } from '../game/engine';
+import {
+  ARCHETYPE_TO_SPRITE,
+  SPRITE_META,
+  SpriteBank,
+  resolveBossFrame,
+  resolveEnemyFrame,
+  resolvePlayerFrame,
+} from '../game/sprites';
+import { SaveManager } from '../game/storage';
+import type {
+  AudioContextLike,
+  PlatformAdapter,
+  PlatformCanvas,
+  PlatformImage,
+  ViewportMetrics,
+} from '../platform/types';
+
+function createSpriteTestPlatform(imageSizes: Record<string, { w: number; h: number }>): {
+  adapter: PlatformAdapter;
+  createdMasks: Array<{ w: number; h: number }>;
+} {
+  const storage = new Map<string, string>();
+  const createdMasks: Array<{ w: number; h: number }> = [];
+  const mainCanvas: PlatformCanvas = {
+    width: 780,
+    height: 1688,
+    getContext: () => null,
+  };
+  const metrics: ViewportMetrics = {
+    width: 390,
+    height: 844,
+    dpr: 2,
+    safeTop: 20,
+    safeBottom: 20,
+    capsuleLeft: 280,
+    capsuleBottom: 60,
+  };
+
+  const adapter: PlatformAdapter = {
+    kind: 'headless',
+    debugEnabled: false,
+    getViewport: () => metrics,
+    getMainCanvas: () => mainCanvas,
+    createOffscreenCanvas: (w, h) => {
+      createdMasks.push({ w, h });
+      return {
+        width: w,
+        height: h,
+        getContext: () =>
+          ({
+            globalCompositeOperation: 'source-over',
+            fillStyle: '#000',
+            clearRect: () => undefined,
+            drawImage: () => undefined,
+            fillRect: () => undefined,
+          }) as unknown as CanvasRenderingContext2D,
+      };
+    },
+    loadImage: async (src: string): Promise<PlatformImage | null> => {
+      const dim = imageSizes[src];
+      if (!dim) return null;
+      return { width: dim.w, height: dim.h };
+    },
+    onResize: () => undefined,
+    onPointer: () => undefined,
+    storageGet: (k) => storage.get(k) ?? null,
+    storageSet: (k, v) => {
+      storage.set(k, v);
+    },
+    createAudioContext: () => null as AudioContextLike | null,
+    vibrate: () => undefined,
+    showRewardedAd: async () => true,
+    shareScore: () => undefined,
+    uploadScore: () => undefined,
+    postOpenData: () => undefined,
+    getSharedCanvas: () => null,
+    onLifecycle: () => undefined,
+    requestFrame: () => 1,
+    cancelFrame: () => undefined,
+    now: () => 1000,
+    getToast: () => null,
+  };
+
+  return { adapter, createdMasks };
+}
+
+describe('角色静态关键帧雪碧图与状态映射测试', () => {
+  it('主角关键帧按 hurt > recoil > charging > idle 优先级映射', () => {
+    // Idle alternation (~4.2 FPS)
+    const f0 = resolvePlayerFrame({ hurtFrames: 0, recoilFrames: 0, charging: false }, 0.0);
+    const f1 = resolvePlayerFrame({ hurtFrames: 0, recoilFrames: 0, charging: false }, 0.25);
+    expect([f0, f1]).toEqual([0, 1]);
+
+    // Charging pose
+    expect(resolvePlayerFrame({ hurtFrames: 0, recoilFrames: 0, charging: true }, 0.0)).toBe(2);
+
+    // Release follow-through overrides charging
+    expect(resolvePlayerFrame({ hurtFrames: 0, recoilFrames: 8, charging: true }, 0.0)).toBe(3);
+
+    // Hurt recoil overrides everything
+    expect(resolvePlayerFrame({ hurtFrames: 12, recoilFrames: 8, charging: true }, 0.0)).toBe(4);
+  });
+
+  it('5 类妖物关键帧覆盖平时 2 帧循环与蓄势/出招/破甲关键帧', () => {
+    // moth: 2-frame flap
+    const mA = resolveEnemyFrame(
+      { id: 0, archetype: 'moth', armorBroken: false, telegraphFrames: 0, dashingFrames: 0 },
+      0,
+    );
+    const mB = resolveEnemyFrame(
+      { id: 0, archetype: 'moth', armorBroken: false, telegraphFrames: 0, dashingFrames: 0 },
+      0.13,
+    );
+    expect(mA).toBe(0);
+    expect(mB).toBe(1);
+
+    // feather: fly_a / fly_b vs aim on telegraph or attackPoseFrames
+    expect(
+      resolveEnemyFrame(
+        { id: 0, archetype: 'feather', armorBroken: false, telegraphFrames: 12, dashingFrames: 0 },
+        0,
+      ),
+    ).toBe(2);
+    expect(
+      resolveEnemyFrame(
+        {
+          id: 0,
+          archetype: 'feather',
+          armorBroken: false,
+          telegraphFrames: 0,
+          dashingFrames: 0,
+          attackPoseFrames: 10,
+        },
+        0,
+      ),
+    ).toBe(2);
+
+    // iron: march vs armorBroken -> broken shield frame 2
+    expect(
+      resolveEnemyFrame(
+        { id: 0, archetype: 'iron', armorBroken: false, telegraphFrames: 0, dashingFrames: 0 },
+        0.27,
+      ),
+    ).toBe(1);
+    expect(
+      resolveEnemyFrame(
+        { id: 0, archetype: 'iron', armorBroken: true, telegraphFrames: 0, dashingFrames: 0 },
+        0.27,
+      ),
+    ).toBe(2);
+
+    // bolt: prowl vs telegraph/dashing lunge frame 2
+    expect(
+      resolveEnemyFrame(
+        { id: 0, archetype: 'bolt', armorBroken: false, telegraphFrames: 0, dashingFrames: 8 },
+        0,
+      ),
+    ).toBe(2);
+    expect(
+      resolveEnemyFrame(
+        { id: 0, archetype: 'bolt', armorBroken: false, telegraphFrames: 5, dashingFrames: 0 },
+        0,
+      ),
+    ).toBe(2);
+
+    // wisp: float vs telegraph/attackPose cast flare frame 2
+    expect(
+      resolveEnemyFrame(
+        { id: 0, archetype: 'wisp', armorBroken: false, telegraphFrames: 10, dashingFrames: 0 },
+        0,
+      ),
+    ).toBe(2);
+    expect(
+      resolveEnemyFrame(
+        {
+          id: 0,
+          archetype: 'wisp',
+          armorBroken: false,
+          telegraphFrames: 0,
+          dashingFrames: 0,
+          attackPoseFrames: 6,
+        },
+        0,
+      ),
+    ).toBe(2);
+  });
+
+  it('玄冥魔尊关键帧按 weak > cast/beam > hover 优先级切换', () => {
+    expect(
+      resolveBossFrame(
+        { weakFrames: 0, beamTelegraphFrames: 0, beamActiveFrames: 0, castPoseFrames: 0 },
+        0.0,
+      ),
+    ).toBe(0);
+    expect(
+      resolveBossFrame(
+        { weakFrames: 0, beamTelegraphFrames: 0, beamActiveFrames: 0, castPoseFrames: 0 },
+        0.4,
+      ),
+    ).toBe(1);
+    expect(
+      resolveBossFrame(
+        { weakFrames: 0, beamTelegraphFrames: 20, beamActiveFrames: 0, castPoseFrames: 0 },
+        0,
+      ),
+    ).toBe(2);
+    expect(
+      resolveBossFrame(
+        { weakFrames: 0, beamTelegraphFrames: 0, beamActiveFrames: 0, castPoseFrames: 15 },
+        0,
+      ),
+    ).toBe(2);
+    expect(
+      resolveBossFrame(
+        { weakFrames: 60, beamTelegraphFrames: 20, beamActiveFrames: 10, castPoseFrames: 15 },
+        0,
+      ),
+    ).toBe(3);
+  });
+
+  it('SpriteBank 正确解析横向雪碧图切片尺寸与单帧回退', async () => {
+    const { adapter, createdMasks } = createSpriteTestPlatform({
+      [SPRITE_META.player.path]: { w: 640, h: 128 },
+      [SPRITE_META.enemy_moth.path]: { w: 256, h: 128 },
+      [SPRITE_META.enemy_feather.path]: { w: 384, h: 128 },
+      [SPRITE_META.enemy_iron.path]: { w: 384, h: 128 },
+      [SPRITE_META.enemy_bolt.path]: { w: 384, h: 128 },
+      [SPRITE_META.enemy_wisp.path]: { w: 384, h: 128 },
+      // Single square image should degrade gracefully to 1 frame
+      [SPRITE_META.boss_xuanming.path]: { w: 192, h: 192 },
+    });
+
+    const bank = new SpriteBank();
+    bank.preload(adapter);
+    await Promise.resolve();
+    await Promise.resolve();
+
+    const pEntry = bank.get('player');
+    expect(pEntry).not.toBeNull();
+    expect(pEntry?.frames).toBe(5);
+    expect(pEntry?.frameWidth).toBe(128);
+    expect(pEntry?.frameHeight).toBe(128);
+    expect(pEntry?.flashMask?.width).toBe(640);
+
+    const mothEntry = bank.get(ARCHETYPE_TO_SPRITE.moth);
+    expect(mothEntry?.frames).toBe(2);
+    expect(mothEntry?.frameWidth).toBe(128);
+
+    const bossFallback = bank.get('boss_xuanming');
+    expect(bossFallback?.frames).toBe(1);
+    expect(bossFallback?.frameWidth).toBe(192);
+    expect(createdMasks.length).toBe(7);
+  });
+
+  it('GameEngine 在移动转向、过载受击、妖物出手与 Boss 破防时同步更新动作状态位', () => {
+    const { adapter } = createSpriteTestPlatform({});
+    const save = new SaveManager(adapter);
+    const audio = new SynthAudio(adapter, true);
+    const engine = new GameEngine(adapter, audio, save);
+    engine.setSeed(77);
+    engine.startNewRun('chapter1');
+    engine.spawnCooldown = 999;
+
+    // Horizontal facing flip via drag
+    engine.onPointerStart(195, 500);
+    engine.onPointerMove(165, 500);
+    expect(engine.player.facing).toBe(-1);
+    engine.onPointerMove(215, 500);
+    expect(engine.player.facing).toBe(1);
+    engine.onPointerEnd(215, 500);
+
+    // Enemy feather firing triggers attackPoseFrames
+    engine.enemies = [
+      {
+        id: 101,
+        archetype: 'feather',
+        x: engine.player.x + 120,
+        y: engine.player.y - 60,
+        vx: 0,
+        vy: 0,
+        radius: ENEMY_ARCHETYPES.feather.radius,
+        hp: 40,
+        maxHp: 40,
+        speed: 45,
+        armorBroken: false,
+        hitFlashFrames: 0,
+        aiTimer: 10,
+        telegraphFrames: 1,
+        telegraphAngle: Math.PI,
+        dashingFrames: 0,
+        dashVx: 0,
+        dashVy: 0,
+        lockedByRing: false,
+        facing: 1,
+        attackPoseFrames: 0,
+      },
+    ];
+    engine.stepFixed();
+    expect(engine.enemies[0].attackPoseFrames).toBeGreaterThan(0);
+    expect(engine.enemies[0].facing).toBe(-1);
+  });
+
+  it('SpriteBank 在首轮加载失败或返回空图像时按退避延迟自动重试并成功恢复', async () => {
+    vi.useFakeTimers();
+    try {
+      const calls: Record<string, number> = {};
+      const { adapter } = createSpriteTestPlatform({});
+      adapter.loadImage = async (src: string) => {
+        calls[src] = (calls[src] || 0) + 1;
+        if (src === SPRITE_META.player.path && calls[src] === 1) {
+          return null;
+        }
+        return src === SPRITE_META.player.path
+          ? { width: 640, height: 128 }
+          : { width: 128, height: 128 };
+      };
+
+      const bank = new SpriteBank();
+      bank.preload(adapter);
+
+      // Flush initial loadImage promises before timers fire
+      await vi.advanceTimersByTimeAsync(0);
+      expect(bank.get('player')).toBeNull();
+      expect(calls[SPRITE_META.player.path]).toBe(1);
+
+      // Advance past first backoff delay (600ms) -> retry succeeds
+      await vi.advanceTimersByTimeAsync(600);
+      expect(calls[SPRITE_META.player.path]).toBe(2);
+      expect(bank.get('player')?.frames).toBe(5);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
