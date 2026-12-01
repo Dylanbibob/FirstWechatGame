@@ -211,9 +211,10 @@ export class UiRenderer {
 
     // Top header (left-aligned to keep WeChat top-right capsule clear!)
     ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
     ctx.fillStyle = '#e8c373';
     ctx.font = 'bold 32px serif';
-    ctx.fillText('灵阵破煞', 22, safeTop + 34);
+    ctx.fillText('灵阵破煞', 22, safeTop + 34, Math.max(120, capsuleLeft - 32));
 
     ctx.fillStyle = powerInfo.realm.color;
     ctx.font = 'bold 14px "PingFang SC", "Microsoft YaHei", sans-serif';
@@ -221,11 +222,12 @@ export class UiRenderer {
       `战力 ${powerInfo.totalPower} · ${powerInfo.realm.name} · ${save.spiritStones}石`,
       22,
       safeTop + 60,
+      Math.max(180, width - 44),
     );
 
-    // Guide (?), Sound & Haptic quick toggles kept cleanly below/left of capsule
-    const toggleY = Math.max(safeTop + 14, capsuleBottom + 6);
-    const toggleX = Math.max(18, Math.min(width - 150, capsuleLeft - 92));
+    // Guide (?), Sound & Haptic quick toggles kept cleanly below BOTH subtitle and WeChat capsule
+    const toggleY = Math.max(safeTop + 76, capsuleBottom + 8);
+    const toggleX = Math.max(18, width - 152);
     this.addButton(
       ctx,
       engine,
