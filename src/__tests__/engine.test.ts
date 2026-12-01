@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { SynthAudio } from '../audio/SynthAudio';
 import { ENEMY_ARCHETYPES, TUNING } from '../config/params';
+import { SKILL_DEFS, SKILL_MAP } from '../config/skills';
 import { GameEngine } from '../game/engine';
 import { SaveManager } from '../game/storage';
 import type {
@@ -390,5 +391,16 @@ describe('《灵阵破煞》核心引擎与樱井机制测试', () => {
     engine.stepFixed();
     expect(engine.phase).toBe('RESULT');
     expect(engine.runSummary?.victory).toBe(false);
+  });
+
+  it('全部功法描述数值不出现浮点尾数（残影替身时间精确显示一位小数）', () => {
+    for (const def of SKILL_DEFS) {
+      for (let rank = 1; rank <= def.maxRank; rank++) {
+        expect(def.describe(rank)).not.toMatch(/\d+\.\d{3,}/);
+      }
+    }
+    expect(SKILL_MAP.ink_decoy.describe(1)).toContain('1.8 秒');
+    expect(SKILL_MAP.ink_decoy.describe(2)).toContain('2.4 秒');
+    expect(SKILL_MAP.ink_decoy.describe(3)).toContain('3.0 秒');
   });
 });

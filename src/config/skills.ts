@@ -92,7 +92,7 @@ export const SKILL_DEFS: SkillDef[] = [
     tag: '诱敌脱身',
     maxRank: 3,
     accent: '#c29bff',
-    describe: (r) => `松手破阵在原地留下 ${1.2 + r * 0.6} 秒替身吸引敌群`,
+    describe: (r) => `松手破阵在原地留下 ${(1.2 + r * 0.6).toFixed(1)} 秒替身吸引敌群`,
   },
   {
     id: 'armor_pierce',
