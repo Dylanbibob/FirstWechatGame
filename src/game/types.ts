@@ -4,6 +4,7 @@ import type {
   FurnaceTierId,
   OwnedArtifact,
 } from '../config/artifacts';
+import type { BiomeId } from '../config/biomes';
 import type { EnemyArchetypeId } from '../config/params';
 import type { MetaUpgradeId } from '../config/metaUpgrades';
 import type { SkillId } from '../config/skills';
@@ -40,6 +41,8 @@ export interface SaveData {
   bestPower: number;
   chapter1Cleared: boolean;
   endlessUnlocked: boolean;
+  selectedBiome: BiomeId;
+  clearedBiomes: Partial<Record<BiomeId, boolean>>;
   muted: boolean;
   hapticsEnabled: boolean;
   metaLevels: Record<MetaUpgradeId, number>;
@@ -243,9 +246,40 @@ export interface TitleSealState {
   shattering: boolean;
 }
 
+export interface WorldProp {
+  id: number;
+  biomeId: BiomeId;
+  variant: 0 | 1;
+  x: number;
+  y: number;
+  size: number;
+}
+
+export interface WorldEventNode {
+  id: number;
+  kind: 'spring' | 'ore';
+  x: number;
+  y: number;
+  radius: number;
+  hp: number;
+  maxHp: number;
+  lifeSec: number;
+  maxLifeSec: number;
+  hitFlashFrames: number;
+}
+
+export interface CameraState {
+  x: number;
+  y: number;
+  worldWidth: number;
+  worldHeight: number;
+}
+
 export interface RunSummary {
   victory: boolean;
   mode: GameMode;
+  biomeId: BiomeId;
+  firstClearBonusApplied?: boolean;
   score: number;
   wave: number;
   kills: number;

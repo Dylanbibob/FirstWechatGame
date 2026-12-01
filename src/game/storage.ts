@@ -1,4 +1,5 @@
 import { computePowerBreakdown } from '../config/artifacts';
+import { BIOME_MAP, type BiomeId } from '../config/biomes';
 import type { MetaUpgradeId } from '../config/metaUpgrades';
 import type { PlatformAdapter } from '../platform/types';
 import type { MaterialsBag, SaveData } from './types';
@@ -7,13 +8,15 @@ const STORAGE_KEY = 'lingzhen_posha_save_v1';
 
 export function createDefaultSave(): SaveData {
   const base: SaveData = {
-    version: 2,
+    version: 3,
     spiritStones: 20,
     bestScore: 0,
     bestWave: 0,
     bestPower: 0,
     chapter1Cleared: false,
     endlessUnlocked: false,
+    selectedBiome: 'land',
+    clearedBiomes: {},
     muted: false,
     hapticsEnabled: true,
     metaLevels: {
@@ -100,14 +103,25 @@ export class SaveManager {
         codexUnlocked[id] = true;
       }
 
+      const rawBiome = parsed.selectedBiome as BiomeId | undefined;
+      const selectedBiome: BiomeId = rawBiome && BIOME_MAP[rawBiome] ? rawBiome : 'land';
+      const clearedBiomes: Partial<Record<BiomeId, boolean>> = parsed.clearedBiomes
+        ? { ...parsed.clearedBiomes }
+        : {};
+      if (parsed.chapter1Cleared) {
+        clearedBiomes.land = true;
+      }
+
       const migrated: SaveData = {
-        version: 2,
+        version: 3,
         spiritStones: Math.max(0, Number(parsed.spiritStones) || (isV1 ? fallback.spiritStones : 0)),
         bestScore: Math.max(0, Number(parsed.bestScore) || 0),
         bestWave: Math.max(0, Number(parsed.bestWave) || 0),
         bestPower: Math.max(0, Number(parsed.bestPower) || 0),
         chapter1Cleared: Boolean(parsed.chapter1Cleared),
         endlessUnlocked: Boolean(parsed.endlessUnlocked),
+        selectedBiome,
+        clearedBiomes,
         muted: Boolean(parsed.muted),
         hapticsEnabled: parsed.hapticsEnabled !== undefined ? Boolean(parsed.hapticsEnabled) : true,
         metaLevels: meta,
@@ -171,17 +185,28 @@ export class SaveManager {
     return power;
   }
 
-  recordRun(score: number, wave: number, clearedChapter1: boolean): void {
+  recordRun(
+    score: number,
+    wave: number,
+    clearedChapter: boolean,
+    biomeId: BiomeId = 'land',
+  ): boolean {
     if (score > this.data.bestScore) {
       this.data.bestScore = score;
     }
     if (wave > this.data.bestWave) {
       this.data.bestWave = wave;
     }
-    if (clearedChapter1) {
+    let isFirstBiomeClear = false;
+    if (clearedChapter) {
       this.data.chapter1Cleared = true;
       this.data.endlessUnlocked = true;
+      if (!this.data.clearedBiomes[biomeId]) {
+        isFirstBiomeClear = true;
+      }
+      this.data.clearedBiomes[biomeId] = true;
     }
     this.syncPowerRecord();
+    return isFirstBiomeClear;
   }
 }

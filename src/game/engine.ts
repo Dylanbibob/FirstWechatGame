@@ -3,6 +3,7 @@ import {
   type ArtifactSlot,
   type FurnaceTierId,
 } from '../config/artifacts';
+import { BIOME_LIST, BIOME_MAP, WORLD_CONFIG, type BiomeId } from '../config/biomes';
 import { CHAPTER_1_WAVES, buildEndlessWave, type WaveDefinition } from '../config/chapters';
 import { META_UPGRADES, getMetaUpgradeCost, type MetaUpgradeId } from '../config/metaUpgrades';
 import {
@@ -10,6 +11,7 @@ import {
   ENEMY_ARCHETYPES,
   FIXED_DT,
   TUNING,
+  computeXpToNext,
   type EnemyArchetypeId,
 } from '../config/params';
 import { SKILL_DEFS, type SkillId } from '../config/skills';
@@ -27,6 +29,7 @@ import type { SaveManager } from './storage';
 import type {
   AdSimulationState,
   BossState,
+  CameraState,
   ChargeTier,
   DecoyEntity,
   Enemy,
@@ -49,6 +52,8 @@ import type {
   SkillDraftState,
   TitleSealState,
   UiButtonHitbox,
+  WorldEventNode,
+  WorldProp,
 } from './types';
 
 function clamp(v: number, lo: number, hi: number): number {
@@ -72,6 +77,13 @@ export class GameEngine {
   phase: GamePhase = 'TITLE_PLAYABLE';
   mode: GameMode = 'chapter1';
   phaseBeforePause: GamePhase = 'PLAYING';
+  activeBiome: BiomeId = 'land';
+
+  camera: CameraState = { x: 0, y: 0, worldWidth: 390, worldHeight: 844 };
+  worldProps: WorldProp[] = [];
+  worldEvents: WorldEventNode[] = [];
+  playerInSpring = false;
+  private worldEventRespawnCooldown = 0;
 
   player!: PlayerState;
   titleSeal!: TitleSealState;
@@ -109,6 +121,8 @@ export class GameEngine {
   runSummary: RunSummary | null = null;
   skillDraft: SkillDraftState | null = null;
   skillRanks: Partial<Record<SkillId, number>> = {};
+  pendingLevelUps = 0;
+  pendingWaveAdvance = false;
 
   // Forge / Codex / Leaderboard UI states
   forgeTab: 'craft' | 'temper' = 'craft';
@@ -216,9 +230,19 @@ export class GameEngine {
 
   resize(metrics: ViewportMetrics): void {
     this.viewport = metrics;
-    if (this.phase === 'TITLE_PLAYABLE') {
+    if (this.phase === 'TITLE_PLAYABLE' || this.phase === 'TRANSITION_TO_PLAY') {
+      this.camera = {
+        x: 0,
+        y: 0,
+        worldWidth: metrics.width,
+        worldHeight: metrics.height,
+      };
       this.titleSeal.x = metrics.width / 2;
       this.titleSeal.y = metrics.height * 0.36;
+    } else {
+      this.camera.worldWidth = WORLD_CONFIG.width;
+      this.camera.worldHeight = WORLD_CONFIG.height;
+      this.centerCameraImmediate();
     }
     this.clampPlayerPosition();
   }
@@ -246,8 +270,8 @@ export class GameEngine {
     const gear = this.getGearStats();
     const maxHp = TUNING.playerBaseMaxHp + this.metaLevel('qihai') + gear.hpBonus;
     return {
-      x: this.viewport.width / 2,
-      y: this.viewport.height * 0.64,
+      x: this.camera.worldWidth / 2,
+      y: this.camera.worldHeight * 0.64,
       vx: 0,
       vy: 0,
       radius: TUNING.playerRadius,
@@ -268,13 +292,20 @@ export class GameEngine {
       squashY: 1,
       level: 1,
       xp: 0,
-      xpToNext: TUNING.baseXpToLevel,
+      xpToNext: computeXpToNext(1),
     };
   }
 
   resetToTitle(): void {
     this.invalidateGearCache();
+    this.activeBiome = this.saveManager.getData().selectedBiome;
     this.phase = 'TITLE_PLAYABLE';
+    this.camera = {
+      x: 0,
+      y: 0,
+      worldWidth: this.viewport.width,
+      worldHeight: this.viewport.height,
+    };
     this.player = this.createFreshPlayer();
     this.player.y = this.viewport.height * 0.64;
     this.titleSeal = {
@@ -284,6 +315,11 @@ export class GameEngine {
       pulsePhase: 0,
       shattering: false,
     };
+    this.worldProps = [];
+    this.worldEvents = [];
+    this.pendingLevelUps = 0;
+    this.pendingWaveAdvance = false;
+    this.playerInSpring = false;
     this.clearCombatEntities();
     this.hitStopFrames = 0;
     this.shakeTimer = 0;
@@ -306,11 +342,171 @@ export class GameEngine {
     this.boss = this.createEmptyBoss();
   }
 
-  startNewRun(mode: GameMode): void {
+  private centerCameraImmediate(): void {
+    const maxCamX = Math.max(0, this.camera.worldWidth - this.viewport.width);
+    const maxCamY = Math.max(0, this.camera.worldHeight - this.viewport.height);
+    this.camera.x = clamp(this.player.x - this.viewport.width / 2, 0, maxCamX);
+    this.camera.y = clamp(this.player.y - this.viewport.height / 2, 0, maxCamY);
+  }
+
+  private updateCamera(): void {
+    const maxCamX = Math.max(0, this.camera.worldWidth - this.viewport.width);
+    const maxCamY = Math.max(0, this.camera.worldHeight - this.viewport.height);
+    const targetX = clamp(this.player.x - this.viewport.width / 2, 0, maxCamX);
+    const targetY = clamp(this.player.y - this.viewport.height / 2, 0, maxCamY);
+    this.camera.x += (targetX - this.camera.x) * 0.14;
+    this.camera.y += (targetY - this.camera.y) * 0.14;
+  }
+
+  private generateWorldProps(): void {
+    this.worldProps = [];
+    const w = this.camera.worldWidth;
+    const h = this.camera.worldHeight;
+    const cx = w / 2;
+    const cy = h / 2;
+    const margin = WORLD_CONFIG.padding + 72;
+    let attempts = 0;
+
+    while (this.worldProps.length < 16 && attempts < 140) {
+      attempts += 1;
+      const x = margin + this.rand() * (w - margin * 2);
+      const y = margin + this.rand() * (h - margin * 2);
+      // Keep central Bagua altar spacious & unobstructed
+      if (dist(x, y, cx, cy) < 175) continue;
+      let tooClose = false;
+      for (const existing of this.worldProps) {
+        if (dist(x, y, existing.x, existing.y) < 180) {
+          tooClose = true;
+          break;
+        }
+      }
+      if (tooClose) continue;
+      this.worldProps.push({
+        id: this.nextEntityId++,
+        biomeId: this.activeBiome,
+        variant: (this.worldProps.length % 2) as 0 | 1,
+        x,
+        y,
+        size: 56 + Math.floor(this.rand() * 14),
+      });
+    }
+  }
+
+  private pickEventSpot(nearCenter: boolean): { x: number; y: number } {
+    const w = this.camera.worldWidth;
+    const h = this.camera.worldHeight;
+    const margin = WORLD_CONFIG.padding + 90;
+    for (let i = 0; i < 24; i++) {
+      let x: number;
+      let y: number;
+      if (nearCenter) {
+        const ang = this.rand() * Math.PI * 2;
+        const r = 240 + this.rand() * 165;
+        x = clamp(this.player.x + Math.cos(ang) * r, margin, w - margin);
+        y = clamp(this.player.y + Math.sin(ang) * r, margin, h - margin);
+      } else {
+        x = margin + this.rand() * (w - margin * 2);
+        y = margin + this.rand() * (h - margin * 2);
+      }
+      if (dist(x, y, this.player.x, this.player.y) < 130) continue;
+      const clash = this.worldEvents.some((ev) => dist(x, y, ev.x, ev.y) < 180);
+      if (!clash) return { x, y };
+    }
+    return {
+      x: clamp(this.player.x + 260, margin, w - margin),
+      y: clamp(this.player.y - 160, margin, h - margin),
+    };
+  }
+
+  private spawnWorldEvent(kind: 'spring' | 'ore', nearCenter = false): void {
+    const pos = this.pickEventSpot(nearCenter);
+    if (kind === 'spring') {
+      this.worldEvents.push({
+        id: this.nextEntityId++,
+        kind: 'spring',
+        x: pos.x,
+        y: pos.y,
+        radius: TUNING.springRadius,
+        hp: 1,
+        maxHp: 1,
+        lifeSec: 30,
+        maxLifeSec: 30,
+        hitFlashFrames: 0,
+      });
+    } else {
+      this.worldEvents.push({
+        id: this.nextEntityId++,
+        kind: 'ore',
+        x: pos.x,
+        y: pos.y,
+        radius: TUNING.oreRadius,
+        hp: 2,
+        maxHp: 2,
+        lifeSec: 45,
+        maxLifeSec: 45,
+        hitFlashFrames: 0,
+      });
+    }
+  }
+
+  private updateWorldEvents(): void {
+    this.playerInSpring = false;
+    let hasSpring = false;
+    let hasOre = false;
+
+    for (let i = this.worldEvents.length - 1; i >= 0; i--) {
+      const ev = this.worldEvents[i];
+      if (ev.hitFlashFrames > 0) ev.hitFlashFrames -= 1;
+      ev.lifeSec -= FIXED_DT;
+      if (ev.lifeSec <= 0) {
+        this.worldEvents.splice(i, 1);
+        continue;
+      }
+      if (ev.kind === 'spring') {
+        hasSpring = true;
+        if (dist(this.player.x, this.player.y, ev.x, ev.y) <= ev.radius + this.player.radius) {
+          this.playerInSpring = true;
+        }
+      } else {
+        hasOre = true;
+      }
+    }
+
+    if (!hasSpring) {
+      this.spawnWorldEvent('spring', false);
+    }
+    if (!hasOre) {
+      this.worldEventRespawnCooldown -= FIXED_DT;
+      if (this.worldEventRespawnCooldown <= 0) {
+        this.worldEventRespawnCooldown = 22;
+        this.spawnWorldEvent('ore', false);
+      }
+    }
+  }
+
+  startNewRun(mode: GameMode, biomeOverride?: BiomeId): void {
     this.invalidateGearCache();
     this.mode = mode;
+    this.activeBiome = biomeOverride ?? this.saveManager.getData().selectedBiome;
+    this.camera = {
+      x: 0,
+      y: 0,
+      worldWidth: WORLD_CONFIG.width,
+      worldHeight: WORLD_CONFIG.height,
+    };
     this.player = this.createFreshPlayer();
+    this.player.x = this.camera.worldWidth / 2;
+    this.player.y = this.camera.worldHeight / 2;
+    this.centerCameraImmediate();
+
     this.clearCombatEntities();
+    this.generateWorldProps();
+    this.worldEvents = [];
+    this.playerInSpring = false;
+    this.worldEventRespawnCooldown = 22;
+    this.spawnWorldEvent('spring', true);
+    this.spawnWorldEvent('ore', true);
+
     this.score = 0;
     this.kills = 0;
     this.maxChain = 0;
@@ -322,6 +518,8 @@ export class GameEngine {
     this.revivedThisRun = false;
     this.skillRanks = {};
     this.skillDraft = null;
+    this.pendingLevelUps = 0;
+    this.pendingWaveAdvance = false;
     this.runSummary = null;
     this.chargeStartBuffer = 0;
     this.releaseBuffer = 0;
@@ -355,11 +553,13 @@ export class GameEngine {
   }
 
   private enterWave(waveNum: number): void {
+    this.pendingWaveAdvance = false;
     this.waveNumber = waveNum;
     const def = this.getCurrentWaveDef();
+    const biomeCfg = BIOME_MAP[this.activeBiome];
     this.waveTimer = def.durationSec;
     this.spawnCooldown = 0.55;
-    this.waveBannerText = def.title;
+    this.waveBannerText = `${biomeCfg.shortName} · ${def.title}`;
     this.waveBannerTimer = 2.4;
 
     // 护体金钟 + 法袍自带波次护盾刷新
@@ -394,15 +594,18 @@ export class GameEngine {
   }
 
   private spawnBoss(scaleWave: number): void {
-    const safeTop = this.viewport.safeTop;
-    const maxHp = Math.round(BOSS_CONFIG.baseHp * scaleWave);
+    const biomeCfg = BIOME_MAP[this.activeBiome];
+    const maxHp = Math.round(BOSS_CONFIG.baseHp * scaleWave * biomeCfg.hpMult);
     const maxStagger = Math.round(BOSS_CONFIG.baseStagger * (1 + (scaleWave - 1) * 0.4));
+    const pad = WORLD_CONFIG.padding + BOSS_CONFIG.radius + 24;
+    const bx = clamp(this.player.x, pad, this.camera.worldWidth - pad);
+    const by = clamp(this.player.y - 210, pad, this.camera.worldHeight - pad);
     this.boss = {
       active: true,
-      x: this.viewport.width / 2,
-      y: safeTop + 118,
-      targetX: this.viewport.width / 2,
-      targetY: safeTop + 125,
+      x: bx,
+      y: by,
+      targetX: bx,
+      targetY: by,
       radius: BOSS_CONFIG.radius,
       hp: maxHp,
       maxHp,
@@ -417,7 +620,7 @@ export class GameEngine {
       beamAngle: Math.PI / 2,
       castPoseFrames: 0,
       lockedByRing: false,
-      scaleWave: scaleWave,
+      scaleWave,
     };
   }
 
@@ -435,7 +638,8 @@ export class GameEngine {
       1 +
       this.metaLevel('juling') * 0.07 +
       this.skillRank('quick_gather') * 0.16 +
-      gearCharge;
+      gearCharge +
+      (this.playerInSpring ? TUNING.springChargeBonus : 0);
     return TUNING.chargeDurationSec / speedBonus;
   }
 
@@ -596,6 +800,17 @@ export class GameEngine {
         this.openCodexPage();
       } else if (id === 'open_rank') {
         this.openLeaderboardPage();
+      } else if (id === 'biome_prev' || id === 'biome_next') {
+        const save = this.saveManager.getData();
+        const curIdx = Math.max(
+          0,
+          BIOME_LIST.findIndex((b) => b.id === save.selectedBiome),
+        );
+        const step = id === 'biome_next' ? 1 : -1;
+        const nextIdx = (curIdx + step + BIOME_LIST.length) % BIOME_LIST.length;
+        save.selectedBiome = BIOME_LIST[nextIdx].id;
+        this.activeBiome = save.selectedBiome;
+        this.saveManager.save();
       } else if (id === 'start_endless' && this.saveManager.getData().endlessUnlocked) {
         this.startNewRun('endless');
       }
@@ -606,6 +821,8 @@ export class GameEngine {
       if (id === 'pause') {
         this.phaseBeforePause = 'PLAYING';
         this.phase = 'PAUSED';
+      } else if (id === 'open_skill_draft') {
+        this.openPendingSkillDraft();
       }
       return;
     }
@@ -1068,10 +1285,13 @@ export class GameEngine {
     }
 
     // Active Combat (`PLAYING`)
+    this.updateCamera();
+    this.updateWorldEvents();
     this.updatePendingEchoes();
     this.updatePendingChains();
     this.updateDecoys();
     this.updateWaveDirector();
+    if (this.phase !== 'PLAYING') return;
     this.updateEnemies();
     this.updateBoss();
     this.updateBullets();
@@ -1116,11 +1336,17 @@ export class GameEngine {
   }
 
   private clampPlayerPosition(): void {
-    const pad = TUNING.arenaPadding + this.player.radius;
-    const topPad = this.viewport.safeTop + 62;
-    const bottomPad = this.viewport.safeBottom + 26;
-    this.player.x = clamp(this.player.x, pad, this.viewport.width - pad);
-    this.player.y = clamp(this.player.y, topPad, this.viewport.height - bottomPad);
+    if (this.phase === 'TITLE_PLAYABLE' || this.phase === 'TRANSITION_TO_PLAY') {
+      const pad = TUNING.arenaPadding + this.player.radius;
+      const topPad = this.viewport.safeTop + 62;
+      const bottomPad = this.viewport.safeBottom + 26;
+      this.player.x = clamp(this.player.x, pad, this.viewport.width - pad);
+      this.player.y = clamp(this.player.y, topPad, this.viewport.height - bottomPad);
+      return;
+    }
+    const pad = WORLD_CONFIG.padding + this.player.radius;
+    this.player.x = clamp(this.player.x, pad, this.camera.worldWidth - pad);
+    this.player.y = clamp(this.player.y, pad, this.camera.worldHeight - pad);
   }
 
   private updatePlayerState(): void {
@@ -1194,6 +1420,8 @@ export class GameEngine {
     p.charging = false;
     p.chargeRatio = 0;
     p.overchargeTimer = 0;
+    this.chargeStartBuffer = 0;
+    this.releaseBuffer = 0;
     p.recoveryFrames = TUNING.misfireRecoveryFrames;
     p.recoilFrames = TUNING.recoilFrames;
     p.hurtFrames = 18;
@@ -1379,18 +1607,6 @@ export class GameEngine {
     if (erasedBullets > 0) {
       this.audio.playBulletErase();
       this.score += erasedBullets * 10;
-      if (tier !== 'light' && tier !== 'misfire') {
-        // Erased bullets also condense a small XP shard
-        this.pickups.push({
-          x: cx + (this.rand() - 0.5) * 24,
-          y: cy + (this.rand() - 0.5) * 24,
-          vx: 0,
-          vy: 0,
-          xp: Math.min(3, Math.ceil(erasedBullets / 2)),
-          stones: 0,
-          lifeFrames: 420,
-        });
-      }
     }
 
     // 2. Damage enemies inside ring
@@ -1407,6 +1623,42 @@ export class GameEngine {
     if (this.boss.active && dist(cx, cy, this.boss.x, this.boss.y) <= radius + this.boss.radius) {
       hitEnemyCount += 1;
       this.damageBoss(damage, tier, cx, cy);
+    }
+
+    // 3b. Shatter interactive World Ore nodes inside burst ring
+    for (let oi = this.worldEvents.length - 1; oi >= 0; oi--) {
+      const ev = this.worldEvents[oi];
+      if (ev.kind !== 'ore') continue;
+      if (dist(cx, cy, ev.x, ev.y) <= radius + ev.radius) {
+        ev.hp -= tier === 'golden' ? 2 : 1;
+        ev.hitFlashFrames = 6;
+        hitEnemyCount += 1;
+        this.spawnHitMark(
+          ev.x,
+          ev.y,
+          Math.atan2(ev.y - cy, ev.x - cx),
+          tier === 'golden' ? '#ffd463' : '#ff7b5c',
+          tier === 'golden' ? 22 : 15,
+        );
+        if (ev.hp <= 0) {
+          this.worldEvents.splice(oi, 1);
+          this.crystalEarnedThisRun += 1;
+          this.ironEarnedThisRun += 2;
+          this.audio.playBossBreak();
+          this.spawnExplosion(ev.x, ev.y, '#ff7b5c', 1.25);
+          this.spawnShockwave(ev.x, ev.y, 92, '#ffd463', 4, 18);
+          this.spawnFloatingText(ev.x, ev.y - 18, '灵矿崩碎 · 赤晶+1 玄铁+2!', '#ffd463', 14);
+          this.pickups.push({
+            x: ev.x,
+            y: ev.y,
+            vx: 0,
+            vy: 0,
+            xp: 8,
+            stones: 2,
+            lifeFrames: 780,
+          });
+        }
+      }
     }
 
     // 4. Hit-stop only when meaningful impact landed (#003, #047)
@@ -1684,6 +1936,13 @@ export class GameEngine {
     if (!def.isBossWave) {
       this.waveTimer -= FIXED_DT;
       if (this.waveTimer <= 0) {
+        if (this.pendingLevelUps > 0) {
+          this.pendingWaveAdvance = true;
+          if (!this.player.charging && this.hitStopFrames <= 0 && this.pendingChains.length === 0) {
+            this.openPendingSkillDraft();
+          }
+          return;
+        }
         this.enterWave(this.waveNumber + 1);
         return;
       }
@@ -1708,12 +1967,15 @@ export class GameEngine {
   private pickWeightedArchetype(
     weights: Partial<Record<EnemyArchetypeId, number>>,
   ): EnemyArchetypeId {
+    const bias = BIOME_MAP[this.activeBiome].enemyWeightBias;
     const entries = Object.entries(weights) as [EnemyArchetypeId, number][];
     let total = 0;
-    for (const [, w] of entries) total += w;
+    for (const [id, w] of entries) {
+      total += w * (bias[id] ?? 1.0);
+    }
     let roll = this.rand() * Math.max(1, total);
     for (const [id, w] of entries) {
-      roll -= w;
+      roll -= w * (bias[id] ?? 1.0);
       if (roll <= 0) return id;
     }
     return 'moth';
@@ -1721,27 +1983,46 @@ export class GameEngine {
 
   private spawnSingleEnemy(archetype: EnemyArchetypeId): void {
     const cfg = ENEMY_ARCHETYPES[archetype];
-    const w = this.viewport.width;
-    const h = this.viewport.height;
-    const safeTop = this.viewport.safeTop + 52;
+    const biomeCfg = BIOME_MAP[this.activeBiome];
+    const minPad = WORLD_CONFIG.padding + 12;
+    const camLeft = this.camera.x;
+    const camTop = this.camera.y;
+    const camW = this.viewport.width;
+    const camH = this.viewport.height;
     const edge = Math.floor(this.rand() * 4);
     let x = 0;
     let y = 0;
     if (edge === 0) {
-      x = this.rand() * w;
-      y = safeTop - 16;
+      x = camLeft + this.rand() * camW;
+      y = camTop - 22;
     } else if (edge === 1) {
-      x = w + 16;
-      y = safeTop + this.rand() * (h - safeTop - 30);
+      x = camLeft + camW + 22;
+      y = camTop + this.rand() * camH;
     } else if (edge === 2) {
-      x = this.rand() * w;
-      y = h + 16;
+      x = camLeft + this.rand() * camW;
+      y = camTop + camH + 22;
     } else {
-      x = -16;
-      y = safeTop + this.rand() * (h - safeTop - 30);
+      x = camLeft - 22;
+      y = camTop + this.rand() * camH;
+    }
+    x = clamp(x, minPad, this.camera.worldWidth - minPad);
+    y = clamp(y, minPad, this.camera.worldHeight - minPad);
+    // Keep a safe spawn buffer so edge-clamped enemies don't appear right on top of player
+    if (dist(x, y, this.player.x, this.player.y) < 135) {
+      const ang = Math.atan2(y - this.player.y, x - this.player.x) || 0;
+      x = clamp(
+        this.player.x + Math.cos(ang) * 185,
+        minPad,
+        this.camera.worldWidth - minPad,
+      );
+      y = clamp(
+        this.player.y + Math.sin(ang) * 185,
+        minPad,
+        this.camera.worldHeight - minPad,
+      );
     }
 
-    const waveHpScale = 1 + (this.waveNumber - 1) * 0.12;
+    const waveHpScale = (1 + (this.waveNumber - 1) * 0.14) * biomeCfg.hpMult;
     const hp = Math.round(cfg.hp * waveHpScale);
 
     this.enemies.push({
@@ -1754,7 +2035,7 @@ export class GameEngine {
       radius: cfg.radius,
       hp,
       maxHp: hp,
-      speed: cfg.speed,
+      speed: cfg.speed * biomeCfg.speedMult,
       armorBroken: false,
       hitFlashFrames: 0,
       aiTimer: 0.7 + this.rand() * 1.1,
@@ -1784,6 +2065,7 @@ export class GameEngine {
 
   private updateEnemies(): void {
     const p = this.player;
+    const boundPad = WORLD_CONFIG.padding + 6;
     for (const e of this.enemies) {
       if (e.hitFlashFrames > 0) e.hitFlashFrames -= 1;
       if ((e.attackPoseFrames ?? 0) > 0) {
@@ -1863,9 +2145,9 @@ export class GameEngine {
         }
       }
 
-      // Soft keep-in-bounds once entered
-      e.x = clamp(e.x, -22, this.viewport.width + 22);
-      e.y = clamp(e.y, this.viewport.safeTop + 30, this.viewport.height + 22);
+      // Soft keep-in-bounds inside world arena
+      e.x = clamp(e.x, boundPad, this.camera.worldWidth - boundPad);
+      e.y = clamp(e.y, boundPad, this.camera.worldHeight - boundPad);
 
       // Player contact check
       if (dist(e.x, e.y, p.x, p.y) < e.radius + p.radius - 2) {
@@ -1886,12 +2168,23 @@ export class GameEngine {
       return;
     }
 
-    // Gentle figure-eight hover at upper arena using deterministic simulation clock
+    // Track smoothly around upper sector near player in the large arena using deterministic clock
     const t = this.simTimeSec;
-    b.targetX = this.viewport.width / 2 + Math.sin(t * 0.85) * (this.viewport.width * 0.24);
-    b.targetY = this.viewport.safeTop + 122 + Math.cos(t * 1.3) * 18;
-    b.x += (b.targetX - b.x) * 0.04;
-    b.y += (b.targetY - b.y) * 0.04;
+    const bossPad = WORLD_CONFIG.padding + b.radius + 20;
+    const anchorX = clamp(
+      this.player.x + Math.sin(t * 0.85) * 115,
+      bossPad,
+      this.camera.worldWidth - bossPad,
+    );
+    const anchorY = clamp(
+      this.player.y - 175 + Math.cos(t * 1.25) * 32,
+      bossPad,
+      this.camera.worldHeight - bossPad,
+    );
+    b.targetX = anchorX;
+    b.targetY = anchorY;
+    b.x += (b.targetX - b.x) * 0.038;
+    b.y += (b.targetY - b.y) * 0.038;
 
     // Telegraphed Beam Attack
     if (b.beamTelegraphFrames > 0) {
@@ -1993,10 +2286,10 @@ export class GameEngine {
 
       if (
         b.lifeFrames <= 0 ||
-        b.x < -30 ||
-        b.x > this.viewport.width + 30 ||
-        b.y < -30 ||
-        b.y > this.viewport.height + 30
+        b.x < -40 ||
+        b.x > this.camera.worldWidth + 40 ||
+        b.y < -40 ||
+        b.y > this.camera.worldHeight + 40
       ) {
         this.bullets.splice(i, 1);
         continue;
@@ -2012,8 +2305,8 @@ export class GameEngine {
   private spawnNeedle(x: number, y: number, damageOverride?: number): void {
     const rank = this.skillRank('bullet_needle');
     if (rank <= 0 && damageOverride === undefined) return;
-    let tx = this.viewport.width / 2;
-    let ty = this.viewport.safeTop + 80;
+    let tx = this.player.x;
+    let ty = this.player.y - 120;
     let bestD = Infinity;
     for (const e of this.enemies) {
       const d = dist(x, y, e.x, e.y);
@@ -2100,8 +2393,24 @@ export class GameEngine {
           this.stonesEarnedThisRun += Math.max(1, Math.round(orb.stones * stoneBonus));
         }
         p.xp += xpGain;
-        if (p.xp >= p.xpToNext && this.phase === 'PLAYING') {
-          this.triggerLevelUp();
+        let gainedLevels = 0;
+        while (p.xp >= p.xpToNext) {
+          p.xp -= p.xpToNext;
+          p.level += 1;
+          p.xpToNext = computeXpToNext(p.level);
+          gainedLevels += 1;
+        }
+        if (gainedLevels > 0 && this.phase === 'PLAYING') {
+          this.pendingLevelUps += gainedLevels;
+          this.audio.playLevelUp();
+          this.vibrate('light');
+          this.spawnFloatingText(
+            p.x,
+            p.y - 34,
+            `悟道 +${gainedLevels}（波间选技 / 点击触发）`,
+            '#ffd463',
+            14,
+          );
         }
       } else if (orb.lifeFrames <= 0) {
         this.pickups.splice(i, 1);
@@ -2109,32 +2418,39 @@ export class GameEngine {
     }
   }
 
-  private triggerLevelUp(): void {
+  openPendingSkillDraft(): boolean {
+    if (this.phase !== 'PLAYING' || this.pendingLevelUps <= 0) return false;
     const p = this.player;
-    p.xp -= p.xpToNext;
-    p.level += 1;
-    p.xpToNext = TUNING.baseXpToLevel + (p.level - 1) * TUNING.xpPerLevelGrowth;
-    // Cancel active charge cleanly so player picks skill without accidental release
     p.charging = false;
     p.chargeRatio = 0;
     p.overchargeTimer = 0;
+    this.chargeStartBuffer = 0;
+    this.releaseBuffer = 0;
 
-    const choices = this.rollSkillChoices(3, []);
-    if (choices.length === 0) {
+    while (this.pendingLevelUps > 0) {
+      this.pendingLevelUps -= 1;
+      const choices = this.rollSkillChoices(3, []);
+      if (choices.length > 0) {
+        this.audio.playLevelUp();
+        this.vibrate('light');
+        this.skillDraft = {
+          choices,
+          rerolled: false,
+          fromLevel: Math.max(2, p.level - this.pendingLevelUps),
+        };
+        this.phase = 'SKILL_DRAFT';
+        return true;
+      }
       // All skills maxed -> grant spirit stones instead!
       this.stonesEarnedThisRun += 12;
       this.spawnFloatingText(p.x, p.y - 26, '+12 灵石（万法圆满）', '#ffd463', 14);
-      return;
     }
 
-    this.audio.playLevelUp();
-    this.vibrate('light');
-    this.skillDraft = {
-      choices,
-      rerolled: false,
-      fromLevel: p.level,
-    };
-    this.phase = 'SKILL_DRAFT';
+    if (this.pendingWaveAdvance) {
+      this.pendingWaveAdvance = false;
+      this.enterWave(this.waveNumber + 1);
+    }
+    return false;
   }
 
   private rollSkillChoices(count: number, exclude: SkillId[]): SkillId[] {
@@ -2165,6 +2481,15 @@ export class GameEngine {
     this.phase = 'PLAYING';
     this.player.invulnFrames = Math.max(this.player.invulnFrames, 35);
     this.spawnFloatingText(this.player.x, this.player.y - 30, `习得「${def.name}」`, def.accent, 15);
+
+    if (this.pendingWaveAdvance) {
+      if (this.pendingLevelUps > 0) {
+        this.openPendingSkillDraft();
+      } else {
+        this.pendingWaveAdvance = false;
+        this.enterWave(this.waveNumber + 1);
+      }
+    }
   }
 
   private damagePlayer(fromX: number, fromY: number): void {
@@ -2257,14 +2582,16 @@ export class GameEngine {
 
   finalizeRun(victory: boolean): void {
     const gear = this.getGearStats();
+    const biomeCfg = BIOME_MAP[this.activeBiome];
     const waveBonus = this.waveNumber * 5 + this.kills;
     const clearBonus = victory ? 40 : 0;
     const yieldMult =
-      1 +
-      this.skillRank('stone_magnet') * 0.25 +
-      this.metaLevel('jiyuan') * 0.15 +
-      gear.yieldPct;
-    const totalStones = Math.max(
+      (1 +
+        this.skillRank('stone_magnet') * 0.25 +
+        this.metaLevel('jiyuan') * 0.15 +
+        gear.yieldPct) *
+      biomeCfg.rewardMult;
+    let totalStones = Math.max(
       4,
       Math.round((this.stonesEarnedThisRun + Math.floor(waveBonus * 0.35) + clearBonus) * yieldMult),
     );
@@ -2272,8 +2599,20 @@ export class GameEngine {
       2,
       Math.round((this.ironEarnedThisRun + Math.floor(this.kills * 0.12) + 2) * yieldMult),
     );
-    const totalCrystal = Math.round(this.crystalEarnedThisRun * yieldMult);
-    const totalCore = this.coreEarnedThisRun;
+    let totalCrystal = Math.round(this.crystalEarnedThisRun * yieldMult);
+    let totalCore = this.coreEarnedThisRun;
+
+    const firstClear = this.saveManager.recordRun(
+      this.score,
+      this.waveNumber,
+      victory && this.mode === 'chapter1',
+      this.activeBiome,
+    );
+    if (firstClear) {
+      totalStones += biomeCfg.firstClearBonus.stones;
+      totalCrystal += biomeCfg.firstClearBonus.crystal;
+      totalCore += biomeCfg.firstClearBonus.core;
+    }
 
     this.saveManager.addSpiritStones(totalStones);
     this.saveManager.addMaterials({
@@ -2281,11 +2620,13 @@ export class GameEngine {
       crystal: totalCrystal,
       core: totalCore,
     });
-    this.saveManager.recordRun(this.score, this.waveNumber, victory && this.mode === 'chapter1');
+    this.saveManager.syncPowerRecord();
 
     this.runSummary = {
       victory,
       mode: this.mode,
+      biomeId: this.activeBiome,
+      firstClearBonusApplied: firstClear,
       score: this.score,
       wave: this.waveNumber,
       kills: this.kills,

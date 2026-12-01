@@ -1,3 +1,4 @@
+import { BIOME_LIST, type BiomeId } from '../config/biomes';
 import type { EnemyArchetypeId } from '../config/params';
 import type { PlatformAdapter, PlatformCanvas, PlatformImage } from '../platform/types';
 import type { BossState, Enemy, PlayerState } from './types';
@@ -51,6 +52,11 @@ export interface SpriteEntry {
   frames: number;
   frameWidth: number;
   frameHeight: number;
+}
+
+export interface BiomeAssetSet {
+  tile: PlatformImage | null;
+  props: [PlatformImage | null, PlatformImage | null];
 }
 
 /** Resolve keyframe index in `player.png` (0:idle_a, 1:idle_b, 2:charge, 3:release, 4:hit). */
@@ -115,6 +121,7 @@ const RETRY_DELAYS_MS = [600, 1400, 2800] as const;
 
 export class SpriteBank {
   private entries: Partial<Record<SpriteKey, SpriteEntry>> = {};
+  private biomeAssets: Partial<Record<BiomeId, BiomeAssetSet>> = {};
   private preloaded = false;
 
   preload(platform: PlatformAdapter): void {
@@ -122,37 +129,56 @@ export class SpriteBank {
     this.preloaded = true;
 
     for (const key of LOAD_ORDER) {
-      this.loadWithRetry(platform, key, 0);
-    }
-  }
-
-  private loadWithRetry(
-    platform: PlatformAdapter,
-    key: SpriteKey,
-    attempt: number,
-  ): void {
-    if (typeof platform.loadImage !== 'function') return;
-    const meta = SPRITE_META[key];
-
-    const scheduleRetry = () => {
-      if (attempt < RETRY_DELAYS_MS.length) {
-        setTimeout(() => this.loadWithRetry(platform, key, attempt + 1), RETRY_DELAYS_MS[attempt]);
-      }
-    };
-
-    void platform
-      .loadImage(meta.path)
-      .then((img) => {
-        if (!img || img.width <= 0 || img.height <= 0) {
-          scheduleRetry();
-          return;
-        }
+      const meta = SPRITE_META[key];
+      this.loadImageWithRetry(platform, meta.path, 0, (img) => {
         const multi = meta.frames > 1 && img.width >= img.height * meta.frames;
         const frames = multi ? meta.frames : 1;
         const frameWidth = multi ? Math.floor(img.width / meta.frames) : img.width;
         const frameHeight = img.height;
         const flashMask = this.buildFlashMask(platform, img);
         this.entries[key] = { image: img, flashMask, frames, frameWidth, frameHeight };
+      });
+    }
+
+    for (const biome of BIOME_LIST) {
+      const assetSet: BiomeAssetSet = { tile: null, props: [null, null] };
+      this.biomeAssets[biome.id] = assetSet;
+      this.loadImageWithRetry(platform, biome.tilePath, 0, (img) => {
+        assetSet.tile = img;
+      });
+      biome.propPaths.forEach((propPath, idx) => {
+        this.loadImageWithRetry(platform, propPath, 0, (img) => {
+          assetSet.props[idx as 0 | 1] = img;
+        });
+      });
+    }
+  }
+
+  private loadImageWithRetry(
+    platform: PlatformAdapter,
+    path: string,
+    attempt: number,
+    onLoaded: (img: PlatformImage) => void,
+  ): void {
+    if (typeof platform.loadImage !== 'function') return;
+
+    const scheduleRetry = () => {
+      if (attempt < RETRY_DELAYS_MS.length) {
+        setTimeout(
+          () => this.loadImageWithRetry(platform, path, attempt + 1, onLoaded),
+          RETRY_DELAYS_MS[attempt],
+        );
+      }
+    };
+
+    void platform
+      .loadImage(path)
+      .then((img) => {
+        if (!img || img.width <= 0 || img.height <= 0) {
+          scheduleRetry();
+          return;
+        }
+        onLoaded(img);
       })
       .catch(() => {
         scheduleRetry();
@@ -161,6 +187,10 @@ export class SpriteBank {
 
   get(key: SpriteKey): SpriteEntry | null {
     return this.entries[key] ?? null;
+  }
+
+  getBiomeAssets(id: BiomeId): BiomeAssetSet {
+    return this.biomeAssets[id] ?? { tile: null, props: [null, null] };
   }
 
   private buildFlashMask(

@@ -1,4 +1,5 @@
 import { SECT_RIVALS, computePowerBreakdown } from '../config/artifacts';
+import { BIOME_MAP } from '../config/biomes';
 import { META_UPGRADES, getMetaUpgradeCost } from '../config/metaUpgrades';
 import { SKILL_MAP } from '../config/skills';
 import type { GameEngine } from './engine';
@@ -150,6 +151,45 @@ export class UiRenderer {
 
     // Bottom navigation bar: 炼器坊 / 仙器图鉴 / 灵根修炼 / 排行榜
     const btnY = height - safeBottom - 56;
+    const selY = btnY - (save.endlessUnlocked ? 92 : 46);
+    const biomeCfg = BIOME_MAP[save.selectedBiome];
+    const isCleared = Boolean(save.clearedBiomes[biomeCfg.id]);
+    const clearedCount = Object.values(save.clearedBiomes).filter(Boolean).length;
+
+    this.addButton(ctx, engine, 'biome_prev', { x: 18, y: selY, w: 38, h: 38 }, '◀', {
+      fontSize: 13,
+      stroke: biomeCfg.borderColor,
+    });
+    const centerRect: Rect = { x: 62, y: selY, w: width - 124, h: 38 };
+    drawRoundRect(
+      ctx,
+      centerRect,
+      10,
+      'rgba(18, 18, 24, 0.88)',
+      biomeCfg.borderColor,
+      1.4,
+    );
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = biomeCfg.borderColor;
+    ctx.font = 'bold 12px "PingFang SC", "Microsoft YaHei", sans-serif';
+    ctx.fillText(
+      `[${biomeCfg.elementTag}] ${biomeCfg.name}${isCleared ? ' ✓已破' : ''}`,
+      centerRect.x + centerRect.w / 2,
+      centerRect.y + 13,
+    );
+    ctx.fillStyle = 'rgba(229, 212, 178, 0.72)';
+    ctx.font = '10px "PingFang SC", sans-serif';
+    ctx.fillText(
+      `推荐:${biomeCfg.recommendRealm} · 收益${biomeCfg.rewardMult.toFixed(2).replace(/0$/, '')}x (${clearedCount}/5境)`,
+      centerRect.x + centerRect.w / 2,
+      centerRect.y + 28,
+    );
+    this.addButton(ctx, engine, 'biome_next', { x: width - 56, y: selY, w: 38, h: 38 }, '▶', {
+      fontSize: 13,
+      stroke: biomeCfg.borderColor,
+    });
+
     if (save.endlessUnlocked) {
       this.addButton(
         ctx,
@@ -212,8 +252,9 @@ export class UiRenderer {
   }
 
   private drawGameplayHud(ctx: CanvasRenderingContext2D, engine: GameEngine): void {
-    const { width, safeTop, capsuleLeft, capsuleBottom } = engine.viewport;
+    const { width, height, safeTop, safeBottom, capsuleLeft, capsuleBottom } = engine.viewport;
     const p = engine.player;
+    const biomeCfg = BIOME_MAP[engine.activeBiome];
 
     // Left: HP pips + shield
     let hx = 18;
@@ -234,12 +275,12 @@ export class UiRenderer {
       ctx.fillText(`金钟x${p.shield}`, hx + p.maxHp * 18 + 4, hy + 4);
     }
 
-    // Left row 2: Wave & Score
+    // Left row 2: Biome, Wave & Score
     ctx.textAlign = 'left';
     ctx.fillStyle = '#e8dcc2';
     ctx.font = 'bold 13px "PingFang SC", "Microsoft YaHei", sans-serif';
     ctx.fillText(
-      `第${engine.waveNumber}波  ·  分 ${engine.score}`,
+      `${biomeCfg.shortName} · 第${engine.waveNumber}波  ·  分 ${engine.score}`,
       18,
       safeTop + 38,
     );
@@ -248,8 +289,14 @@ export class UiRenderer {
     const barW = Math.max(120, capsuleLeft - 28);
     ctx.fillStyle = 'rgba(255, 255, 255, 0.1)';
     ctx.fillRect(18, safeTop + 46, barW, 4);
-    ctx.fillStyle = '#59d2b0';
+    ctx.fillStyle = engine.pendingLevelUps > 0 ? '#ffd463' : '#59d2b0';
     ctx.fillRect(18, safeTop + 46, barW * Math.min(1, p.xp / Math.max(1, p.xpToNext)), 4);
+
+    if (engine.playerInSpring && engine.phase === 'PLAYING') {
+      ctx.fillStyle = '#6ce6c1';
+      ctx.font = 'bold 11px "PingFang SC", sans-serif';
+      ctx.fillText('聚灵泉眼 · 聚气 +45%', 18, safeTop + 62);
+    }
 
     // Pause button placed safely below WeChat capsule
     const pauseY = Math.max(safeTop + 8, capsuleBottom + 4);
@@ -258,6 +305,24 @@ export class UiRenderer {
       this.addButton(ctx, engine, 'pause', { x: pauseX, y: pauseY, w: 44, h: 36 }, '停', {
         fontSize: 13,
       });
+
+      // Zero-interrupt banked level-up badge (player can tap any time or auto-opens between waves)
+      if (engine.pendingLevelUps > 0) {
+        this.addButton(
+          ctx,
+          engine,
+          'open_skill_draft',
+          { x: width - 120, y: height - safeBottom - 68, w: 104, h: 46 },
+          `悟道 +${engine.pendingLevelUps}`,
+          {
+            fontSize: 13,
+            subLabel: '点选功法·波间自弹',
+            fill: 'rgba(68, 46, 15, 0.94)',
+            stroke: '#ffd463',
+            textColor: '#ffd463',
+          },
+        );
+      }
     }
 
     // Wave banner announcement
@@ -446,10 +511,13 @@ export class UiRenderer {
     ctx.font = `bold ${compact ? 23 : 26}px serif`;
     ctx.fillText(s.victory ? '伏魔圆满!' : '历劫归来', width / 2, card.y + (compact ? 36 : 44));
 
-    ctx.fillStyle = 'rgba(232, 220, 194, 0.78)';
+    const biomeCfg = BIOME_MAP[s.biomeId];
+    ctx.fillStyle = s.firstClearBonusApplied ? '#ffd463' : 'rgba(232, 220, 194, 0.78)';
     ctx.font = '13px "PingFang SC", sans-serif';
     ctx.fillText(
-      s.victory ? '已解锁「无尽渡劫」模式' : `止步于第 ${s.wave} 波`,
+      s.victory
+        ? `[${biomeCfg.elementTag}] ${biomeCfg.name} · ${s.firstClearBonusApplied ? '首次破境重赏!' : '已解锁「无尽渡劫」'}`
+        : `[${biomeCfg.elementTag}] ${biomeCfg.name} · 止步于第 ${s.wave} 波`,
       width / 2,
       card.y + (compact ? 60 : 72),
     );

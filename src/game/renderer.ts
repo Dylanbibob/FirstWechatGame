@@ -1,3 +1,4 @@
+import { BIOME_MAP, WORLD_CONFIG } from '../config/biomes';
 import { BOSS_CONFIG, ENEMY_ARCHETYPES, TUNING } from '../config/params';
 import type { PlatformCanvas } from '../platform/types';
 import type { GameEngine } from './engine';
@@ -15,7 +16,7 @@ const BAGUA_TRIGRAMS = ['☰', '☱', '☲', '☳', '☴', '☵', '☶', '☷'];
 
 export class WorldRenderer {
   private sprites: SpriteBank | null;
-  private backdropCanvas: PlatformCanvas | null = null;
+  private titleCompassCanvas: PlatformCanvas | null = null;
   private cachedW = 0;
   private cachedH = 0;
   private cachedDpr = 0;
@@ -24,24 +25,55 @@ export class WorldRenderer {
     this.sprites = sprites;
   }
 
+  private isInView(
+    x: number,
+    y: number,
+    margin: number,
+    camX: number,
+    camY: number,
+    vw: number,
+    vh: number,
+  ): boolean {
+    return (
+      x + margin >= camX &&
+      x - margin <= camX + vw &&
+      y + margin >= camY &&
+      y - margin <= camY + vh
+    );
+  }
+
   render(ctx: CanvasRenderingContext2D, engine: GameEngine): void {
     const { width, height, dpr } = engine.viewport;
     const nowSec = engine.platform.now() * 0.001;
+    const isTitle =
+      engine.phase === 'TITLE_PLAYABLE' || engine.phase === 'TRANSITION_TO_PLAY';
+    const biomeCfg = BIOME_MAP[engine.activeBiome];
 
     ctx.save();
-    // 1. Xuan-ink arena backdrop (cached offscreen to avoid per-frame gradient + Unicode text rasterization)
-    this.drawBackdrop(ctx, engine, width, height, dpr, nowSec);
+    // Base arena clear in active biome tone
+    ctx.fillStyle = biomeCfg.fallbackBg;
+    ctx.fillRect(0, 0, width, height);
 
-    // Apply directional Sakurai camera shake (#103)
-    ctx.translate(engine.shakeX, engine.shakeY);
+    const cam = engine.camera;
+    const camX = isTitle ? 0 : cam.x;
+    const camY = isTitle ? 0 : cam.y;
 
-    // 2. Title Seal when on playable title screen
-    if (engine.phase === 'TITLE_PLAYABLE' || engine.phase === 'TRANSITION_TO_PLAY') {
+    // World-space transform (camera + directional screen shake)
+    ctx.save();
+    ctx.translate(engine.shakeX - camX, engine.shakeY - camY);
+
+    // 1. Tiled seamless biome ground + world perimeter + Bagua altar
+    this.drawWorldFloor(ctx, engine, width, height, dpr, camX, camY, isTitle, nowSec);
+
+    if (isTitle) {
       this.drawTitleSeal(ctx, engine);
+    } else {
+      this.drawWorldProps(ctx, engine, camX, camY, width, height);
+      this.drawWorldEvents(ctx, engine, camX, camY, width, height, nowSec);
     }
 
     // 3. Pickups & Decoys
-    this.drawPickups(ctx, engine, nowSec);
+    this.drawPickups(ctx, engine, nowSec, camX, camY, width, height);
     this.drawDecoys(ctx, engine, nowSec);
 
     // 4. Charge Resonance Ring (under player & enemies)
@@ -51,29 +83,44 @@ export class WorldRenderer {
 
     // 5. Shockwaves & ink smoke (behind characters)
     this.drawShockwaves(ctx, engine);
-    this.drawParticles(ctx, engine, 'smoke');
+    this.drawParticles(ctx, engine, 'smoke', camX, camY, width, height);
 
     // 6. Enemies & Boss
     for (const e of engine.enemies) {
-      this.drawEnemy(ctx, engine, e, nowSec);
+      if (this.isInView(e.x, e.y, e.radius + 45, camX, camY, width, height)) {
+        this.drawEnemy(ctx, engine, e, nowSec);
+      }
     }
     if (engine.boss.active) {
       this.drawBoss(ctx, engine, nowSec);
     }
 
     // 7. Bullets & Homing Needles
-    this.drawBullets(ctx, engine);
+    this.drawBullets(ctx, engine, camX, camY, width, height);
     this.drawNeedles(ctx, engine);
 
     // 8. Hit-marks (#130) & sparks BEFORE player so player stays crisp (#035)
     this.drawHitMarks(ctx, engine);
-    this.drawParticles(ctx, engine, 'spark');
+    this.drawParticles(ctx, engine, 'spark', camX, camY, width, height);
 
     // 9. Player Xianxia Cultivator (#035 always clearly visible)
     this.drawPlayer(ctx, engine, nowSec);
 
     // 10. Floating combo / callout text
     this.drawFloatingTexts(ctx, engine);
+
+    ctx.restore(); // End world-space camera transform
+
+    // Screen-space tactical overlays
+    if (!isTitle) {
+      if (engine.boss.active) {
+        this.drawBossHudBar(ctx, engine);
+      }
+      if (engine.phase === 'PLAYING') {
+        this.drawOffscreenIndicators(ctx, engine, camX, camY, width, height);
+        this.drawMiniMap(ctx, engine);
+      }
+    }
 
     // 11. Screen flash alternating light/dark (#221)
     if (engine.screenFlashFrames > 0) {
@@ -89,22 +136,23 @@ export class WorldRenderer {
     ctx.restore();
   }
 
-  private ensureBackdropCache(
+  private ensureCompassCache(
     engine: GameEngine,
     w: number,
     h: number,
     dpr: number,
   ): PlatformCanvas | null {
     if (
-      this.backdropCanvas &&
+      this.titleCompassCanvas &&
       this.cachedW === w &&
       this.cachedH === h &&
       this.cachedDpr === dpr
     ) {
-      return this.backdropCanvas;
+      return this.titleCompassCanvas;
     }
 
-    const offscreen = engine.platform.createOffscreenCanvas?.(w * dpr, h * dpr) ?? null;
+    const size = Math.round(Math.min(w, h) * 0.84);
+    const offscreen = engine.platform.createOffscreenCanvas?.(size * dpr, size * dpr) ?? null;
     if (!offscreen || offscreen === engine.platform.getMainCanvas()) {
       return null;
     }
@@ -113,107 +161,152 @@ export class WorldRenderer {
 
     octx.save();
     octx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    this.paintStaticBackdrop(octx, w, h);
-    octx.restore();
+    const cx = size * 0.5;
+    const cy = size * 0.5;
+    const baseR = size * 0.43;
 
-    this.backdropCanvas = offscreen;
-    this.cachedW = w;
-    this.cachedH = h;
-    this.cachedDpr = dpr;
-    return this.backdropCanvas;
-  }
+    octx.translate(cx, cy);
+    octx.strokeStyle = 'rgba(216, 179, 102, 0.14)';
+    octx.lineWidth = 1.4;
+    octx.beginPath();
+    octx.arc(0, 0, baseR, 0, Math.PI * 2);
+    octx.stroke();
 
-  private paintStaticBackdrop(ctx: CanvasRenderingContext2D, w: number, h: number): void {
-    const grad = ctx.createRadialGradient(
-      w * 0.5,
-      h * 0.44,
-      30,
-      w * 0.5,
-      h * 0.5,
-      Math.max(w, h) * 0.72,
-    );
-    grad.addColorStop(0, '#1d1b18');
-    grad.addColorStop(0.6, '#131316');
-    grad.addColorStop(1, '#0b0b0e');
-    ctx.fillStyle = grad;
-    ctx.fillRect(0, 0, w, h);
+    octx.beginPath();
+    octx.arc(0, 0, baseR * 0.62, 0, Math.PI * 2);
+    octx.stroke();
 
-    const cx = w * 0.5;
-    const cy = h * 0.52;
-    const baseR = Math.min(w, h) * 0.36;
-
-    ctx.save();
-    ctx.translate(cx, cy);
-    ctx.strokeStyle = 'rgba(216, 179, 102, 0.065)';
-    ctx.lineWidth = 1.2;
-
-    ctx.beginPath();
-    ctx.arc(0, 0, baseR, 0, Math.PI * 2);
-    ctx.stroke();
-
-    ctx.beginPath();
-    ctx.arc(0, 0, baseR * 0.62, 0, Math.PI * 2);
-    ctx.stroke();
-
-    ctx.beginPath();
+    octx.beginPath();
     for (let i = 0; i < 8; i++) {
       const a = (i / 8) * Math.PI * 2;
-      ctx.moveTo(Math.cos(a) * baseR * 0.62, Math.sin(a) * baseR * 0.62);
-      ctx.lineTo(Math.cos(a) * baseR, Math.sin(a) * baseR);
+      octx.moveTo(Math.cos(a) * baseR * 0.62, Math.sin(a) * baseR * 0.62);
+      octx.lineTo(Math.cos(a) * baseR, Math.sin(a) * baseR);
     }
-    ctx.stroke();
+    octx.stroke();
 
-    ctx.fillStyle = 'rgba(216, 179, 102, 0.08)';
-    ctx.font = '14px serif';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
+    octx.fillStyle = 'rgba(216, 179, 102, 0.18)';
+    octx.font = '14px serif';
+    octx.textAlign = 'center';
+    octx.textBaseline = 'middle';
     for (let i = 0; i < 8; i++) {
       const a = (i / 8) * Math.PI * 2 + Math.PI / 8;
-      ctx.fillText(
+      octx.fillText(
         BAGUA_TRIGRAMS[i],
         Math.cos(a) * baseR * 0.82,
         Math.sin(a) * baseR * 0.82,
       );
     }
-    ctx.restore();
+    octx.restore();
 
-    const pad = TUNING.arenaPadding;
-    ctx.strokeStyle = 'rgba(216, 179, 102, 0.14)';
-    ctx.lineWidth = 1.5;
-    ctx.strokeRect(pad, pad + 42, w - pad * 2, h - pad * 2 - 42);
+    this.titleCompassCanvas = offscreen;
+    this.cachedW = w;
+    this.cachedH = h;
+    this.cachedDpr = dpr;
+    return this.titleCompassCanvas;
   }
 
-  private drawBackdrop(
+  private drawWorldFloor(
     ctx: CanvasRenderingContext2D,
     engine: GameEngine,
-    w: number,
-    h: number,
+    vw: number,
+    vh: number,
     dpr: number,
+    camX: number,
+    camY: number,
+    isTitle: boolean,
     nowSec: number,
   ): void {
-    const cached = this.ensureBackdropCache(engine, w, h, dpr);
-    if (cached) {
-      ctx.drawImage(cached as unknown as CanvasImageSource, 0, 0, w, h);
+    const biomeCfg = BIOME_MAP[engine.activeBiome];
+    const assets = this.sprites?.getBiomeAssets(engine.activeBiome);
+    const tile = assets?.tile ?? null;
+    const worldW = engine.camera.worldWidth;
+    const worldH = engine.camera.worldHeight;
+    const tileSize = WORLD_CONFIG.tileSize;
+
+    const minX = Math.max(0, Math.floor(camX - 24));
+    const minY = Math.max(0, Math.floor(camY - 24));
+    const maxX = Math.min(worldW, Math.ceil(camX + vw + 24));
+    const maxY = Math.min(worldH, Math.ceil(camY + vh + 24));
+
+    if (tile) {
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(0, 0, worldW, worldH);
+      ctx.clip();
+
+      const colStart = Math.max(0, Math.floor(minX / tileSize));
+      const colEnd = Math.floor(Math.max(0, maxX - 1) / tileSize);
+      const rowStart = Math.max(0, Math.floor(minY / tileSize));
+      const rowEnd = Math.floor(Math.max(0, maxY - 1) / tileSize);
+      for (let r = rowStart; r <= rowEnd; r++) {
+        for (let c = colStart; c <= colEnd; c++) {
+          ctx.drawImage(
+            tile as unknown as CanvasImageSource,
+            c * tileSize,
+            r * tileSize,
+            tileSize,
+            tileSize,
+          );
+        }
+      }
+      ctx.restore();
     } else {
-      ctx.fillStyle = '#131316';
-      ctx.fillRect(0, 0, w, h);
-      const pad = TUNING.arenaPadding;
-      ctx.strokeStyle = 'rgba(216, 179, 102, 0.14)';
-      ctx.lineWidth = 1.5;
-      ctx.strokeRect(pad, pad + 42, w - pad * 2, h - pad * 2 - 42);
+      ctx.fillStyle = biomeCfg.fallbackBg;
+      ctx.fillRect(0, 0, worldW, worldH);
     }
 
-    // Ultra-cheap 2-line rotating compass needle to preserve subtle living feel
-    const cx = w * 0.5;
-    const cy = h * 0.52;
-    const innerR = Math.min(w, h) * 0.22;
-    const ang = nowSec * 0.12;
-    ctx.strokeStyle = 'rgba(216, 179, 102, 0.055)';
-    ctx.lineWidth = 1;
-    ctx.beginPath();
-    ctx.moveTo(cx - Math.cos(ang) * innerR, cy - Math.sin(ang) * innerR);
-    ctx.lineTo(cx + Math.cos(ang) * innerR, cy + Math.sin(ang) * innerR);
-    ctx.stroke();
+    // Subtle stone grid fallback & Bagua compass altar
+    const altarX = isTitle ? vw * 0.5 : worldW * 0.5;
+    const altarY = isTitle ? vh * 0.52 : worldH * 0.5;
+    const compass = this.ensureCompassCache(engine, vw, vh, dpr);
+    const compassSize = Math.round(Math.min(vw, vh) * 0.84);
+    if (compass && this.isInView(altarX, altarY, compassSize, camX, camY, vw, vh)) {
+      ctx.drawImage(
+        compass as unknown as CanvasImageSource,
+        altarX - compassSize / 2,
+        altarY - compassSize / 2,
+        compassSize,
+        compassSize,
+      );
+    }
+
+    const innerR = Math.min(vw, vh) * 0.22;
+    if (this.isInView(altarX, altarY, innerR + 10, camX, camY, vw, vh)) {
+      const ang = nowSec * 0.12;
+      ctx.strokeStyle = 'rgba(216, 179, 102, 0.12)';
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.moveTo(altarX - Math.cos(ang) * innerR, altarY - Math.sin(ang) * innerR);
+      ctx.lineTo(altarX + Math.cos(ang) * innerR, altarY + Math.sin(ang) * innerR);
+      ctx.stroke();
+    }
+
+    if (isTitle) {
+      const pad = TUNING.arenaPadding;
+      ctx.strokeStyle = 'rgba(216, 179, 102, 0.16)';
+      ctx.lineWidth = 1.5;
+      ctx.strokeRect(pad, pad + 42, vw - pad * 2, vh - pad * 2 - 42);
+      ctx.fillStyle = 'rgba(8, 9, 12, 0.28)';
+      ctx.fillRect(0, 0, vw, vh);
+      return;
+    }
+
+    // World boundary glowing seal perimeter
+    const pad = WORLD_CONFIG.padding;
+    ctx.fillStyle = 'rgba(5, 6, 9, 0.56)';
+    ctx.fillRect(0, 0, worldW, pad);
+    ctx.fillRect(0, worldH - pad, worldW, pad);
+    ctx.fillRect(0, pad, pad, worldH - pad * 2);
+    ctx.fillRect(worldW - pad, pad, pad, worldH - pad * 2);
+
+    ctx.strokeStyle = biomeCfg.borderColor;
+    ctx.globalAlpha = 0.55;
+    ctx.lineWidth = 3;
+    ctx.strokeRect(pad, pad, worldW - pad * 2, worldH - pad * 2);
+    ctx.globalAlpha = 0.22;
+    ctx.lineWidth = 1.2;
+    ctx.strokeRect(pad - 6, pad - 6, worldW - (pad - 6) * 2, worldH - (pad - 6) * 2);
+    ctx.globalAlpha = 1;
   }
 
   private drawTitleSeal(ctx: CanvasRenderingContext2D, engine: GameEngine): void {
@@ -730,17 +823,143 @@ export class WorldRenderer {
     }
 
     ctx.restore();
+  }
 
-    // Boss HP & Stagger bars at top center below HUD
+  private drawWorldProps(
+    ctx: CanvasRenderingContext2D,
+    engine: GameEngine,
+    camX: number,
+    camY: number,
+    vw: number,
+    vh: number,
+  ): void {
+    const assets = this.sprites?.getBiomeAssets(engine.activeBiome);
+    for (const prop of engine.worldProps) {
+      if (!this.isInView(prop.x, prop.y, prop.size + 12, camX, camY, vw, vh)) continue;
+      // Soft grounding shadow ellipse
+      ctx.fillStyle = 'rgba(6, 7, 10, 0.45)';
+      ctx.beginPath();
+      ctx.ellipse(prop.x, prop.y + prop.size * 0.32, prop.size * 0.34, prop.size * 0.14, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      const img = assets?.props[prop.variant] ?? null;
+      if (img) {
+        ctx.save();
+        ctx.globalAlpha = 0.88;
+        ctx.drawImage(
+          img as unknown as CanvasImageSource,
+          prop.x - prop.size / 2,
+          prop.y - prop.size / 2,
+          prop.size,
+          prop.size,
+        );
+        ctx.restore();
+      } else {
+        ctx.fillStyle = 'rgba(54, 58, 68, 0.72)';
+        ctx.strokeStyle = 'rgba(216, 179, 102, 0.28)';
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.arc(prop.x, prop.y, prop.size * 0.28, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+      }
+    }
+  }
+
+  private drawWorldEvents(
+    ctx: CanvasRenderingContext2D,
+    engine: GameEngine,
+    camX: number,
+    camY: number,
+    vw: number,
+    vh: number,
+    nowSec: number,
+  ): void {
+    for (const ev of engine.worldEvents) {
+      if (!this.isInView(ev.x, ev.y, ev.radius + 24, camX, camY, vw, vh)) continue;
+      ctx.save();
+      ctx.translate(ev.x, ev.y);
+      if (ev.kind === 'spring') {
+        const pulse = 1 + Math.sin(nowSec * 3.4) * 0.05;
+        const r = ev.radius * pulse;
+        ctx.fillStyle = engine.playerInSpring
+          ? 'rgba(89, 210, 176, 0.22)'
+          : 'rgba(89, 210, 176, 0.11)';
+        ctx.beginPath();
+        ctx.arc(0, 0, r, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.strokeStyle = engine.playerInSpring ? '#6ce6c1' : 'rgba(89, 210, 176, 0.65)';
+        ctx.lineWidth = 2;
+        ctx.setLineDash([7, 5]);
+        ctx.beginPath();
+        ctx.arc(0, 0, r, nowSec * 0.6, nowSec * 0.6 + Math.PI * 2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        ctx.strokeStyle = 'rgba(176, 250, 232, 0.45)';
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.arc(0, 0, r * 0.62, 0, Math.PI * 2);
+        ctx.stroke();
+
+        ctx.fillStyle = '#9ef5dd';
+        ctx.font = 'bold 11px "PingFang SC", sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('聚灵泉', 0, -r - 9);
+      } else {
+        const flash = ev.hitFlashFrames > 0;
+        const r = ev.radius;
+        ctx.fillStyle = 'rgba(10, 8, 12, 0.6)';
+        ctx.beginPath();
+        ctx.ellipse(0, r * 0.55, r * 0.85, r * 0.35, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = flash ? '#ffffff' : '#632928';
+        ctx.strokeStyle = '#ffd463';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(0, -r);
+        ctx.lineTo(r * 0.88, -r * 0.25);
+        ctx.lineTo(r * 0.72, r * 0.72);
+        ctx.lineTo(-r * 0.72, r * 0.72);
+        ctx.lineTo(-r * 0.88, -r * 0.25);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = flash ? '#ffffff' : '#ff7b5c';
+        ctx.beginPath();
+        ctx.moveTo(0, -r * 0.72);
+        ctx.lineTo(r * 0.42, 0);
+        ctx.lineTo(0, r * 0.42);
+        ctx.lineTo(-r * 0.42, 0);
+        ctx.closePath();
+        ctx.fill();
+
+        ctx.fillStyle = '#ffd463';
+        ctx.font = 'bold 11px "PingFang SC", sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText(`赤晶矿 ${ev.hp}/${ev.maxHp}`, 0, -r - 10);
+      }
+      ctx.restore();
+    }
+  }
+
+  private drawBossHudBar(ctx: CanvasRenderingContext2D, engine: GameEngine): void {
+    const b = engine.boss;
     const barW = Math.min(260, engine.viewport.width - 70);
     const barX = (engine.viewport.width - barW) / 2;
-    const barY = engine.viewport.safeTop + 56;
+    const barY = engine.viewport.safeTop + 58;
 
     ctx.fillStyle = '#f2dfba';
     ctx.font = 'bold 12px "PingFang SC", "Microsoft YaHei", sans-serif';
     ctx.textAlign = 'center';
     ctx.fillText(
-      b.weakFrames > 0 ? `${BOSS_CONFIG.name} · 破防虚弱!` : `${BOSS_CONFIG.title} · ${BOSS_CONFIG.name}`,
+      b.weakFrames > 0
+        ? `${BOSS_CONFIG.name} · 破防虚弱!`
+        : `${BOSS_CONFIG.title} · ${BOSS_CONFIG.name}`,
       engine.viewport.width / 2,
       barY - 6,
     );
@@ -750,7 +969,6 @@ export class WorldRenderer {
     ctx.fillStyle = '#e04f62';
     ctx.fillRect(barX, barY, barW * Math.max(0, b.hp / b.maxHp), 8);
 
-    // Stagger gauge directly beneath HP
     ctx.fillStyle = 'rgba(0, 0, 0, 0.65)';
     ctx.fillRect(barX, barY + 10, barW, 4);
     ctx.fillStyle = b.weakFrames > 0 ? '#ffd463' : '#a985ff';
@@ -761,8 +979,129 @@ export class WorldRenderer {
     ctx.fillRect(barX, barY + 10, barW * Math.min(1, staggerRatio), 4);
   }
 
-  private drawBullets(ctx: CanvasRenderingContext2D, engine: GameEngine): void {
+  private drawOffscreenIndicators(
+    ctx: CanvasRenderingContext2D,
+    engine: GameEngine,
+    camX: number,
+    camY: number,
+    vw: number,
+    vh: number,
+  ): void {
+    const padX = 22;
+    const minY = engine.viewport.safeTop + 76;
+    const maxY = engine.viewport.height - engine.viewport.safeBottom - 28;
+    const cx = vw * 0.5;
+    const cy = vh * 0.5;
+
+    const drawMarker = (wx: number, wy: number, color: string, tag: string) => {
+      const sx = wx - camX;
+      const sy = wy - camY;
+      if (sx >= 14 && sx <= vw - 14 && sy >= minY - 12 && sy <= maxY + 12) return;
+      const ang = Math.atan2(sy - cy, sx - cx);
+      const px = Math.max(padX, Math.min(vw - padX, sx));
+      const py = Math.max(minY, Math.min(maxY, sy));
+
+      ctx.save();
+      ctx.translate(px, py);
+      ctx.rotate(ang);
+      ctx.fillStyle = color;
+      ctx.strokeStyle = '#0c0c10';
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      ctx.moveTo(8, 0);
+      ctx.lineTo(-5, -5);
+      ctx.lineTo(-5, 5);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+
+      ctx.fillStyle = color;
+      ctx.font = 'bold 10px "PingFang SC", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(tag, px, py + (py > cy ? -12 : 14));
+    };
+
+    if (engine.boss.active) {
+      drawMarker(engine.boss.x, engine.boss.y, '#eb6ad2', '魔尊');
+    }
+    for (const ev of engine.worldEvents) {
+      drawMarker(
+        ev.x,
+        ev.y,
+        ev.kind === 'spring' ? '#59d2b0' : '#ff7b5c',
+        ev.kind === 'spring' ? '泉' : '矿',
+      );
+    }
+  }
+
+  private drawMiniMap(ctx: CanvasRenderingContext2D, engine: GameEngine): void {
+    const { width, safeTop, capsuleBottom } = engine.viewport;
+    const mapW = 60;
+    const mapH = Math.round((mapW * engine.camera.worldHeight) / Math.max(1, engine.camera.worldWidth));
+    const mx = width - mapW - 14;
+    const my = Math.max(safeTop + 50, capsuleBottom + 44);
+    const sx = mapW / Math.max(1, engine.camera.worldWidth);
+    const sy = mapH / Math.max(1, engine.camera.worldHeight);
+    const biomeCfg = BIOME_MAP[engine.activeBiome];
+
+    ctx.save();
+    ctx.fillStyle = 'rgba(10, 11, 15, 0.72)';
+    ctx.strokeStyle = biomeCfg.borderColor;
+    ctx.lineWidth = 1;
+    ctx.fillRect(mx, my, mapW, mapH);
+    ctx.globalAlpha = 0.6;
+    ctx.strokeRect(mx, my, mapW, mapH);
+    ctx.globalAlpha = 1;
+
+    // Camera viewport window rectangle
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.35)';
+    ctx.lineWidth = 1;
+    ctx.strokeRect(
+      mx + engine.camera.x * sx,
+      my + engine.camera.y * sy,
+      width * sx,
+      engine.viewport.height * sy,
+    );
+
+    // Events
+    for (const ev of engine.worldEvents) {
+      ctx.fillStyle = ev.kind === 'spring' ? '#59d2b0' : '#ff7b5c';
+      ctx.fillRect(mx + ev.x * sx - 1.5, my + ev.y * sy - 1.5, 3, 3);
+    }
+
+    // Enemies
+    ctx.fillStyle = 'rgba(255, 92, 71, 0.85)';
+    for (const e of engine.enemies) {
+      ctx.fillRect(mx + e.x * sx - 1, my + e.y * sy - 1, 2, 2);
+    }
+
+    // Boss
+    if (engine.boss.active) {
+      ctx.fillStyle = '#eb6ad2';
+      ctx.beginPath();
+      ctx.arc(mx + engine.boss.x * sx, my + engine.boss.y * sy, 2.8, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Player
+    ctx.fillStyle = '#ffd463';
+    ctx.beginPath();
+    ctx.arc(mx + engine.player.x * sx, my + engine.player.y * sy, 2.6, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  private drawBullets(
+    ctx: CanvasRenderingContext2D,
+    engine: GameEngine,
+    camX: number,
+    camY: number,
+    vw: number,
+    vh: number,
+  ): void {
     for (const b of engine.bullets) {
+      if (!this.isInView(b.x, b.y, b.radius + 8, camX, camY, vw, vh)) continue;
       ctx.fillStyle = '#0d0c10';
       ctx.beginPath();
       ctx.arc(b.x, b.y, b.radius + 2, 0, Math.PI * 2);
@@ -796,8 +1135,13 @@ export class WorldRenderer {
     ctx: CanvasRenderingContext2D,
     engine: GameEngine,
     nowSec: number,
+    camX: number,
+    camY: number,
+    vw: number,
+    vh: number,
   ): void {
     for (const orb of engine.pickups) {
+      if (!this.isInView(orb.x, orb.y, 14, camX, camY, vw, vh)) continue;
       const r = 4.5 + Math.sin(nowSec * 9 + orb.x) * 0.8;
       ctx.fillStyle = orb.stones > 0 ? '#ffd463' : '#59d2b0';
       ctx.beginPath();
@@ -875,9 +1219,14 @@ export class WorldRenderer {
     ctx: CanvasRenderingContext2D,
     engine: GameEngine,
     stage: 'spark' | 'smoke',
+    camX: number,
+    camY: number,
+    vw: number,
+    vh: number,
   ): void {
     for (const pt of engine.particles) {
       if (pt.stage !== stage) continue;
+      if (!this.isInView(pt.x, pt.y, pt.size + 8, camX, camY, vw, vh)) continue;
       const alpha = pt.life / pt.maxLife;
       ctx.save();
       ctx.globalAlpha = stage === 'smoke' ? alpha * 0.65 : alpha;

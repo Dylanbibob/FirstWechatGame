@@ -42,6 +42,7 @@ if (existsSync(publicAssetsDir)) {
   copyDir(publicAssetsDir, join(outDir, 'assets'));
 }
 
+const biomeIds = ['land', 'sea', 'crypt', 'volcano', 'heaven'];
 const requiredFiles = [
   'game.js',
   'game.json',
@@ -54,6 +55,11 @@ const requiredFiles = [
   join('assets', 'sprites', 'enemy-bolt.png'),
   join('assets', 'sprites', 'enemy-wisp.png'),
   join('assets', 'sprites', 'boss-xuanming.png'),
+  ...biomeIds.map((b) => join('assets', 'biomes', `tile-${b}.jpg`)),
+  ...biomeIds.flatMap((b) => [
+    join('assets', 'biomes', `prop-${b}-a.png`),
+    join('assets', 'biomes', `prop-${b}-b.png`),
+  ]),
 ];
 
 for (const rel of requiredFiles) {

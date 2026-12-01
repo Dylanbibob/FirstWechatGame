@@ -23,13 +23,13 @@ export const TUNING = {
   chargeDurationSec: 1.25, // Time to reach 100% base charge
   overchargeGraceSec: 0.55, // Tension window above 100% before misfire
   minRingRadius: 34,
-  maxRingRadius: 158,
+  maxRingRadius: 134,
   lightThreshold: 0.35, // <35% = 轻破
   sweetSpotStart: 0.80, // 80%~100% = 天人合一
-  baseBlastDamage: 24,
-  lightDamageMult: 0.55,
+  baseBlastDamage: 22,
+  lightDamageMult: 0.45,
   midDamageMult: 1.0,
-  goldenDamageMult: 2.0,
+  goldenDamageMult: 2.05,
   misfireDamageMult: 0.38,
   misfireRadius: 64,
 
@@ -64,11 +64,23 @@ export const TUNING = {
 
   // Progression & Economy
   xpMagnetRadius: 88,
-  baseXpToLevel: 7,
-  xpPerLevelGrowth: 5,
+  baseXpToLevel: 20,
+  xpPerLevelGrowth: 14,
+  springChargeBonus: 0.45,
+  springRadius: 54,
+  oreRadius: 24,
   waveClearHealChance: false,
   transitionDurationSec: 0.45, // #244 fast transition from title seal shatter -> wave 1
 } as const;
+
+export function computeXpToNext(level: number): number {
+  const safeLv = Math.max(1, level);
+  return (
+    TUNING.baseXpToLevel +
+    (safeLv - 1) * TUNING.xpPerLevelGrowth +
+    Math.max(0, safeLv - 2) * (safeLv - 1) * 2
+  );
+}
 
 export type EnemyArchetypeId = 'moth' | 'feather' | 'iron' | 'bolt' | 'wisp';
 
@@ -89,7 +101,7 @@ export const ENEMY_ARCHETYPES: Record<EnemyArchetypeId, EnemyArchetypeConfig> = 
   moth: {
     id: 'moth',
     name: '墨煞',
-    hp: 18,
+    hp: 20,
     speed: 82,
     radius: 12,
     score: 25,
@@ -101,7 +113,7 @@ export const ENEMY_ARCHETYPES: Record<EnemyArchetypeId, EnemyArchetypeConfig> = 
   feather: {
     id: 'feather',
     name: '朱羽妖',
-    hp: 26,
+    hp: 32,
     speed: 58,
     radius: 13,
     score: 45,
@@ -113,7 +125,7 @@ export const ENEMY_ARCHETYPES: Record<EnemyArchetypeId, EnemyArchetypeConfig> = 
   iron: {
     id: 'iron',
     name: '铁甲妖',
-    hp: 74,
+    hp: 82,
     speed: 44,
     radius: 17,
     score: 85,
@@ -125,7 +137,7 @@ export const ENEMY_ARCHETYPES: Record<EnemyArchetypeId, EnemyArchetypeConfig> = 
   bolt: {
     id: 'bolt',
     name: '奔雷精',
-    hp: 32,
+    hp: 38,
     speed: 74,
     radius: 13,
     score: 60,
@@ -137,7 +149,7 @@ export const ENEMY_ARCHETYPES: Record<EnemyArchetypeId, EnemyArchetypeConfig> = 
   wisp: {
     id: 'wisp',
     name: '裂阵魅',
-    hp: 40,
+    hp: 46,
     speed: 50,
     radius: 14,
     score: 70,

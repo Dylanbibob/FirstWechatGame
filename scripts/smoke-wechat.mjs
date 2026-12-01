@@ -96,6 +96,12 @@ const mockWx = {
         } else if (String(val).includes('enemy-')) {
           this.width = 384;
           this.height = 128;
+        } else if (String(val).includes('tile-')) {
+          this.width = 256;
+          this.height = 256;
+        } else if (String(val).includes('prop-')) {
+          this.width = 128;
+          this.height = 128;
         }
         queueMicrotask(() => {
           imagesLoaded += 1;
@@ -237,10 +243,10 @@ for (let i = 0; i < 180; i++) {
 if (drawCalls < 500) {
   throw new Error(`Expected rich Canvas 2D draw calls, got only ${drawCalls}`);
 }
-if (imagesLoaded < 7) {
-  throw new Error(`Expected 7 combat character sprites to load via wx.createImage, got ${imagesLoaded}`);
+if (imagesLoaded < 22) {
+  throw new Error(`Expected 22 visual assets (7 sprite sheets + 5 biome tiles + 10 props) to load via wx.createImage, got ${imagesLoaded}`);
 }
 
 console.log(
-  `[smoke-wechat] PASS: DOM-less wx sandbox executed 255 frames cleanly (${drawCalls} Canvas 2D calls, ${imagesLoaded} sprites loaded).`,
+  `[smoke-wechat] PASS: DOM-less wx sandbox executed 255 frames cleanly (${drawCalls} Canvas 2D calls, ${imagesLoaded} assets loaded).`,
 );

@@ -277,22 +277,31 @@ describe('《灵阵破煞》核心引擎与樱井机制测试', () => {
     expect(engine.maxChain).toBeGreaterThanOrEqual(2);
   });
 
-  it('升级三选一功法与波次推进至妖王伏诛后解锁无尽渡劫', () => {
+  it('悟道暂存零打断：蓄力期间升级不弹窗，波间自动弹出并推进至妖王伏诛', () => {
     const { engine } = createTestEngine();
     engine.startNewRun('chapter1');
     engine.enemies = [];
+    engine.spawnCooldown = 999;
 
-    // Grant XP to trigger level up
+    // Grant XP while player is actively charging -> MUST NOT interrupt charge!
+    engine.player.charging = true;
+    engine.player.chargeRatio = 0.55;
     engine.pickups.push({
       x: engine.player.x,
       y: engine.player.y,
       vx: 0,
       vy: 0,
-      xp: 99,
+      xp: 65,
       stones: 2,
       lifeFrames: 100,
     });
     engine.stepFixed();
+    expect(engine.phase).toBe('PLAYING');
+    expect(engine.player.charging).toBe(true);
+    expect(engine.pendingLevelUps).toBeGreaterThanOrEqual(2);
+
+    // Manual trigger opens banked draft cleanly
+    expect(engine.openPendingSkillDraft()).toBe(true);
     expect(engine.phase).toBe('SKILL_DRAFT');
     expect(engine.skillDraft?.choices.length).toBe(3);
 
@@ -301,10 +310,15 @@ describe('《灵阵破煞》核心引擎与樱井机制测试', () => {
     expect(engine.phase).toBe('PLAYING');
     expect(engine.skillRank(chosen)).toBe(1);
 
-    // Advance to Wave 6 Boss directly
+    // Remaining banked level-up opens seamlessly when wave ends and advances to Wave 6 after pick
     engine.waveNumber = 5;
     engine.waveTimer = 0.01;
     engine.stepFixed();
+    expect(engine.phase).toBe('SKILL_DRAFT');
+    while (engine.phase === 'SKILL_DRAFT' && engine.skillDraft) {
+      engine.applySkillChoice(engine.skillDraft.choices[0]);
+    }
+    expect(engine.phase).toBe('PLAYING');
     expect(engine.waveNumber).toBe(6);
     expect(engine.boss.active).toBe(true);
 
@@ -319,6 +333,7 @@ describe('《灵阵破煞》核心引擎与樱井机制测试', () => {
     expect(engine.phase).toBe('RESULT');
     expect(engine.runSummary?.victory).toBe(true);
     expect(engine.saveManager.getData().endlessUnlocked).toBe(true);
+    expect(engine.saveManager.getData().clearedBiomes.land).toBe(true);
     expect(engine.saveManager.getData().spiritStones).toBeGreaterThan(0);
   });
 
