@@ -96,7 +96,7 @@ export class GameEngine {
   phaseBeforePause: GamePhase = 'PLAYING';
   activeBiome: BiomeId = 'land';
 
-  camera: CameraState = { x: 0, y: 0, worldWidth: 390, worldHeight: 844 };
+  camera: CameraState = { x: 0, y: 0, worldWidth: 390, worldHeight: 844, zoom: 1 };
   worldProps: WorldProp[] = [];
   worldEvents: WorldEventNode[] = [];
   playerInSpring = false;
@@ -142,11 +142,21 @@ export class GameEngine {
   pendingWaveAdvance = false;
   tribulation: TribulationState = {
     active: false,
+    mode: 'altar_wait',
     targetStage: 2,
     timerSec: 0,
     maxTimerSec: TRIBULATION_CONFIG.durationSec,
     strikeCooldownSec: 0,
     strikes: [],
+    altarX: 0,
+    altarY: 0,
+    altarRadius: TRIBULATION_CONFIG.altarRadius,
+    altarHoldSec: 0,
+    inAltarSec: 0,
+    successChance: TRIBULATION_CONFIG.baseSuccessByStage[2],
+    pityBonus: 0,
+    retryCooldownSec: 0,
+    goldenBurstsLanded: 0,
   };
   peakEvolutionStage: EvolutionStage = 1;
   tribulationsCleared = 0;
@@ -266,6 +276,7 @@ export class GameEngine {
         y: 0,
         worldWidth: metrics.width,
         worldHeight: metrics.height,
+        zoom: 1,
       };
       this.titleSeal.x = metrics.width / 2;
       this.titleSeal.y = metrics.height * 0.36;
@@ -299,11 +310,21 @@ export class GameEngine {
   private createEmptyTribulation(): TribulationState {
     return {
       active: false,
+      mode: 'altar_wait',
       targetStage: 2,
       timerSec: 0,
       maxTimerSec: TRIBULATION_CONFIG.durationSec,
       strikeCooldownSec: 0,
       strikes: [],
+      altarX: 0,
+      altarY: 0,
+      altarRadius: TRIBULATION_CONFIG.altarRadius,
+      altarHoldSec: 0,
+      inAltarSec: 0,
+      successChance: TRIBULATION_CONFIG.baseSuccessByStage[2],
+      pityBonus: 0,
+      retryCooldownSec: 0,
+      goldenBurstsLanded: 0,
     };
   }
 
@@ -368,6 +389,7 @@ export class GameEngine {
       y: 0,
       worldWidth: this.viewport.width,
       worldHeight: this.viewport.height,
+      zoom: 1,
     };
     const totalPower = computePowerBreakdown(this.saveManager.getData()).totalPower;
     const titleStage = getTitleAvatarStage(totalPower);
@@ -564,6 +586,7 @@ export class GameEngine {
       y: 0,
       worldWidth: WORLD_CONFIG.width,
       worldHeight: WORLD_CONFIG.height,
+      zoom: 1,
     };
     // Always begin each combat run from Stage 1 太初灵珠; high meta realms unlock faster tribulations!
     this.player = this.createFreshPlayer(1);
@@ -2559,11 +2582,21 @@ export class GameEngine {
     const stageCfg = EVOLUTION_MAP[targetStage];
     this.tribulation = {
       active: true,
+      mode: 'active',
       targetStage,
       timerSec: TRIBULATION_CONFIG.durationSec,
       maxTimerSec: TRIBULATION_CONFIG.durationSec,
       strikeCooldownSec: 1.0,
       strikes: [],
+      altarX: this.player.x,
+      altarY: this.player.y,
+      altarRadius: TRIBULATION_CONFIG.altarRadius,
+      altarHoldSec: 0,
+      inAltarSec: 0,
+      successChance: TRIBULATION_CONFIG.baseSuccessByStage[targetStage as 2 | 3 | 4],
+      pityBonus: 0,
+      retryCooldownSec: 0,
+      goldenBurstsLanded: 0,
     };
     this.spawnTribulationStrike();
     this.audio.playTribulationStart();

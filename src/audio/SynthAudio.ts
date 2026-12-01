@@ -234,4 +234,39 @@ export class SynthAudio {
     });
     this.tone('sine', 261.63, 130.81, 0.28, 0.16, 0);
   }
+
+  playAnvilClang(combo: number, tier: number): void {
+    const pitchBoost = Math.min(8, Math.max(0, combo)) * 34;
+    const tierMult = 1 + Math.max(0, tier) * 0.08;
+    const root = (440 + pitchBoost) * tierMult;
+    this.tone('square', root * 1.5, root * 0.9, 0.08, 0.14);
+    this.tone('triangle', root, root * 0.78, 0.16, 0.17);
+    this.tone('sine', root * 2.0, root * 1.98, 0.18, 0.07, 0.01);
+  }
+
+  playAnvilMegaCrit(): void {
+    this.tone('sawtooth', 240, 88, 0.24, 0.22);
+    this.tone('triangle', 659.25, 659.25, 0.22, 0.17, 0.02);
+    this.tone('sine', 1046.5, 1567.98, 0.36, 0.2, 0.06);
+    this.tone('triangle', 1318.5, 1318.5, 0.3, 0.14, 0.12);
+  }
+
+  playAnvilMutate(): void {
+    const notes = [523.25, 622.25, 783.99, 1174.66];
+    notes.forEach((f, i) => {
+      this.tone('sine', f, f * 1.08, 0.14, 0.13, i * 0.04);
+    });
+  }
+
+  playAnvilFrenzyIgnite(): void {
+    this.tone('sawtooth', 180, 520, 0.26, 0.18, 0);
+    this.tone('triangle', 783.99, 1046.5, 0.28, 0.18, 0.08);
+    this.tone('sine', 1567.98, 1567.98, 0.25, 0.12, 0.15);
+  }
+
+  playAnvilShatter(): void {
+    this.tone('sawtooth', 190, 50, 0.34, 0.25);
+    this.tone('square', 420, 68, 0.18, 0.15, 0.02);
+    this.tone('triangle', 110, 44, 0.28, 0.16, 0.05);
+  }
 }

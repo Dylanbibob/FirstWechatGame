@@ -105,6 +105,15 @@ const mockWx = {
         } else if (String(val).includes('skills-meta.png')) {
           this.width = 576;
           this.height = 288;
+        } else if (String(val).includes('variant-inlays.png')) {
+          this.width = 384;
+          this.height = 288;
+        } else if (String(val).includes('forge-tools.png')) {
+          this.width = 256;
+          this.height = 128;
+        } else if (String(val).includes('forge-relics.png')) {
+          this.width = 288;
+          this.height = 192;
         } else if (String(val).includes('player.png')) {
           this.width = 640;
           this.height = 128;
@@ -264,8 +273,8 @@ for (let i = 0; i < 180; i++) {
 if (drawCalls < 500) {
   throw new Error(`Expected rich Canvas 2D draw calls, got only ${drawCalls}`);
 }
-if (imagesLoaded < 30) {
-  throw new Error(`Expected 30 visual assets (10 sprite sheets + 5 atlases + 5 biome tiles + 10 props) to load via wx.createImage, got ${imagesLoaded}`);
+if (imagesLoaded < 33) {
+  throw new Error(`Expected 33 visual assets (10 sprite sheets + 8 atlases + 5 biome tiles + 10 props) to load via wx.createImage, got ${imagesLoaded}`);
 }
 
 console.log(

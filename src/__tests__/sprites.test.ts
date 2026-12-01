@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { SynthAudio } from '../audio/SynthAudio';
 import { ARTIFACT_DEFS } from '../config/artifacts';
+import { ARTIFACT_VARIANTS, FORGE_RELICS } from '../config/forgeTax';
 import { META_UPGRADES } from '../config/metaUpgrades';
 import { ENEMY_ARCHETYPES } from '../config/params';
 import { SKILL_DEFS } from '../config/skills';
@@ -9,10 +10,13 @@ import {
   ARCHETYPE_TO_SPRITE,
   ARTIFACT_INDEX,
   ATLAS_META,
+  FORGE_RELIC_INDEX,
+  FORGE_TOOL_INDEX,
   META_INDEX,
   SKILL_INDEX,
   SPRITE_META,
   SpriteBank,
+  VARIANT_INLAY_INDEX,
   resolveBossFrame,
   resolveEnemyFrame,
   resolvePlayerFrame,
@@ -358,7 +362,7 @@ describe('角色静态关键帧雪碧图与状态映射测试', () => {
     }
   });
 
-  it('SpriteBank 加载 5 套界面与世界实体图集并对齐 15 法宝 / 12 功法 / 6 灵根索引', async () => {
+  it('SpriteBank 加载 8 套界面与世界实体图集并对齐法宝 / 功法 / 灵根 / 奇变 / 仙具索引', async () => {
     expect(ARTIFACT_DEFS.map((d) => ARTIFACT_INDEX[d.id])).toEqual(
       ARTIFACT_DEFS.map((_, i) => i),
     );
@@ -366,6 +370,13 @@ describe('角色静态关键帧雪碧图与状态映射测试', () => {
       SKILL_DEFS.map((_, i) => i),
     );
     expect(META_UPGRADES.map((d) => META_INDEX[d.id])).toEqual([12, 13, 14, 15, 16, 17]);
+    expect(ARTIFACT_VARIANTS.map((v) => VARIANT_INLAY_INDEX[v.id])).toEqual(
+      ARTIFACT_VARIANTS.map((_, i) => i),
+    );
+    expect(FORGE_RELICS.map((r) => FORGE_RELIC_INDEX[r.id])).toEqual(
+      FORGE_RELICS.map((_, i) => i),
+    );
+    expect(FORGE_TOOL_INDEX).toEqual({ hammer: 0, anvil: 1 });
 
     const { adapter } = createSpriteTestPlatform({
       [ATLAS_META.world_objects.path]: { w: 768, h: 128 },
@@ -373,6 +384,9 @@ describe('角色静态关键帧雪碧图与状态映射测试', () => {
       [ATLAS_META.materials.path]: { w: 480, h: 96 },
       [ATLAS_META.artifacts.path]: { w: 480, h: 288 },
       [ATLAS_META.skills_meta.path]: { w: 576, h: 288 },
+      [ATLAS_META.variant_inlays.path]: { w: 384, h: 288 },
+      [ATLAS_META.forge_tools.path]: { w: 256, h: 128 },
+      [ATLAS_META.forge_relics.path]: { w: 288, h: 192 },
     });
 
     const bank = new SpriteBank();
@@ -389,15 +403,40 @@ describe('角色静态关键帧雪碧图与状态映射测试', () => {
     expect(ff?.cols).toBe(3);
     expect(ff?.cellWidth).toBe(128);
 
+    const mat = bank.getAtlas('materials');
+    expect(mat?.cols).toBe(5);
+    expect(mat?.cellWidth).toBe(96);
+
     const art = bank.getAtlas('artifacts');
     expect(art?.cols).toBe(5);
     expect(art?.rows).toBe(3);
     expect(art?.cellWidth).toBe(96);
     expect(art?.cellHeight).toBe(96);
+    expect(art?.flashMask).not.toBeNull();
 
     const sm = bank.getAtlas('skills_meta');
     expect(sm?.cols).toBe(6);
     expect(sm?.rows).toBe(3);
     expect(sm?.cellWidth).toBe(96);
+
+    const vi = bank.getAtlas('variant_inlays');
+    expect(vi?.cols).toBe(4);
+    expect(vi?.rows).toBe(3);
+    expect(vi?.cellWidth).toBe(96);
+    expect(vi?.cellHeight).toBe(96);
+    expect(vi?.flashMask).not.toBeNull();
+
+    const ft = bank.getAtlas('forge_tools');
+    expect(ft?.cols).toBe(2);
+    expect(ft?.rows).toBe(1);
+    expect(ft?.cellWidth).toBe(128);
+    expect(ft?.cellHeight).toBe(128);
+    expect(ft?.flashMask).not.toBeNull();
+
+    const fr = bank.getAtlas('forge_relics');
+    expect(fr?.cols).toBe(3);
+    expect(fr?.rows).toBe(2);
+    expect(fr?.cellWidth).toBe(96);
+    expect(fr?.cellHeight).toBe(96);
   });
 });

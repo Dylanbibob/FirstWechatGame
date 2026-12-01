@@ -17,6 +17,7 @@ import {
   type FurnaceRecipe,
   type FurnaceTierId,
 } from '../config/artifacts';
+import { ARTIFACT_VARIANT_MAP, type ArtifactVariantId } from '../config/forgeTax';
 import type { ForgeOutcome, SaveData } from './types';
 
 export interface ArtifactCombatStats {
@@ -34,6 +35,31 @@ export interface ArtifactCombatStats {
   yieldPct: number;
   magnetPct: number;
   hitCounterBlast: boolean;
+  tribulationBonus: number;
+}
+
+function applyVariantStats(
+  stats: ArtifactCombatStats,
+  variantId: ArtifactVariantId | null | undefined,
+): void {
+  if (!variantId) return;
+  const v = ARTIFACT_VARIANT_MAP[variantId];
+  if (!v) return;
+  if (v.blastPct) stats.blastPct += v.blastPct;
+  if (v.chargePct) stats.chargePct += v.chargePct;
+  if (v.movePct) stats.movePct += v.movePct;
+  if (v.chargeMobilityBonus) stats.chargeMobilityBonus += v.chargeMobilityBonus;
+  if (v.hpBonus) stats.hpBonus += v.hpBonus;
+  if (v.waveShield) stats.waveShield += v.waveShield;
+  if (v.sweetSpotShift) stats.sweetSpotShift += v.sweetSpotShift;
+  if (v.critBonus) stats.critBonus += v.critBonus;
+  if (v.chainRadiusPct) stats.chainRadiusPct += v.chainRadiusPct;
+  if (v.burstSwords) stats.burstSwords += v.burstSwords;
+  if (v.staggerPct) stats.staggerPct += v.staggerPct;
+  if (v.yieldPct) stats.yieldPct += v.yieldPct;
+  if (v.magnetPct) stats.magnetPct += v.magnetPct;
+  if (v.hitCounterBlast) stats.hitCounterBlast = true;
+  if (v.tribulationBonus) stats.tribulationBonus += v.tribulationBonus;
 }
 
 export function getArtifactCombatStats(save: SaveData): ArtifactCombatStats {
@@ -52,6 +78,7 @@ export function getArtifactCombatStats(save: SaveData): ArtifactCombatStats {
     yieldPct: 0,
     magnetPct: 0,
     hitCounterBlast: false,
+    tribulationBonus: 0,
   };
 
   const slots: ArtifactSlot[] = ['disk', 'robe', 'orb'];
@@ -85,6 +112,11 @@ export function getArtifactCombatStats(save: SaveData): ArtifactCombatStats {
       if (af.critBonus) stats.critBonus += af.critBonus;
       if (af.yieldPct) stats.yieldPct += af.yieldPct;
       if (af.hpBonus) stats.hpBonus += af.hpBonus;
+    }
+
+    applyVariantStats(stats, owned.variant);
+    if (owned.secondaryVariant && owned.secondaryVariant !== owned.variant) {
+      applyVariantStats(stats, owned.secondaryVariant);
     }
   }
 

@@ -72,7 +72,7 @@ function createMockPlatform(initialRaw?: string): {
 }
 
 describe('《灵阵破煞》炼器坊、仙器图鉴与战力系统测试', () => {
-  it('v1 旧存档向后兼容迁移为 v3，保留灵石记录、赠送初始阵盘并初始化五境进度', () => {
+  it('v1 旧存档向后兼容迁移为 v4，保留灵石记录、赠送初始阵盘并初始化五境进度', () => {
     const legacyV1 = JSON.stringify({
       version: 1,
       spiritStones: 120,
@@ -87,7 +87,7 @@ describe('《灵阵破煞》炼器坊、仙器图鉴与战力系统测试', () =
     const { adapter } = createMockPlatform(legacyV1);
     const save = new SaveManager(adapter).getData();
 
-    expect(save.version).toBe(3);
+    expect(save.version).toBe(4);
     expect(save.spiritStones).toBe(120);
     expect(save.bestScore).toBe(3400);
     expect(save.endlessUnlocked).toBe(true);
@@ -96,6 +96,7 @@ describe('《灵阵破煞》炼器坊、仙器图鉴与战力系统测试', () =
     expect(save.materials.iron).toBeGreaterThanOrEqual(6);
     expect(save.selectedBiome).toBe('land');
     expect(save.clearedBiomes.land).toBe(true);
+    expect(save.tutorial.completed).toBe(true);
   });
 
   it('开炉铸器：炸炉返还玄铁并累积保底，满 100 保底必成且收录图鉴', () => {

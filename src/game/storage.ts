@@ -1,14 +1,32 @@
-import { computePowerBreakdown } from '../config/artifacts';
+import { computePowerBreakdown, type OwnedArtifact } from '../config/artifacts';
 import { BIOME_MAP, type BiomeId } from '../config/biomes';
+import {
+  ARTIFACT_VARIANT_MAP,
+  FORGE_RELIC_MAP,
+  MAX_ANVIL_LEVEL,
+  rollTributeOrder,
+  type ArtifactVariantId,
+  type ForgeRelicId,
+} from '../config/forgeTax';
 import type { MetaUpgradeId } from '../config/metaUpgrades';
 import type { PlatformAdapter } from '../platform/types';
-import type { MaterialsBag, SaveData } from './types';
+import type { MaterialsBag, SaveData, TributeOrderState, TutorialProgress } from './types';
 
 const STORAGE_KEY = 'lingzhen_posha_save_v1';
 
+function createDefaultTutorial(completed = false): TutorialProgress {
+  return {
+    completed,
+    moved: completed,
+    charged: completed,
+    goldenReleased: completed,
+    forgeVisited: completed,
+  };
+}
+
 export function createDefaultSave(): SaveData {
   const base: SaveData = {
-    version: 3,
+    version: 4,
     spiritStones: 20,
     bestScore: 0,
     bestWave: 0,
@@ -34,7 +52,7 @@ export function createDefaultSave(): SaveData {
       charms: 1,
     },
     ownedArtifacts: {
-      disk_bamboo: { id: 'disk_bamboo', level: 0, affix: null },
+      disk_bamboo: { id: 'disk_bamboo', level: 0, affix: null, variant: null, secondaryVariant: null },
     },
     equipped: {
       disk: 'disk_bamboo',
@@ -47,6 +65,12 @@ export function createDefaultSave(): SaveData {
     claimedMilestones: [],
     craftPity: 0,
     temperPity: 0,
+    tutorial: createDefaultTutorial(false),
+    tributePoints: 0,
+    unlockedForgeRelics: [],
+    equippedForgeRelics: [],
+    unlockedVariants: {},
+    tributeOrder: rollTributeOrder(() => 0, 0),
   };
   base.bestPower = computePowerBreakdown(base).totalPower;
   return base;
@@ -81,10 +105,32 @@ export class SaveManager {
           }
         : { ...fallback.materials };
 
-      const ownedArtifacts =
+      const rawOwned =
         parsed.ownedArtifacts && Object.keys(parsed.ownedArtifacts).length > 0
-          ? { ...parsed.ownedArtifacts }
-          : { ...fallback.ownedArtifacts };
+          ? parsed.ownedArtifacts
+          : fallback.ownedArtifacts;
+      const ownedArtifacts: Record<string, OwnedArtifact> = {};
+      for (const [id, entry] of Object.entries(rawOwned)) {
+        if (!entry || typeof entry !== 'object') continue;
+        const primaryVar =
+          entry.variant && ARTIFACT_VARIANT_MAP[entry.variant] ? entry.variant : null;
+        const secondaryVar =
+          entry.secondaryVariant &&
+          entry.secondaryVariant !== primaryVar &&
+          ARTIFACT_VARIANT_MAP[entry.secondaryVariant]
+            ? entry.secondaryVariant
+            : null;
+        ownedArtifacts[id] = {
+          id: entry.id || id,
+          level: Math.max(0, Math.min(MAX_ANVIL_LEVEL, Number(entry.level) || 0)),
+          affix: entry.affix ?? null,
+          variant: primaryVar,
+          secondaryVariant: secondaryVar,
+        };
+      }
+      if (Object.keys(ownedArtifacts).length === 0) {
+        ownedArtifacts.disk_bamboo = { ...fallback.ownedArtifacts.disk_bamboo };
+      }
 
       const equipped = parsed.equipped
         ? {
@@ -112,11 +158,82 @@ export class SaveManager {
         clearedBiomes.land = true;
       }
 
+      const bestScore = Math.max(0, Number(parsed.bestScore) || 0);
+      const bestWave = Math.max(0, Number(parsed.bestWave) || 0);
+      const isPriorVersion = !parsed.version || parsed.version < 4;
+      const veteranMigrated = isPriorVersion && (bestScore > 0 || bestWave >= 2);
+
+      const tutorial: TutorialProgress = parsed.tutorial
+        ? {
+            completed: Boolean(parsed.tutorial.completed) || veteranMigrated,
+            moved: Boolean(parsed.tutorial.moved) || veteranMigrated,
+            charged: Boolean(parsed.tutorial.charged) || veteranMigrated,
+            goldenReleased: Boolean(parsed.tutorial.goldenReleased) || veteranMigrated,
+            forgeVisited: Boolean(parsed.tutorial.forgeVisited) || veteranMigrated,
+          }
+        : createDefaultTutorial(veteranMigrated);
+
+      const unlockedForgeRelics: ForgeRelicId[] = Array.isArray(parsed.unlockedForgeRelics)
+        ? Array.from(
+            new Set(
+              parsed.unlockedForgeRelics.filter(
+                (id): id is ForgeRelicId => typeof id === 'string' && Boolean(FORGE_RELIC_MAP[id as ForgeRelicId]),
+              ),
+            ),
+          )
+        : [];
+
+      const unlockedSet = new Set(unlockedForgeRelics);
+      const equippedForgeRelics: ForgeRelicId[] = Array.isArray(parsed.equippedForgeRelics)
+        ? Array.from(
+            new Set(
+              parsed.equippedForgeRelics.filter(
+                (id): id is ForgeRelicId => typeof id === 'string' && unlockedSet.has(id as ForgeRelicId),
+              ),
+            ),
+          )
+        : [];
+
+      const unlockedVariants: Partial<Record<ArtifactVariantId, boolean>> = {};
+      if (parsed.unlockedVariants && typeof parsed.unlockedVariants === 'object') {
+        for (const [vid, flag] of Object.entries(parsed.unlockedVariants)) {
+          if (flag && ARTIFACT_VARIANT_MAP[vid as ArtifactVariantId]) {
+            unlockedVariants[vid as ArtifactVariantId] = true;
+          }
+        }
+      }
+      for (const art of Object.values(ownedArtifacts)) {
+        if (art.variant) unlockedVariants[art.variant] = true;
+        if (art.secondaryVariant) unlockedVariants[art.secondaryVariant] = true;
+      }
+
+      const parsedOrder = parsed.tributeOrder as Partial<TributeOrderState> | undefined;
+      const tributeOrder: TributeOrderState =
+        parsedOrder &&
+        typeof parsedOrder.templateId === 'string' &&
+        typeof parsedOrder.title === 'string' &&
+        typeof parsedOrder.minLevel === 'number'
+          ? {
+              templateId: parsedOrder.templateId,
+              title: parsedOrder.title,
+              slot: parsedOrder.slot ?? 'any',
+              minLevel: Math.max(0, parsedOrder.minLevel),
+              requiredVariant:
+                parsedOrder.requiredVariant && ARTIFACT_VARIANT_MAP[parsedOrder.requiredVariant]
+                  ? parsedOrder.requiredVariant
+                  : null,
+              bonusTributePoints: Math.max(0, Number(parsedOrder.bonusTributePoints) || 0),
+              bonusStones: Math.max(0, Number(parsedOrder.bonusStones) || 0),
+              bonusCrystal: Math.max(0, Number(parsedOrder.bonusCrystal) || 0),
+              completedCount: Math.max(0, Number(parsedOrder.completedCount) || 0),
+            }
+          : rollTributeOrder(() => 0, 0);
+
       const migrated: SaveData = {
-        version: 3,
+        version: 4,
         spiritStones: Math.max(0, Number(parsed.spiritStones) || (isV1 ? fallback.spiritStones : 0)),
-        bestScore: Math.max(0, Number(parsed.bestScore) || 0),
-        bestWave: Math.max(0, Number(parsed.bestWave) || 0),
+        bestScore,
+        bestWave,
         bestPower: Math.max(0, Number(parsed.bestPower) || 0),
         chapter1Cleared: Boolean(parsed.chapter1Cleared),
         endlessUnlocked: Boolean(parsed.endlessUnlocked),
@@ -134,6 +251,12 @@ export class SaveManager {
           : [],
         craftPity: Math.max(0, Math.min(100, Number(parsed.craftPity) || 0)),
         temperPity: Math.max(0, Math.min(100, Number(parsed.temperPity) || 0)),
+        tutorial,
+        tributePoints: Math.max(0, Number(parsed.tributePoints) || 0),
+        unlockedForgeRelics,
+        equippedForgeRelics,
+        unlockedVariants,
+        tributeOrder,
       };
 
       const curPower = computePowerBreakdown(migrated).totalPower;

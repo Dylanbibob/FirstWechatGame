@@ -32,6 +32,7 @@ export const WORLD_CONFIG = {
   height: 1560,
   padding: 36,
   tileSize: 256,
+  combatCameraZoom: 1.24,
 } as const;
 
 export const BIOME_LIST: BiomeConfig[] = [

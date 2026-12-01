@@ -71,7 +71,7 @@ describe('大地图秘境、数值平衡与存档迁移测试', () => {
     }
   });
 
-  it('SaveData v2 向 v3 兼容迁移：保留原记录并回填 clearedBiomes.land', () => {
+  it('SaveData v2 向 v4 兼容迁移：保留原记录、回填 clearedBiomes.land 与教程状态', () => {
     const v2Json = JSON.stringify({
       version: 2,
       spiritStones: 88,
@@ -85,10 +85,12 @@ describe('大地图秘境、数值平衡与存档迁移测试', () => {
     const save = new SaveManager(adapter);
     const data = save.getData();
 
-    expect(data.version).toBe(3);
+    expect(data.version).toBe(4);
     expect(data.selectedBiome).toBe('land');
     expect(data.clearedBiomes.land).toBe(true);
     expect(data.spiritStones).toBe(88);
+    expect(data.tutorial.completed).toBe(true);
+    expect(WORLD_CONFIG.combatCameraZoom).toBe(1.24);
   });
 
   it('1280x1560 大地图镜头平滑跟随主角，且聚灵泉与赤晶灵矿交互生效', () => {

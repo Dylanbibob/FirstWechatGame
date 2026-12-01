@@ -1,5 +1,11 @@
 import { ARTIFACT_DEFS } from '../config/artifacts';
 import { BIOME_LIST, type BiomeId } from '../config/biomes';
+import {
+  ARTIFACT_VARIANTS,
+  FORGE_RELICS,
+  type ArtifactVariantId,
+  type ForgeRelicId,
+} from '../config/forgeTax';
 import { META_UPGRADES, type MetaUpgradeId } from '../config/metaUpgrades';
 import type { EnemyArchetypeId } from '../config/params';
 import { SKILL_DEFS, type SkillId } from '../config/skills';
@@ -11,7 +17,10 @@ export type AtlasKey =
   | 'forge_furnaces'
   | 'materials'
   | 'artifacts'
-  | 'skills_meta';
+  | 'skills_meta'
+  | 'variant_inlays'
+  | 'forge_tools'
+  | 'forge_relics';
 
 export interface AtlasMeta {
   path: string;
@@ -26,6 +35,9 @@ export const ATLAS_META: Record<AtlasKey, AtlasMeta> = {
   materials: { path: 'assets/ui/materials.png', cols: 5, rows: 1, cellSize: 96 },
   artifacts: { path: 'assets/ui/artifacts.png', cols: 5, rows: 3, cellSize: 96 },
   skills_meta: { path: 'assets/ui/skills-meta.png', cols: 6, rows: 3, cellSize: 96 },
+  variant_inlays: { path: 'assets/ui/variant-inlays.png', cols: 4, rows: 3, cellSize: 96 },
+  forge_tools: { path: 'assets/ui/forge-tools.png', cols: 2, rows: 1, cellSize: 128 },
+  forge_relics: { path: 'assets/ui/forge-relics.png', cols: 3, rows: 2, cellSize: 96 },
 };
 
 export interface AtlasEntry {
@@ -82,6 +94,27 @@ export const META_INDEX: Record<MetaUpgradeId, number> = META_UPGRADES.reduce(
     return acc;
   },
   {} as Record<MetaUpgradeId, number>,
+);
+
+export const VARIANT_INLAY_INDEX: Record<ArtifactVariantId, number> = ARTIFACT_VARIANTS.reduce(
+  (acc, def, idx) => {
+    acc[def.id] = idx;
+    return acc;
+  },
+  {} as Record<ArtifactVariantId, number>,
+);
+
+export const FORGE_TOOL_INDEX = {
+  hammer: 0,
+  anvil: 1,
+} as const;
+
+export const FORGE_RELIC_INDEX: Record<ForgeRelicId, number> = FORGE_RELICS.reduce(
+  (acc, def, idx) => {
+    acc[def.id] = idx;
+    return acc;
+  },
+  {} as Record<ForgeRelicId, number>,
 );
 
 export function drawAtlasIcon(
@@ -291,8 +324,12 @@ export class SpriteBank {
       this.loadImageWithRetry(platform, meta.path, 0, (img) => {
         const cellWidth = Math.max(1, Math.floor(img.width / meta.cols));
         const cellHeight = Math.max(1, Math.floor(img.height / meta.rows));
-        const flashMask =
-          atlasKey === 'world_objects' ? this.buildFlashMask(platform, img) : null;
+        const needsFlashMask =
+          atlasKey === 'world_objects' ||
+          atlasKey === 'artifacts' ||
+          atlasKey === 'variant_inlays' ||
+          atlasKey === 'forge_tools';
+        const flashMask = needsFlashMask ? this.buildFlashMask(platform, img) : null;
         this.atlases[atlasKey] = {
           image: img,
           flashMask,

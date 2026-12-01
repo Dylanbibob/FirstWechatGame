@@ -1,4 +1,5 @@
 import type { SaveData } from '../game/types';
+import { ARTIFACT_VARIANT_MAP, type ArtifactVariantId } from './forgeTax';
 
 export type ArtifactSlot = 'disk' | 'robe' | 'orb';
 export type ArtifactRarity = 'common' | 'spirit' | 'treasure' | 'immortal';
@@ -136,8 +137,10 @@ export interface ArtifactDef {
 
 export interface OwnedArtifact {
   id: string;
-  level: number; // 0..9
+  level: number; // 0..12
   affix: AwakenedAffixId | null;
+  variant?: ArtifactVariantId | null;
+  secondaryVariant?: ArtifactVariantId | null;
 }
 
 export const ARTIFACT_DEFS: ArtifactDef[] = [
@@ -504,9 +507,22 @@ export interface PowerBreakdown {
 export function getArtifactPower(owned: OwnedArtifact): number {
   const def = ARTIFACT_MAP[owned.id];
   if (!def) return 0;
-  const levelMult = 1 + owned.level * 0.24;
+  const clampedLv = Math.max(0, Math.min(12, owned.level));
+  const levelMult = 1 + clampedLv * 0.24;
   const affixBonus = owned.affix ? AWAKENED_AFFIXES[owned.affix].powerBonus : 0;
-  return Math.round(def.basePower * levelMult + affixBonus);
+  const primaryVariantBonus =
+    owned.variant && ARTIFACT_VARIANT_MAP[owned.variant]
+      ? ARTIFACT_VARIANT_MAP[owned.variant].powerBonus
+      : 0;
+  const secondaryVariantBonus =
+    owned.secondaryVariant &&
+    owned.secondaryVariant !== owned.variant &&
+    ARTIFACT_VARIANT_MAP[owned.secondaryVariant]
+      ? ARTIFACT_VARIANT_MAP[owned.secondaryVariant].powerBonus
+      : 0;
+  return Math.round(
+    def.basePower * levelMult + affixBonus + primaryVariantBonus + secondaryVariantBonus,
+  );
 }
 
 export function computePowerBreakdown(save: SaveData): PowerBreakdown {
@@ -531,6 +547,13 @@ export function computePowerBreakdown(save: SaveData): PowerBreakdown {
   for (const [id, unlocked] of Object.entries(save.codexUnlocked)) {
     if (unlocked && ARTIFACT_MAP[id]) {
       codexPower += ARTIFACT_MAP[id].codexPower;
+    }
+  }
+  if (save.unlockedVariants) {
+    for (const [vid, unlocked] of Object.entries(save.unlockedVariants)) {
+      if (unlocked && ARTIFACT_VARIANT_MAP[vid as ArtifactVariantId]) {
+        codexPower += 35;
+      }
     }
   }
   for (const ms of CODEX_MILESTONES) {

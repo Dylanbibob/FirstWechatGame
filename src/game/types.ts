@@ -1,4 +1,5 @@
 import type {
+  ArtifactRarity,
   ArtifactSlot,
   AwakenedAffixId,
   FurnaceTierId,
@@ -6,6 +7,11 @@ import type {
 } from '../config/artifacts';
 import type { BiomeId } from '../config/biomes';
 import type { EvolutionStage } from '../config/evolution';
+import type {
+  AnvilStrikeOutcomeType,
+  ArtifactVariantId,
+  ForgeRelicId,
+} from '../config/forgeTax';
 import type { EnemyArchetypeId } from '../config/params';
 import type { MetaUpgradeId } from '../config/metaUpgrades';
 import type { SkillId } from '../config/skills';
@@ -34,6 +40,26 @@ export interface MaterialsBag {
   charms: number; // 天工护炉符
 }
 
+export interface TutorialProgress {
+  completed: boolean;
+  moved: boolean;
+  charged: boolean;
+  goldenReleased: boolean;
+  forgeVisited: boolean;
+}
+
+export interface TributeOrderState {
+  templateId: string;
+  title: string;
+  slot: ArtifactSlot | 'any';
+  minLevel: number;
+  requiredVariant: ArtifactVariantId | null;
+  bonusTributePoints: number;
+  bonusStones: number;
+  bonusCrystal: number;
+  completedCount: number;
+}
+
 export interface SaveData {
   version: number;
   spiritStones: number;
@@ -54,6 +80,12 @@ export interface SaveData {
   claimedMilestones: number[];
   craftPity: number;
   temperPity: number;
+  tutorial: TutorialProgress;
+  tributePoints: number;
+  unlockedForgeRelics: ForgeRelicId[];
+  equippedForgeRelics: ForgeRelicId[];
+  unlockedVariants: Partial<Record<ArtifactVariantId, boolean>>;
+  tributeOrder: TributeOrderState;
 }
 
 export interface PlayerState {
@@ -275,6 +307,7 @@ export interface CameraState {
   y: number;
   worldWidth: number;
   worldHeight: number;
+  zoom: number;
 }
 
 export interface TribulationStrike {
@@ -287,13 +320,25 @@ export interface TribulationStrike {
   flashFrames: number;
 }
 
+export type TribulationMode = 'altar_wait' | 'active' | 'cooldown';
+
 export interface TribulationState {
   active: boolean;
+  mode: TribulationMode;
   targetStage: EvolutionStage;
   timerSec: number;
   maxTimerSec: number;
   strikeCooldownSec: number;
   strikes: TribulationStrike[];
+  altarX: number;
+  altarY: number;
+  altarRadius: number;
+  altarHoldSec: number;
+  inAltarSec: number;
+  successChance: number;
+  pityBonus: number;
+  retryCooldownSec: number;
+  goldenBurstsLanded: number;
 }
 
 export interface RunSummary {
@@ -357,4 +402,77 @@ export interface AdSimulationState {
   active: boolean;
   secondsLeft: number;
   placementLabel: string;
+}
+
+export interface TicketBoardEntry {
+  outcome: AnvilStrikeOutcomeType;
+  label: string;
+  color: string;
+  weight: number;
+  probability: number;
+}
+
+export interface AnvilStrikeResult {
+  strikeIndex: number;
+  outcome: AnvilStrikeOutcomeType;
+  fromLevel: number;
+  toLevel: number;
+  artifactIdBefore: string;
+  artifactIdAfter: string;
+  evolvedRarity: ArtifactRarity | null;
+  addedVariant: ArtifactVariantId | null;
+  frenzyTriggered: boolean;
+  phoenixRescued: boolean;
+  shattered: boolean;
+  refundedStones: number;
+  refundedIron: number;
+  headline: string;
+  subline: string;
+  combo: number;
+  valuationAfter: {
+    stones: number;
+    tributePoints: number;
+    orderMatched: boolean;
+  };
+}
+
+export interface AnvilSessionState {
+  active: boolean;
+  finished: boolean;
+  shattered: boolean;
+  cashedOut: boolean;
+  slot: ArtifactSlot;
+  furnaceId: FurnaceTierId;
+  artifactId: string;
+  baseRarity: ArtifactRarity;
+  level: number;
+  affix: AwakenedAffixId | null;
+  variant: ArtifactVariantId | null;
+  secondaryVariant: ArtifactVariantId | null;
+  strikesCount: number;
+  combo: number;
+  maxCombo: number;
+  heat: number;
+  frenzyStrikesLeft: number;
+  phoenixRescueUsed: boolean;
+  investedStones: number;
+  investedIron: number;
+  investedCrystal: number;
+  investedCore: number;
+  refundedStones: number;
+  refundedIron: number;
+  lastResult: AnvilStrikeResult | null;
+  history: AnvilStrikeResult[];
+}
+
+export interface AnvilVfxState {
+  hammerSwingTimer: number;
+  anvilFlashFrames: number;
+  anvilShakeX: number;
+  anvilShakeY: number;
+  frenzyPulsePhase: number;
+  calloutTimer: number;
+  calloutHeadline: string;
+  calloutSubline: string;
+  calloutColor: string;
 }
