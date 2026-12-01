@@ -79,6 +79,8 @@ export type EngineForgeView = Omit<GameEngine, 'forgeTab' | 'codexFilter'> & {
   anvilSession?: AnvilSessionState | null;
   anvilVfx?: AnvilVfxState;
   anvilStageFx?: AnvilStageFxState;
+  forgeNoticeText?: string;
+  forgeNoticeTimer?: number;
 };
 
 export type ButtonAddFn = (
@@ -616,6 +618,23 @@ export class ForgeUiRenderer {
         textColor: '#d7fff2',
       },
     );
+
+    if ((eng.forgeNoticeTimer ?? 0) > 0 && eng.forgeNoticeText) {
+      const noticeRect: Rect = { x: 24, y: footerY - 46, w: width - 48, h: 38 };
+      drawRoundRect(
+        ctx,
+        noticeRect,
+        19,
+        'rgba(28, 21, 18, 0.95)',
+        '#ff964f',
+        1.8,
+      );
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = '#ffd463';
+      ctx.font = 'bold 13.5px "PingFang SC", "Microsoft YaHei", sans-serif';
+      ctx.fillText(eng.forgeNoticeText, width / 2, noticeRect.y + noticeRect.h / 2, noticeRect.w - 20);
+    }
   }
 
   private drawCraftBody(

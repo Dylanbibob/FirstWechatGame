@@ -650,22 +650,26 @@ export class AnvilStageRenderer {
     const gap = 10;
 
     if (session.shattered) {
+      const hasNotice = Boolean(cashOutNotice);
       drawRoundRect(
         ctx,
         { x: 18, y: zoneY, w: width - 36, h: 42 },
         10,
         'rgba(62, 22, 20, 0.85)',
-        '#ff5d47',
+        hasNotice ? '#ffd463' : '#ff5d47',
         1.4,
       );
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillStyle = '#ffd4b8';
-      ctx.font = 'bold 14px "PingFang SC", sans-serif';
+      ctx.fillStyle = hasNotice ? '#ffd463' : '#ffd4b8';
+      ctx.font = 'bold 13.5px "PingFang SC", sans-serif';
       ctx.fillText(
-        `炸炉回炉返还：灵石+${session.refundedStones} · 玄铁+${session.refundedIron}`,
+        hasNotice
+          ? `${cashOutNotice}（返还 灵石+${session.refundedStones} · 玄铁+${session.refundedIron}）`
+          : `炸炉回炉返还：灵石+${session.refundedStones} · 玄铁+${session.refundedIron}`,
         width / 2,
         zoneY + 21,
+        width - 52,
       );
 
       const retryW = Math.floor((width - 36 - gap) * 0.6);
