@@ -29,11 +29,55 @@ export type AnvilStrikeOutcomeType =
   | 'success'
   | 'mutate'
   | 'steady'
+  | 'slip'
   | 'shatter';
 
 export type VariantAnimMode = 'bob' | 'pulse' | 'spin' | 'glint' | 'steam';
 
-export const MAX_ANVIL_LEVEL = 12;
+export const MAX_ANVIL_LEVEL = 200;
+
+export const DEFAULT_FRENZY_DURATION_SEC = 5.0;
+export const THUNDER_ANVIL_FRENZY_DURATION_SEC = 6.5;
+export const FRENZY_HAMMER_COOLDOWN_SEC = 0.06;
+export const NORMAL_HAMMER_COOLDOWN_SEC = 0.2;
+
+export type ForgeRealmId =
+  | 'mortal_iron'
+  | 'hundred_refined'
+  | 'spirit_pattern'
+  | 'mythril_treasure'
+  | 'violet_saint'
+  | 'primordial_immortal'
+  | 'taichu_divine';
+
+export interface ForgeRealmDef {
+  id: ForgeRealmId;
+  minLevel: number;
+  label: string;
+  color: string;
+  tributeMult: number;
+}
+
+export const FORGE_REALMS: ForgeRealmDef[] = [
+  { id: 'mortal_iron', minLevel: 0, label: '凡铁胚', color: '#b7b3a8', tributeMult: 1.0 },
+  { id: 'hundred_refined', minLevel: 20, label: '百炼钢', color: '#68d5e8', tributeMult: 1.35 },
+  { id: 'spirit_pattern', minLevel: 50, label: '灵纹器', color: '#59d2b0', tributeMult: 1.85 },
+  { id: 'mythril_treasure', minLevel: 90, label: '秘银宝', color: '#c28bff', tributeMult: 2.6 },
+  { id: 'violet_saint', minLevel: 135, label: '紫霄圣', color: '#ff964f', tributeMult: 3.6 },
+  { id: 'primordial_immortal', minLevel: 175, label: '鸿蒙仙', color: '#ffd463', tributeMult: 5.0 },
+  { id: 'taichu_divine', minLevel: 200, label: '太初神器', color: '#ff6b8b', tributeMult: 7.5 },
+];
+
+export function getForgeRealmForLevel(level: number): ForgeRealmDef {
+  const clamped = Math.max(0, Math.min(MAX_ANVIL_LEVEL, level));
+  let current = FORGE_REALMS[0];
+  for (const realm of FORGE_REALMS) {
+    if (clamped >= realm.minLevel) {
+      current = realm;
+    }
+  }
+  return current;
+}
 
 export interface ArtifactVariantDef {
   id: ArtifactVariantId;
@@ -349,8 +393,8 @@ export const FORGE_RELICS: ForgeRelicDef[] = [
     atlasIndex: 4,
     name: '奔雷神砧',
     cost: 70,
-    desc: '三昧狂热持续锤数延长至 4 锤（默认 3 锤），期间绝不炸炉',
-    flavorText: '雷光缠砧四锤连鸣，天劫都得排队等它打完再劈。',
+    desc: '狂暴打铁期持续时间延长至 6.5 秒（默认 5.0 秒），期间 0% 炸炉且极速连敲',
+    flavorText: '雷光缠砧狂暴延绵，天劫都得排队等它打完再劈。',
     accentColor: '#c28bff',
   },
   {
@@ -407,6 +451,11 @@ export const FORGE_CALLOUTS: {
       { headline: '蓄势待发！', subline: '这一锤专门用来压惊，下次必出好货！' },
       { headline: '千锤养气！', subline: '虽未破阶，器胚底子已经热得发红。' },
     ],
+    slip: [
+      { headline: '滑锤走火！', subline: '锤头打滑刮掉几道灵纹，幸好器胚没有炸毁！' },
+      { headline: '火候微泻！', subline: '手抖震散了几成灵气，品阶小退但底盘尚稳！' },
+      { headline: '刮花灵纹！', subline: '叮的一声偏了半寸，赶紧趁热稳住锤回来！' },
+    ],
     shatter: [
       { headline: '轰隆炸炉！', subline: '敲太嗨了！铁渣飞上房梁，连猫都吓秃了……' },
       { headline: '当场报废！', subline: '炉盖飞出二里地，天庭验货员连夜撤回订单！' },
@@ -437,12 +486,13 @@ export const FURNACE_BOARD_PRESETS: Record<FurnaceTierId, FurnaceBoardPreset> = 
     baseTributePoints: 8,
     baseTributeStones: 22,
     weights: {
-      mega_success: 7,
-      great_success: 16,
+      mega_success: 6,
+      great_success: 15,
       success: 36,
       mutate: 14,
-      steady: 17,
-      shatter: 10,
+      steady: 14,
+      slip: 8,
+      shatter: 7,
     },
   },
   crimson: {
@@ -452,12 +502,13 @@ export const FURNACE_BOARD_PRESETS: Record<FurnaceTierId, FurnaceBoardPreset> = 
     baseTributePoints: 15,
     baseTributeStones: 45,
     weights: {
-      mega_success: 11,
-      great_success: 20,
-      success: 30,
-      mutate: 18,
-      steady: 10,
-      shatter: 11,
+      mega_success: 10,
+      great_success: 19,
+      success: 31,
+      mutate: 17,
+      steady: 9,
+      slip: 7,
+      shatter: 7,
     },
   },
   celestial: {
@@ -467,12 +518,13 @@ export const FURNACE_BOARD_PRESETS: Record<FurnaceTierId, FurnaceBoardPreset> = 
     baseTributePoints: 26,
     baseTributeStones: 82,
     weights: {
-      mega_success: 15,
+      mega_success: 14,
       great_success: 22,
-      success: 25,
-      mutate: 20,
-      steady: 6,
-      shatter: 12,
+      success: 26,
+      mutate: 19,
+      steady: 5,
+      slip: 7,
+      shatter: 7,
     },
   },
 };
@@ -490,84 +542,104 @@ export interface TributeOrderTemplate {
 
 export const TRIBUTE_ORDER_TEMPLATES: TributeOrderTemplate[] = [
   {
-    id: 'order_disk_3',
-    title: '巡天司急购：任意 +3 及以上阵盘',
+    id: 'order_disk_15',
+    title: '巡天司急购：任意 +15 及以上阵盘',
     slot: 'disk',
-    minLevel: 3,
+    minLevel: 15,
     requiredVariant: null,
-    bonusTributePoints: 18,
-    bonusStones: 45,
-    bonusCrystal: 1,
-  },
-  {
-    id: 'order_robe_4',
-    title: '南天门安保处：+4 及以上护身道袍',
-    slot: 'robe',
-    minLevel: 4,
-    requiredVariant: null,
-    bonusTributePoints: 22,
+    bonusTributePoints: 20,
     bonusStones: 55,
     bonusCrystal: 1,
   },
   {
-    id: 'order_orb_5',
-    title: '太上丹房特采：+5 及以上聚灵仙珠',
-    slot: 'orb',
-    minLevel: 5,
+    id: 'order_robe_25',
+    title: '南天门安保处：+25 及以上百炼钢道袍',
+    slot: 'robe',
+    minLevel: 25,
     requiredVariant: null,
     bonusTributePoints: 28,
-    bonusStones: 70,
+    bonusStones: 80,
+    bonusCrystal: 1,
+  },
+  {
+    id: 'order_orb_50',
+    title: '太上丹房特采：+50 及以上灵纹聚灵珠',
+    slot: 'orb',
+    minLevel: 50,
+    requiredVariant: null,
+    bonusTributePoints: 42,
+    bonusStones: 120,
     bonusCrystal: 2,
   },
   {
     id: 'order_bbq',
-    title: '天庭夜宵摊：带【滋滋烤串】词条法宝',
+    title: '天庭夜宵摊：带【滋滋烤串】词条 +12 法宝',
     slot: 'any',
-    minLevel: 2,
+    minLevel: 12,
     requiredVariant: 'bbq_skewer',
-    bonusTributePoints: 26,
-    bonusStones: 60,
+    bonusTributePoints: 30,
+    bonusStones: 75,
     bonusCrystal: 1,
   },
   {
     id: 'order_hotpot',
-    title: '雷公私房订制：带【九宫火锅】词条法宝',
+    title: '雷公私房订制：带【九宫火锅】词条 +30 法宝',
     slot: 'any',
-    minLevel: 3,
+    minLevel: 30,
     requiredVariant: 'spicy_hotpot',
-    bonusTributePoints: 30,
-    bonusStones: 72,
+    bonusTributePoints: 45,
+    bonusStones: 110,
     bonusCrystal: 2,
   },
   {
     id: 'order_cone',
-    title: '基建司特批：带【渡劫路障】词条 +3 法宝',
+    title: '基建司特批：带【渡劫路障】词条 +50 法宝',
     slot: 'any',
-    minLevel: 3,
+    minLevel: 50,
     requiredVariant: 'traffic_cone',
-    bonusTributePoints: 36,
-    bonusStones: 90,
-    bonusCrystal: 2,
+    bonusTributePoints: 60,
+    bonusStones: 150,
+    bonusCrystal: 3,
   },
   {
     id: 'order_gatling',
-    title: '剑阁军备令：带【剑筒加特林】词条阵盘',
+    title: '剑阁军备令：带【剑筒加特林】词条 +40 阵盘',
     slot: 'disk',
-    minLevel: 3,
+    minLevel: 40,
     requiredVariant: 'gatling_swords',
-    bonusTributePoints: 38,
-    bonusStones: 95,
+    bonusTributePoints: 58,
+    bonusStones: 145,
     bonusCrystal: 2,
   },
   {
-    id: 'order_any_6',
-    title: '凌霄宝殿大典：任意 +6 宝品及以上法宝',
+    id: 'order_realm_90',
+    title: '秘银宝库采买：任意 +90 秘银宝及以上法宝',
     slot: 'any',
-    minLevel: 6,
+    minLevel: 90,
     requiredVariant: null,
-    bonusTributePoints: 42,
-    bonusStones: 110,
-    bonusCrystal: 3,
+    bonusTributePoints: 85,
+    bonusStones: 220,
+    bonusCrystal: 4,
+  },
+  {
+    id: 'order_realm_135',
+    title: '紫霄圣殿大典：任意 +135 紫霄圣及以上法宝',
+    slot: 'any',
+    minLevel: 135,
+    requiredVariant: null,
+    bonusTributePoints: 130,
+    bonusStones: 340,
+    bonusCrystal: 5,
+  },
+  {
+    id: 'order_realm_175',
+    title: '鸿蒙仙宫御诏：任意 +175 鸿蒙仙及以上法宝',
+    slot: 'any',
+    minLevel: 175,
+    requiredVariant: null,
+    bonusTributePoints: 200,
+    bonusStones: 520,
+    bonusCrystal: 7,
   },
 ];
 

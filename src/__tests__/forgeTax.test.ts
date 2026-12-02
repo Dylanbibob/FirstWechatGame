@@ -5,6 +5,7 @@ import {
   ARTIFACT_VARIANTS,
   ARTIFACT_VARIANT_MAP,
   FORGE_CALLOUTS,
+  FORGE_REALMS,
   FORGE_RELICS,
   FORGE_RELIC_MAP,
   FURNACE_BOARD_PRESETS,
@@ -20,6 +21,7 @@ import {
   computeTicketBoard,
   executeAnvilStrike,
   startAnvilSession,
+  tickAnvilFrenzy,
   unlockOrToggleForgeRelic,
 } from '../game/forgeSession';
 import { SaveManager, createDefaultSave } from '../game/storage';
@@ -84,8 +86,17 @@ function rollForOutcome(
 }
 
 describe('ForgeTax 炼器铁砧、奇变词条、仙具与 v4 迁移测试', () => {
-  it('配置表契约：12 奇变、6 炼器仙具、演进缩放与渡劫参数完整对齐', () => {
-    expect(MAX_ANVIL_LEVEL).toBe(12);
+  it('配置表契约：200 级锻造上限、7 大锻造境界、12 奇变、6 炼器仙具与渡劫参数完整对齐', () => {
+    expect(MAX_ANVIL_LEVEL).toBe(200);
+    expect(FORGE_REALMS.map((r) => [r.minLevel, r.label])).toEqual([
+      [0, '凡铁胚'],
+      [20, '百炼钢'],
+      [50, '灵纹器'],
+      [90, '秘银宝'],
+      [135, '紫霄圣'],
+      [175, '鸿蒙仙'],
+      [200, '太初神器'],
+    ]);
     expect(ARTIFACT_VARIANTS.length).toBe(12);
     expect(ARTIFACT_VARIANTS.map((v, _i) => [v.atlasIndex, v.id])).toEqual([
       [0, 'ufo_spaceship'],
@@ -193,7 +204,7 @@ describe('ForgeTax 炼器铁砧、奇变词条、仙具与 v4 迁移测试', () 
     const rulerShatter = rulerBoard.find((e) => e.outcome === 'shatter')!.probability;
     expect(rulerShatter).toBeLessThan(baseShatter);
 
-    // Build heat into Frenzy (3 strikes default, 4 with thunder_anvil)
+    // Build heat into Timed Wild Frenzy (5.0s default, 6.5s with thunder_anvil)
     expect(unlockOrToggleForgeRelic(save, 'blazing_charcoal').ok).toBe(true);
     expect(unlockOrToggleForgeRelic(save, 'thunder_anvil').ok).toBe(true);
 
@@ -207,7 +218,9 @@ describe('ForgeTax 炼器铁砧、奇变词条、仙具与 v4 迁移测试', () 
       if (res!.frenzyTriggered) frenzyTriggered = true;
     }
     expect(frenzyTriggered).toBe(true);
-    expect(session!.frenzyStrikesLeft).toBe(4);
+    expect(session!.frenzyDurationSec).toBe(6.5);
+    expect(session!.frenzyTimeLeftSec).toBe(6.5);
+    expect(session!.hammerCooldownSec).toBe(0.06);
 
     // During Frenzy, shatter weight & probability must be strictly 0!
     for (let i = 0; i < 4; i++) {
@@ -219,10 +232,22 @@ describe('ForgeTax 炼器铁砧、奇变词条、仙具与 v4 迁移测试', () 
       const roll = rollForOutcome(frenzyBoard, 'success');
       executeAnvilStrike(session!, save, () => roll);
     }
+    expect(session!.frenzyTimeLeftSec).toBeGreaterThan(0);
+
+    // Tick Wild Frenzy down to expiration
+    const midTick = tickAnvilFrenzy(session!, 3.0);
+    expect(midTick.inFrenzy).toBe(true);
+    expect(midTick.frenzyTimeLeftSec).toBeCloseTo(3.5, 4);
+    expect(midTick.hammerCooldownSec).toBe(0);
+
+    const endTick = tickAnvilFrenzy(session!, 3.6);
+    expect(endTick.inFrenzy).toBe(false);
+    expect(endTick.justEnded).toBe(true);
+    expect(session!.frenzyTimeLeftSec).toBe(0);
     expect(session!.frenzyStrikesLeft).toBe(0);
   });
 
-  it('铁砧进化：+3/+6/+9 沿槽位自动升品阶、双奇变词条、凤凰余烬救场与废铁炼金壶退款', () => {
+  it('铁砧进化：+20/+50/+90 沿槽位自动升品阶、双奇变词条、滑锤、凤凰余烬救场与废铁炼金壶退款', () => {
     const save = createDefaultSave();
     save.spiritStones = 500;
     save.materials = { iron: 50, crystal: 10, core: 5, charms: 2 };
@@ -233,30 +258,47 @@ describe('ForgeTax 炼器铁砧、奇变词条、仙具与 v4 迁移测试', () 
     const session = startAnvilSession(save, 'robe', 'mortal', () => 0)!;
     expect(ARTIFACT_MAP[session.artifactId].rarity).toBe('common');
 
-    // Strike to +3 -> spirit (robe_cloud)
-    for (let i = 0; i < 3; i++) {
+    // Reach +20 -> spirit (robe_cloud)
+    session.level = 19;
+    {
       const b = computeTicketBoard(session, save);
       executeAnvilStrike(session, save, () => rollForOutcome(b, 'success'));
     }
-    expect(session.level).toBe(3);
+    expect(session.level).toBe(20);
     expect(ARTIFACT_MAP[session.artifactId].rarity).toBe('spirit');
 
-    // Strike with mega_success (+3) -> +6 -> treasure
+    // Reach +50 -> treasure
+    session.level = 47;
     {
       const b = computeTicketBoard(session, save);
       executeAnvilStrike(session, save, () => rollForOutcome(b, 'mega_success'));
     }
-    expect(session.level).toBe(6);
+    expect(session.level).toBe(50);
     expect(ARTIFACT_MAP[session.artifactId].rarity).toBe('treasure');
 
-    // Strike with mega_success (+3) -> +9 -> immortal (robe_dragon)
+    // Reach +90 -> immortal (robe_dragon)
+    session.level = 87;
     {
       const b = computeTicketBoard(session, save);
       executeAnvilStrike(session, save, () => rollForOutcome(b, 'mega_success'));
     }
-    expect(session.level).toBe(9);
+    expect(session.level).toBe(90);
     expect(ARTIFACT_MAP[session.artifactId].rarity).toBe('immortal');
     expect(session.artifactId).toBe('robe_dragon');
+
+    // Slip outcome drops 1..3 levels without shattering
+    {
+      const b = computeTicketBoard(session, save);
+      const slipRoll = rollForOutcome(b, 'slip');
+      let c = 0;
+      const res = executeAnvilStrike(session, save, () => {
+        c += 1;
+        return c === 1 ? slipRoll : 0.5; // -2 levels
+      })!;
+      expect(res.outcome).toBe('slip');
+      expect(res.shattered).toBe(false);
+      expect(session.level).toBe(88);
+    }
 
     // Dual variant mutation -> primary then secondary
     for (let m = 0; m < 2; m++) {
@@ -274,14 +316,18 @@ describe('ForgeTax 炼器铁砧、奇变词条、仙具与 v4 迁移测试', () 
     expect(session.secondaryVariant).not.toBeNull();
     expect(session.secondaryVariant).not.toBe(session.variant);
 
+    // Ensure not in Wild Frenzy before testing normal shatter rescue & refund
+    tickAnvilFrenzy(session, 10);
+
     // First shatter rescued by phoenix_ash!
+    const levelBeforePhoenix = session.level;
     {
       const b = computeTicketBoard(session, save);
       const res = executeAnvilStrike(session, save, () => rollForOutcome(b, 'shatter'))!;
       expect(res.phoenixRescued).toBe(true);
       expect(res.shattered).toBe(false);
       expect(session.shattered).toBe(false);
-      expect(session.level).toBe(11);
+      expect(session.level).toBe(levelBeforePhoenix);
     }
 
     // Second shatter actually shatters & triggers scrap_alchemist refund

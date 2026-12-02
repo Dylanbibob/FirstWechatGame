@@ -89,17 +89,23 @@ export function getArtifactCombatStats(save: SaveData): ArtifactCombatStats {
     const def = ARTIFACT_MAP[id];
     if (!owned || !def) continue;
 
-    const scale = 1 + owned.level * 0.14;
+    const clampedLv = Math.max(0, Math.min(200, owned.level));
+    const scale = 1 + Math.log2(1 + clampedLv / 8) * 0.42;
     if (def.blastPct) stats.blastPct += def.blastPct * scale;
     if (def.chargePct) stats.chargePct += def.chargePct * scale;
     if (def.movePct) stats.movePct += def.movePct * scale;
     if (def.chargeMobilityBonus) stats.chargeMobilityBonus += def.chargeMobilityBonus;
-    if (def.hpBonus) stats.hpBonus += def.hpBonus + Math.floor(owned.level / 4);
-    if (def.waveShield) stats.waveShield += def.waveShield + (owned.level >= 7 ? 1 : 0);
+    if (def.hpBonus) stats.hpBonus += def.hpBonus + Math.floor(Math.log2(1 + clampedLv / 12));
+    if (def.waveShield) {
+      stats.waveShield += def.waveShield + (clampedLv >= 7 ? 1 : 0) + (clampedLv >= 90 ? 1 : 0);
+    }
     if (def.sweetSpotShift) stats.sweetSpotShift += def.sweetSpotShift;
-    if (def.critBonus) stats.critBonus += def.critBonus * (1 + owned.level * 0.08);
+    if (def.critBonus) stats.critBonus += def.critBonus * scale;
     if (def.chainRadiusPct) stats.chainRadiusPct += def.chainRadiusPct * scale;
-    if (def.burstSwords) stats.burstSwords += def.burstSwords + (owned.level >= 6 ? 1 : 0);
+    if (def.burstSwords) {
+      stats.burstSwords +=
+        def.burstSwords + (clampedLv >= 6 ? 1 : 0) + (clampedLv >= 90 ? 1 : 0);
+    }
     if (def.staggerPct) stats.staggerPct += def.staggerPct * scale;
     if (def.yieldPct) stats.yieldPct += def.yieldPct * scale;
     if (def.magnetPct) stats.magnetPct += def.magnetPct * scale;
