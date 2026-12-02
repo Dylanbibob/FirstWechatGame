@@ -922,7 +922,7 @@ export class WorldRenderer {
       heroSprite ?? this.sprites?.get(stageCfg.spriteKey) ?? this.sprites?.get('player');
     if (playerSprite) {
       const sz = heroSprite
-        ? TUNING.playerRadius * 4.4
+        ? TUNING.playerRadius * 4.8
         : TUNING.playerRadius * stageCfg.scaleVisual;
       this.drawSpriteFrame(
         ctx,

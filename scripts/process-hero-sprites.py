@@ -27,9 +27,9 @@ class HeroSpriteSpec:
 
 
 SPECS: tuple[HeroSpriteSpec, ...] = (
-    HeroSpriteSpec("teyoupu", "Te Youpu (Wall Tycoon)", "green"),
-    HeroSpriteSpec("matela", "Ma Tela (Starship Maniac)", "green"),
-    HeroSpriteSpec("kapibula", "Kapibula (Chill Capybara)", "green"),
+    HeroSpriteSpec("teyoupu", "Te Youpu (Wall Tycoon)", "magenta"),
+    HeroSpriteSpec("matela", "Ma Tela (Starship Maniac)", "magenta"),
+    HeroSpriteSpec("kapibula", "Kapibula (Chill Capybara)", "magenta"),
     HeroSpriteSpec("facai", "Fa Cai Jun (Mahjong God)", "magenta"),
     HeroSpriteSpec("manong", "Ma Nong Jun (Bug Summoner)", "magenta"),
 )
