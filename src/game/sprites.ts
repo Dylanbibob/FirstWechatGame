@@ -282,108 +282,215 @@ export function resolveBossFrame(
   return Math.floor(Math.max(0, nowSec) * 2.8) % 2;
 }
 
-const LOAD_ORDER: readonly SpriteKey[] = [
+const PRIORITY0_SPRITES: readonly SpriteKey[] = [
   'player_orb',
   'player',
-  'player_sword',
-  'player_immortal',
   'enemy_moth',
   'enemy_feather',
+];
+
+const PRIORITY1_SPRITES: readonly SpriteKey[] = [
   'enemy_iron',
   'enemy_bolt',
   'enemy_wisp',
   'boss_xuanming',
+  'player_sword',
+  'player_immortal',
 ];
 
-const RETRY_DELAYS_MS = [600, 1400, 2800] as const;
+const PRIORITY0_ATLASES: readonly AtlasKey[] = ['world_objects', 'materials'];
+const PRIORITY1_ATLASES: readonly AtlasKey[] = ['skills_meta', 'variant_inlays'];
+const PRIORITY2_ATLASES: readonly AtlasKey[] = [
+  'artifacts',
+  'forge_furnaces',
+  'forge_tools',
+  'forge_relics',
+];
+
+const RETRY_DELAYS_MS = [600, 1600, 3600] as const;
+const MAX_CONCURRENT = 4;
+
+interface QueuedLoadItem {
+  priority: number;
+  path: string;
+  attempt: number;
+  onLoaded: (img: PlatformImage) => void;
+}
 
 export class SpriteBank {
   private entries: Partial<Record<SpriteKey, SpriteEntry>> = {};
   private atlases: Partial<Record<AtlasKey, AtlasEntry>> = {};
   private biomeAssets: Partial<Record<BiomeId, BiomeAssetSet>> = {};
   private preloaded = false;
+  private platform: PlatformAdapter | null = null;
+  private startedSprites = new Set<SpriteKey>();
+  private startedAtlases = new Set<AtlasKey>();
+  private startedBiomes = new Set<BiomeId>();
+  private queue: QueuedLoadItem[] = [];
+  private inFlight = 0;
 
-  preload(platform: PlatformAdapter): void {
+  preload(platform: PlatformAdapter, initialBiome: BiomeId = 'land'): void {
     if (this.preloaded || typeof platform.loadImage !== 'function') return;
     this.preloaded = true;
+    this.platform = platform;
 
-    for (const key of LOAD_ORDER) {
-      const meta = SPRITE_META[key];
-      this.loadImageWithRetry(platform, meta.path, 0, (img) => {
-        const multi = meta.frames > 1 && img.width >= img.height * meta.frames;
-        const frames = multi ? meta.frames : 1;
-        const frameWidth = multi ? Math.floor(img.width / meta.frames) : img.width;
-        const frameHeight = img.height;
-        const flashMask = this.buildFlashMask(platform, img);
-        this.entries[key] = { image: img, flashMask, frames, frameWidth, frameHeight };
-      });
-    }
+    for (const key of PRIORITY0_SPRITES) this.loadSpriteKey(key, 0);
+    for (const atlasKey of PRIORITY0_ATLASES) this.loadAtlasKey(atlasKey, 0);
+    this.ensureBiomeLoaded(initialBiome, 0);
 
-    for (const atlasKey of Object.keys(ATLAS_META) as AtlasKey[]) {
-      const meta = ATLAS_META[atlasKey];
-      this.loadImageWithRetry(platform, meta.path, 0, (img) => {
-        const cellWidth = Math.max(1, Math.floor(img.width / meta.cols));
-        const cellHeight = Math.max(1, Math.floor(img.height / meta.rows));
-        const needsFlashMask =
-          atlasKey === 'world_objects' ||
-          atlasKey === 'artifacts' ||
-          atlasKey === 'variant_inlays' ||
-          atlasKey === 'forge_tools';
-        const flashMask = needsFlashMask ? this.buildFlashMask(platform, img) : null;
-        this.atlases[atlasKey] = {
-          image: img,
-          flashMask,
-          cols: meta.cols,
-          rows: meta.rows,
-          cellWidth,
-          cellHeight,
-        };
-      });
-    }
+    for (const key of PRIORITY1_SPRITES) this.loadSpriteKey(key, 1);
+    for (const atlasKey of PRIORITY1_ATLASES) this.loadAtlasKey(atlasKey, 1);
 
-    for (const biome of BIOME_LIST) {
-      const assetSet: BiomeAssetSet = { tile: null, props: [null, null] };
-      this.biomeAssets[biome.id] = assetSet;
-      this.loadImageWithRetry(platform, biome.tilePath, 0, (img) => {
-        assetSet.tile = img;
-      });
-      biome.propPaths.forEach((propPath, idx) => {
-        this.loadImageWithRetry(platform, propPath, 0, (img) => {
-          assetSet.props[idx as 0 | 1] = img;
-        });
-      });
+    for (const atlasKey of PRIORITY2_ATLASES) this.loadAtlasKey(atlasKey, 2);
+
+    if (platform.kind === 'wechat') {
+      for (const biome of BIOME_LIST) {
+        if (biome.id !== initialBiome) {
+          this.ensureBiomeLoaded(biome.id, 3);
+        }
+      }
     }
   }
 
-  private loadImageWithRetry(
-    platform: PlatformAdapter,
+  private loadSpriteKey(key: SpriteKey, priority: number): void {
+    if (this.startedSprites.has(key)) return;
+    this.startedSprites.add(key);
+    const meta = SPRITE_META[key];
+    this.enqueueLoad(priority, meta.path, 0, (img) => {
+      const multi = meta.frames > 1 && img.width >= img.height * meta.frames;
+      const frames = multi ? meta.frames : 1;
+      const frameWidth = multi ? Math.floor(img.width / meta.frames) : img.width;
+      const frameHeight = img.height;
+      const buildMask = () =>
+        this.platform ? this.buildFlashMask(this.platform, img) : null;
+      let cachedMask: PlatformCanvas | null | undefined;
+      this.entries[key] = {
+        image: img,
+        get flashMask(): PlatformCanvas | null {
+          if (cachedMask === undefined) {
+            cachedMask = buildMask();
+          }
+          return cachedMask;
+        },
+        frames,
+        frameWidth,
+        frameHeight,
+      };
+    });
+  }
+
+  private loadAtlasKey(atlasKey: AtlasKey, priority: number): void {
+    if (this.startedAtlases.has(atlasKey)) return;
+    this.startedAtlases.add(atlasKey);
+    const meta = ATLAS_META[atlasKey];
+    const needsFlashMask =
+      atlasKey === 'world_objects' ||
+      atlasKey === 'artifacts' ||
+      atlasKey === 'variant_inlays' ||
+      atlasKey === 'forge_tools';
+    this.enqueueLoad(priority, meta.path, 0, (img) => {
+      const cellWidth = Math.max(1, Math.floor(img.width / meta.cols));
+      const cellHeight = Math.max(1, Math.floor(img.height / meta.rows));
+      const buildMask = () =>
+        this.platform ? this.buildFlashMask(this.platform, img) : null;
+      let cachedMask: PlatformCanvas | null | undefined = needsFlashMask ? undefined : null;
+      this.atlases[atlasKey] = {
+        image: img,
+        get flashMask(): PlatformCanvas | null {
+          if (cachedMask === undefined) {
+            cachedMask = buildMask();
+          }
+          return cachedMask;
+        },
+        cols: meta.cols,
+        rows: meta.rows,
+        cellWidth,
+        cellHeight,
+      };
+    });
+  }
+
+  private ensureBiomeLoaded(id: BiomeId, priority: number): BiomeAssetSet {
+    let assetSet = this.biomeAssets[id];
+    if (!assetSet) {
+      assetSet = { tile: null, props: [null, null] };
+      this.biomeAssets[id] = assetSet;
+    }
+    if (this.platform && !this.startedBiomes.has(id)) {
+      const biome = BIOME_LIST.find((b) => b.id === id);
+      if (biome) {
+        this.startedBiomes.add(id);
+        this.enqueueLoad(priority, biome.tilePath, 0, (img) => {
+          assetSet!.tile = img;
+        });
+        biome.propPaths.forEach((propPath, idx) => {
+          this.enqueueLoad(priority, propPath, 0, (img) => {
+            assetSet!.props[idx as 0 | 1] = img;
+          });
+        });
+      }
+    }
+    return assetSet;
+  }
+
+  private enqueueLoad(
+    priority: number,
     path: string,
     attempt: number,
     onLoaded: (img: PlatformImage) => void,
   ): void {
-    if (typeof platform.loadImage !== 'function') return;
+    this.queue.push({ priority, path, attempt, onLoaded });
+    this.pumpQueue();
+  }
 
-    const scheduleRetry = () => {
-      if (attempt < RETRY_DELAYS_MS.length) {
-        setTimeout(
-          () => this.loadImageWithRetry(platform, path, attempt + 1, onLoaded),
-          RETRY_DELAYS_MS[attempt],
-        );
-      }
-    };
+  private pumpQueue(): void {
+    const platform = this.platform;
+    if (!platform || typeof platform.loadImage !== 'function') return;
 
-    void platform
-      .loadImage(path)
-      .then((img) => {
-        if (!img || img.width <= 0 || img.height <= 0) {
-          scheduleRetry();
-          return;
+    while (this.inFlight < MAX_CONCURRENT && this.queue.length > 0) {
+      let bestIdx = 0;
+      for (let i = 1; i < this.queue.length; i++) {
+        if (this.queue[i].priority < this.queue[bestIdx].priority) {
+          bestIdx = i;
         }
-        onLoaded(img);
-      })
-      .catch(() => {
-        scheduleRetry();
-      });
+      }
+      const [item] = this.queue.splice(bestIdx, 1);
+      this.inFlight += 1;
+
+      const scheduleRetry = () => {
+        if (item.attempt < RETRY_DELAYS_MS.length) {
+          const jitter =
+            platform.kind === 'browser' ? Math.floor(Math.random() * 400) : 0;
+          setTimeout(
+            () =>
+              this.enqueueLoad(
+                item.priority,
+                item.path,
+                item.attempt + 1,
+                item.onLoaded,
+              ),
+            RETRY_DELAYS_MS[item.attempt] + jitter,
+          );
+        }
+      };
+
+      void platform
+        .loadImage(item.path)
+        .then((img) => {
+          if (!img || img.width <= 0 || img.height <= 0) {
+            scheduleRetry();
+            return;
+          }
+          item.onLoaded(img);
+        })
+        .catch(() => {
+          scheduleRetry();
+        })
+        .finally(() => {
+          this.inFlight = Math.max(0, this.inFlight - 1);
+          this.pumpQueue();
+        });
+    }
   }
 
   get(key: SpriteKey): SpriteEntry | null {
@@ -395,7 +502,7 @@ export class SpriteBank {
   }
 
   getBiomeAssets(id: BiomeId): BiomeAssetSet {
-    return this.biomeAssets[id] ?? { tile: null, props: [null, null] };
+    return this.ensureBiomeLoaded(id, 0);
   }
 
   private buildFlashMask(

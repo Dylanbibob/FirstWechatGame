@@ -1045,16 +1045,26 @@ export class GameEngine {
       if (this.pointerDragAccum >= 8) {
         this.markTutorialMoved();
       }
-      if (this.hitStopFrames <= 0) {
-        const moveScale =
-          (this.player.charging
-            ? this.player.chargeRatio > 1
-              ? 0.56
-              : 0.78
-            : 1.0) * TUNING.dragSensitivity;
-        const zoom = this.phase === 'PLAYING' ? Math.max(0.5, this.camera.zoom || 1) : 1;
-        this.movePlayerBy((dx / zoom) * moveScale, (dy / zoom) * moveScale);
-      }
+      const moveScale =
+        (this.player.charging
+          ? this.player.chargeRatio > 1
+            ? 0.56
+            : 0.78
+          : 1.0) * TUNING.dragSensitivity;
+      const zoom = this.phase === 'PLAYING' ? Math.max(0.5, this.camera.zoom || 1) : 1;
+      this.movePlayerBy((dx / zoom) * moveScale, (dy / zoom) * moveScale);
+    }
+  }
+
+  resetPointerInput(): void {
+    this.pointerDown = false;
+    this.pressedButtonId = null;
+    this.chargeStartBuffer = 0;
+    this.releaseBuffer = 0;
+    if (this.player.charging) {
+      this.player.charging = false;
+      this.player.chargeRatio = 0;
+      this.player.overchargeTimer = 0;
     }
   }
 

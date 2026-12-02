@@ -64,6 +64,17 @@ jobs:
               (cd "/tmp/wt-$slug" && npm run typecheck && npm test && npm run build)
               mkdir -p "pages-dist/$slug"
               cp -r "/tmp/wt-$slug/dist/browser/." "pages-dist/$slug/"
+              node -e '
+                const fs = require("node:fs");
+                const htmlPath = "pages-dist/'"$slug"'/index.html";
+                let html = fs.readFileSync(htmlPath, "utf8");
+                html = html.replace("<meta charset=\"UTF-8\" />", "<meta charset=\"UTF-8\" />\n    <meta name=\"asset-base\" content=\"../\" />");
+                html = html.replace("./assets/brand/favicon-64.png", "../assets/brand/favicon-64.png");
+                html = html.replace("./assets/brand/app-icon-512.png", "../assets/brand/favicon-64.png");
+                if (!html.includes("name=\"asset-base\"")) throw new Error("Failed to inject asset-base");
+                fs.writeFileSync(htmlPath, html, "utf8");
+              '
+              rm -rf "pages-dist/$slug/assets"
               git worktree remove --force "/tmp/wt-$slug"
               echo "::endgroup::"
             else

@@ -82,7 +82,10 @@ export class SynthAudio {
       osc.connect(gain);
       gain.connect(ctx.destination);
       this.activeVoices += 1;
-      osc.onended = () => {
+      let cleaned = false;
+      const cleanup = () => {
+        if (cleaned) return;
+        cleaned = true;
         this.activeVoices = Math.max(0, this.activeVoices - 1);
         try {
           osc.disconnect?.();
@@ -91,6 +94,8 @@ export class SynthAudio {
           // Ignore already disconnected nodes
         }
       };
+      osc.onended = cleanup;
+      globalThis.setTimeout?.(cleanup, Math.ceil((delay + duration + 0.15) * 1000));
       osc.start(t0);
       osc.stop(t0 + duration + 0.01);
     } catch {

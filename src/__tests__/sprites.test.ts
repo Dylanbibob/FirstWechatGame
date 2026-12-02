@@ -241,7 +241,7 @@ describe('角色静态关键帧雪碧图与状态映射测试', () => {
     ).toBe(3);
   });
 
-  it('SpriteBank 正确解析横向雪碧图切片尺寸与单帧回退', async () => {
+  it('SpriteBank 正确解析横向雪碧图切片尺寸与单帧回退，且按需惰性构建白闪蒙版', async () => {
     const { adapter, createdMasks } = createSpriteTestPlatform({
       [SPRITE_META.player_orb.path]: { w: 384, h: 128 },
       [SPRITE_META.player.path]: { w: 640, h: 128 },
@@ -258,8 +258,10 @@ describe('角色静态关键帧雪碧图与状态映射测试', () => {
 
     const bank = new SpriteBank();
     bank.preload(adapter);
-    await Promise.resolve();
-    await Promise.resolve();
+    for (let i = 0; i < 40; i++) await Promise.resolve();
+
+    // Flash masks must be built lazily on first read, avoiding mid-combat decode hitches
+    expect(createdMasks.length).toBe(0);
 
     expect(bank.get('player_orb')?.frames).toBe(3);
     expect(bank.get('player_sword')?.frames).toBe(4);
@@ -271,6 +273,9 @@ describe('角色静态关键帧雪碧图与状态映射测试', () => {
     expect(pEntry?.frameWidth).toBe(128);
     expect(pEntry?.frameHeight).toBe(128);
     expect(pEntry?.flashMask?.width).toBe(640);
+    // Repeated reads reuse memoized flashMask
+    expect(pEntry?.flashMask?.width).toBe(640);
+    expect(createdMasks.length).toBe(1);
 
     const mothEntry = bank.get(ARCHETYPE_TO_SPRITE.moth);
     expect(mothEntry?.frames).toBe(2);
@@ -279,7 +284,57 @@ describe('角色静态关键帧雪碧图与状态映射测试', () => {
     const bossFallback = bank.get('boss_xuanming');
     expect(bossFallback?.frames).toBe(1);
     expect(bossFallback?.frameWidth).toBe(192);
+
+    // Triggering flashMask getter on all 10 character sprites yields exactly 10 cached masks
+    for (const key of Object.keys(SPRITE_META) as Array<keyof typeof SPRITE_META>) {
+      void bank.get(key)?.flashMask;
+    }
     expect(createdMasks.length).toBe(10);
+  });
+
+  it('SpriteBank 限制并发请求不超过 4 路并按需懒加载其他界域', async () => {
+    const requested: string[] = [];
+    let inFlight = 0;
+    let maxInFlight = 0;
+    const pendingResolvers: Array<() => void> = [];
+
+    const { adapter } = createSpriteTestPlatform({});
+    adapter.loadImage = (src: string) => {
+      requested.push(src);
+      inFlight += 1;
+      maxInFlight = Math.max(maxInFlight, inFlight);
+      return new Promise((resolve) => {
+        pendingResolvers.push(() => {
+          inFlight -= 1;
+          resolve({ width: 256, height: 128 });
+        });
+      });
+    };
+
+    const drainQueue = async () => {
+      for (let round = 0; round < 20; round++) {
+        if (pendingResolvers.length > 0) {
+          expect(maxInFlight).toBeLessThanOrEqual(4);
+          const batch = pendingResolvers.splice(0, pendingResolvers.length);
+          batch.forEach((fn) => fn());
+        }
+        await new Promise((r) => setTimeout(r, 0));
+        if (pendingResolvers.length === 0) break;
+      }
+    };
+
+    const bank = new SpriteBank();
+    bank.preload(adapter, 'land');
+    await drainQueue();
+
+    expect(maxInFlight).toBe(4);
+    expect(requested.some((p) => p.includes('tile-land'))).toBe(true);
+    expect(requested.some((p) => p.includes('tile-sea'))).toBe(false);
+
+    // Accessing another biome triggers its lazy fetch
+    bank.getBiomeAssets('sea');
+    await drainQueue();
+    expect(requested.some((p) => p.includes('tile-sea'))).toBe(true);
   });
 
   it('GameEngine 在移动转向、过载受击、妖物出手与 Boss 破防时同步更新动作状态位', () => {
@@ -391,8 +446,7 @@ describe('角色静态关键帧雪碧图与状态映射测试', () => {
 
     const bank = new SpriteBank();
     bank.preload(adapter);
-    await Promise.resolve();
-    await Promise.resolve();
+    for (let i = 0; i < 40; i++) await Promise.resolve();
 
     const wo = bank.getAtlas('world_objects');
     expect(wo?.cols).toBe(6);

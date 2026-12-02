@@ -23,12 +23,118 @@ const BAGUA_TRIGRAMS = ['☰', '☱', '☲', '☳', '☴', '☵', '☶', '☷'];
 export class WorldRenderer {
   private sprites: SpriteBank | null;
   private titleCompassCanvas: PlatformCanvas | null = null;
+  private baguaCache = new Map<string, PlatformCanvas | null>();
+  private bulletCache = new Map<string, PlatformCanvas | null>();
   private cachedW = 0;
   private cachedH = 0;
   private cachedDpr = 0;
 
   constructor(sprites: SpriteBank | null = null) {
     this.sprites = sprites;
+  }
+
+  private getBaguaRingCache(engine: GameEngine, color: string): PlatformCanvas | null {
+    if (this.baguaCache.has(color)) return this.baguaCache.get(color) ?? null;
+    const dpr = Math.min(1.5, Math.max(1, engine.viewport.dpr || 1));
+    const size = 160;
+    const offscreen = engine.platform.createOffscreenCanvas?.(size * dpr, size * dpr) ?? null;
+    if (!offscreen || offscreen === engine.platform.getMainCanvas()) {
+      this.baguaCache.set(color, null);
+      return null;
+    }
+    const octx = offscreen.getContext('2d');
+    if (!octx) {
+      this.baguaCache.set(color, null);
+      return null;
+    }
+
+    octx.save();
+    octx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    octx.translate(size * 0.5, size * 0.5);
+
+    octx.strokeStyle = color;
+    octx.lineWidth = 1.6;
+    octx.globalAlpha = 0.72;
+    const innerR = 49;
+    octx.beginPath();
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * Math.PI * 2 + Math.PI / 8;
+      const px = Math.cos(a) * innerR;
+      const py = Math.sin(a) * innerR;
+      if (i === 0) octx.moveTo(px, py);
+      else octx.lineTo(px, py);
+    }
+    octx.closePath();
+    octx.stroke();
+
+    octx.globalAlpha = 0.92;
+    octx.fillStyle = color;
+    octx.font = 'bold 14px "PingFang SC", serif';
+    octx.textAlign = 'center';
+    octx.textBaseline = 'middle';
+    const runeR = 65;
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * Math.PI * 2;
+      octx.fillText(BAGUA_TRIGRAMS[i], Math.cos(a) * runeR, Math.sin(a) * runeR);
+    }
+    octx.restore();
+
+    this.baguaCache.set(color, offscreen);
+    return offscreen;
+  }
+
+  private getBulletSpriteCache(engine: GameEngine, color: string): PlatformCanvas | null {
+    if (this.bulletCache.has(color)) return this.bulletCache.get(color) ?? null;
+    const dpr = Math.min(1.5, Math.max(1, engine.viewport.dpr || 1));
+    const size = 48;
+    const offscreen = engine.platform.createOffscreenCanvas?.(size * dpr, size * dpr) ?? null;
+    if (!offscreen || offscreen === engine.platform.getMainCanvas()) {
+      this.bulletCache.set(color, null);
+      return null;
+    }
+    const octx = offscreen.getContext('2d');
+    if (!octx) {
+      this.bulletCache.set(color, null);
+      return null;
+    }
+
+    const r = 7;
+    octx.save();
+    octx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    octx.translate(size * 0.5, size * 0.5);
+    octx.lineJoin = 'round';
+    for (let k = 0; k < 4; k++) {
+      octx.rotate(Math.PI * 0.5);
+      octx.beginPath();
+      octx.moveTo(r * 0.55, -r * 0.42);
+      octx.lineTo(r * 1.72, 0);
+      octx.lineTo(r * 0.55, r * 0.42);
+      octx.closePath();
+      octx.strokeStyle = '#0d0c10';
+      octx.lineWidth = 2.2;
+      octx.stroke();
+      octx.fillStyle = color;
+      octx.fill();
+    }
+
+    octx.fillStyle = '#0d0c10';
+    octx.beginPath();
+    octx.arc(0, 0, r + 1.8, 0, Math.PI * 2);
+    octx.fill();
+
+    octx.fillStyle = color;
+    octx.beginPath();
+    octx.arc(0, 0, r, 0, Math.PI * 2);
+    octx.fill();
+
+    octx.fillStyle = '#fff6df';
+    octx.beginPath();
+    octx.arc(0, 0, r * 0.45, 0, Math.PI * 2);
+    octx.fill();
+    octx.restore();
+
+    this.bulletCache.set(color, offscreen);
+    return offscreen;
   }
 
   private isInView(
@@ -248,27 +354,43 @@ export class WorldRenderer {
     const maxY = Math.min(worldH, Math.ceil(camY + vh + 24));
 
     if (tile) {
-      ctx.save();
-      ctx.beginPath();
-      ctx.rect(0, 0, worldW, worldH);
-      ctx.clip();
-
       const colStart = Math.max(0, Math.floor(minX / tileSize));
       const colEnd = Math.floor(Math.max(0, maxX - 1) / tileSize);
       const rowStart = Math.max(0, Math.floor(minY / tileSize));
       const rowEnd = Math.floor(Math.max(0, maxY - 1) / tileSize);
+      const tileW = Math.max(1, tile.width || tileSize);
+      const tileH = Math.max(1, tile.height || tileSize);
       for (let r = rowStart; r <= rowEnd; r++) {
+        const dy = r * tileSize;
+        const drawH = Math.min(tileSize, worldH - dy);
+        if (drawH <= 0) continue;
         for (let c = colStart; c <= colEnd; c++) {
-          ctx.drawImage(
-            tile as unknown as CanvasImageSource,
-            c * tileSize,
-            r * tileSize,
-            tileSize,
-            tileSize,
-          );
+          const dx = c * tileSize;
+          const drawW = Math.min(tileSize, worldW - dx);
+          if (drawW <= 0) continue;
+          if (drawW === tileSize && drawH === tileSize) {
+            ctx.drawImage(
+              tile as unknown as CanvasImageSource,
+              dx,
+              dy,
+              tileSize,
+              tileSize,
+            );
+          } else {
+            ctx.drawImage(
+              tile as unknown as CanvasImageSource,
+              0,
+              0,
+              tileW * (drawW / tileSize),
+              tileH * (drawH / tileSize),
+              dx,
+              dy,
+              drawW,
+              drawH,
+            );
+          }
         }
       }
-      ctx.restore();
     } else {
       ctx.fillStyle = biomeCfg.fallbackBg;
       ctx.fillRect(0, 0, worldW, worldH);
@@ -861,31 +983,44 @@ export class WorldRenderer {
     }
     ctx.restore();
 
-    // Inner counter-rotating octagon Bagua seal
+    // Inner counter-rotating octagon Bagua seal (cached offscreen sprite)
+    const innerColor = t.mode === 'active' && !playerInside ? '#ffd463' : primaryColor;
+    const baguaSprite = this.getBaguaRingCache(engine, innerColor);
     ctx.save();
     ctx.rotate(-nowSec * (t.mode === 'active' ? 1.05 : 0.55));
-    ctx.strokeStyle = t.mode === 'active' && !playerInside ? '#ffd463' : primaryColor;
-    ctx.globalAlpha = 0.72;
-    ctx.lineWidth = 1.8;
-    const innerR = r * 0.62;
-    ctx.beginPath();
-    for (let i = 0; i < 8; i++) {
-      const a = (i / 8) * Math.PI * 2 + Math.PI / 8;
-      const px = Math.cos(a) * innerR;
-      const py = Math.sin(a) * innerR;
-      if (i === 0) ctx.moveTo(px, py);
-      else ctx.lineTo(px, py);
-    }
-    ctx.closePath();
-    ctx.stroke();
+    if (baguaSprite) {
+      const drawSz = r * 1.92;
+      ctx.globalAlpha = 0.85;
+      ctx.drawImage(
+        baguaSprite as unknown as CanvasImageSource,
+        -drawSz * 0.5,
+        -drawSz * 0.5,
+        drawSz,
+        drawSz,
+      );
+    } else {
+      ctx.strokeStyle = innerColor;
+      ctx.globalAlpha = 0.72;
+      ctx.lineWidth = 1.8;
+      const innerR = r * 0.62;
+      ctx.beginPath();
+      for (let i = 0; i < 8; i++) {
+        const a = (i / 8) * Math.PI * 2 + Math.PI / 8;
+        const px = Math.cos(a) * innerR;
+        const py = Math.sin(a) * innerR;
+        if (i === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      }
+      ctx.closePath();
+      ctx.stroke();
 
-    ctx.fillStyle = primaryColor;
-    ctx.font = '13px serif';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    for (let i = 0; i < 8; i++) {
-      const a = (i / 8) * Math.PI * 2;
-      ctx.fillText(BAGUA_TRIGRAMS[i], Math.cos(a) * (r * 0.78), Math.sin(a) * (r * 0.78));
+      for (let i = 0; i < 8; i++) {
+        const a = (i / 8) * Math.PI * 2;
+        ctx.beginPath();
+        ctx.moveTo(Math.cos(a) * (r * 0.72), Math.sin(a) * (r * 0.72));
+        ctx.lineTo(Math.cos(a) * (r * 0.84), Math.sin(a) * (r * 0.84));
+        ctx.stroke();
+      }
     }
     ctx.restore();
 
@@ -1670,70 +1805,55 @@ export class WorldRenderer {
       const r = b.radius;
       const ang = Math.atan2(b.vy, b.vx);
       const spikeRot = nowSec * 9 + b.id;
+      const bulletCanvas = this.getBulletSpriteCache(engine, b.color);
 
       ctx.save();
       ctx.translate(b.x, b.y);
-
-      // Trailing flame tail behind bullet (-cos(ang), -sin(ang))
-      ctx.save();
       ctx.rotate(ang);
-      ctx.lineJoin = 'round';
+
+      // Lightweight trailing flame tail (zero stroke)
       ctx.beginPath();
-      ctx.moveTo(0, -r * 0.88);
-      ctx.lineTo(-r * 2.85, 0);
-      ctx.lineTo(0, r * 0.88);
+      ctx.moveTo(0, -r * 0.85);
+      ctx.lineTo(-r * 2.75, 0);
+      ctx.lineTo(0, r * 0.85);
       ctx.closePath();
-      ctx.strokeStyle = '#0d0c10';
-      ctx.lineWidth = 2.6;
-      ctx.stroke();
       ctx.fillStyle = b.color;
       ctx.fill();
 
       ctx.beginPath();
       ctx.moveTo(0, -r * 0.42);
-      ctx.lineTo(-r * 1.7, 0);
+      ctx.lineTo(-r * 1.65, 0);
       ctx.lineTo(0, r * 0.42);
       ctx.closePath();
       ctx.fillStyle = '#ffd463';
       ctx.fill();
-      ctx.restore();
 
-      // 4 rotating crisp hazard spikes
-      ctx.save();
-      ctx.rotate(spikeRot);
-      ctx.lineJoin = 'round';
-      for (let k = 0; k < 4; k++) {
-        ctx.rotate(Math.PI * 0.5);
+      if (bulletCanvas) {
+        const sz = (r / 7) * 48;
+        ctx.rotate(spikeRot - ang);
+        ctx.drawImage(
+          bulletCanvas as unknown as CanvasImageSource,
+          -sz * 0.5,
+          -sz * 0.5,
+          sz,
+          sz,
+        );
+      } else {
+        ctx.fillStyle = '#0d0c10';
         ctx.beginPath();
-        ctx.moveTo(r * 0.55, -r * 0.42);
-        ctx.lineTo(r * 1.72, 0);
-        ctx.lineTo(r * 0.55, r * 0.42);
-        ctx.closePath();
-        ctx.strokeStyle = '#0d0c10';
-        ctx.lineWidth = 2.2;
-        ctx.stroke();
+        ctx.arc(0, 0, r + 1.8, 0, Math.PI * 2);
+        ctx.fill();
+
         ctx.fillStyle = b.color;
+        ctx.beginPath();
+        ctx.arc(0, 0, r, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = '#fff6df';
+        ctx.beginPath();
+        ctx.arc(0, 0, r * 0.45, 0, Math.PI * 2);
         ctx.fill();
       }
-      ctx.restore();
-
-      // Thick dark ink contour + high-contrast body
-      ctx.fillStyle = '#0d0c10';
-      ctx.beginPath();
-      ctx.arc(0, 0, r + 1.8, 0, Math.PI * 2);
-      ctx.fill();
-
-      ctx.fillStyle = b.color;
-      ctx.beginPath();
-      ctx.arc(0, 0, r, 0, Math.PI * 2);
-      ctx.fill();
-
-      // Pulsing white-hot inner core
-      const coreR = r * (0.44 + Math.sin(nowSec * 16 + b.id) * 0.1);
-      ctx.fillStyle = '#fff6df';
-      ctx.beginPath();
-      ctx.arc(0, 0, coreR, 0, Math.PI * 2);
-      ctx.fill();
 
       ctx.restore();
     }
@@ -1743,28 +1863,31 @@ export class WorldRenderer {
     const worldAtlas = this.sprites?.getAtlas('world_objects');
     for (const n of engine.needles) {
       if (n.trail && n.trail.length > 0) {
-        const pts = [...n.trail, { x: n.x, y: n.y }];
         ctx.save();
         ctx.lineCap = 'round';
         ctx.lineJoin = 'round';
-        for (let i = 0; i < pts.length - 1; i++) {
-          const frac = (i + 1) / Math.max(1, pts.length - 1);
-          ctx.globalAlpha = 0.16 + frac * 0.55;
-          ctx.strokeStyle = '#68d5e8';
-          ctx.lineWidth = 1.2 + frac * 3.2;
-          ctx.beginPath();
-          ctx.moveTo(pts[i].x, pts[i].y);
-          ctx.lineTo(pts[i + 1].x, pts[i + 1].y);
-          ctx.stroke();
 
-          ctx.globalAlpha = 0.2 + frac * 0.65;
-          ctx.strokeStyle = '#ffd463';
-          ctx.lineWidth = 0.7 + frac * 1.4;
-          ctx.beginPath();
-          ctx.moveTo(pts[i].x, pts[i].y);
-          ctx.lineTo(pts[i + 1].x, pts[i + 1].y);
-          ctx.stroke();
+        ctx.globalAlpha = 0.48;
+        ctx.strokeStyle = '#68d5e8';
+        ctx.lineWidth = 3.2;
+        ctx.beginPath();
+        ctx.moveTo(n.trail[0].x, n.trail[0].y);
+        for (let i = 1; i < n.trail.length; i++) {
+          ctx.lineTo(n.trail[i].x, n.trail[i].y);
         }
+        ctx.lineTo(n.x, n.y);
+        ctx.stroke();
+
+        ctx.globalAlpha = 0.72;
+        ctx.strokeStyle = '#ffd463';
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.moveTo(n.trail[0].x, n.trail[0].y);
+        for (let i = 1; i < n.trail.length; i++) {
+          ctx.lineTo(n.trail[i].x, n.trail[i].y);
+        }
+        ctx.lineTo(n.x, n.y);
+        ctx.stroke();
         ctx.restore();
       }
 
@@ -1963,23 +2086,35 @@ export class WorldRenderer {
           ctx.stroke();
         }
 
-        // Rotating BAGUA_TRIGRAMS rune circle (>= 13px)
+        // Rotating BAGUA_TRIGRAMS rune circle (cached offscreen sprite, zero per-frame fillText)
         if (s.radius > 18) {
+          const runeColor = style === 'golden_nova' ? '#fff8dc' : s.color;
+          const baguaSprite = this.getBaguaRingCache(engine, runeColor);
           ctx.save();
           ctx.translate(s.x, s.y);
           ctx.rotate(s.rotation ?? 0);
           ctx.globalAlpha = alpha * 0.78;
-          ctx.fillStyle = style === 'golden_nova' ? '#fff8dc' : s.color;
-          ctx.font =
-            (s.stage ?? 1) >= 3
-              ? 'bold 14px "PingFang SC", serif'
-              : 'bold 13px "PingFang SC", serif';
-          ctx.textAlign = 'center';
-          ctx.textBaseline = 'middle';
-          const runeR = s.radius * 0.83;
-          for (let i = 0; i < 8; i++) {
-            const a = (i / 8) * Math.PI * 2;
-            ctx.fillText(BAGUA_TRIGRAMS[i], Math.cos(a) * runeR, Math.sin(a) * runeR);
+          if (baguaSprite) {
+            const drawSz = s.radius * 2.08;
+            ctx.drawImage(
+              baguaSprite as unknown as CanvasImageSource,
+              -drawSz * 0.5,
+              -drawSz * 0.5,
+              drawSz,
+              drawSz,
+            );
+          } else {
+            ctx.strokeStyle = runeColor;
+            ctx.lineWidth = 1.6;
+            const rIn = s.radius * 0.76;
+            const rOut = s.radius * 0.89;
+            for (let i = 0; i < 8; i++) {
+              const a = (i / 8) * Math.PI * 2;
+              ctx.beginPath();
+              ctx.moveTo(Math.cos(a) * rIn, Math.sin(a) * rIn);
+              ctx.lineTo(Math.cos(a) * rOut, Math.sin(a) * rOut);
+              ctx.stroke();
+            }
           }
           ctx.restore();
         }

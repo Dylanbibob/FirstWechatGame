@@ -6,7 +6,10 @@ const templateDir = join(rootDir, 'wechat-template');
 const publicAssetsDir = join(rootDir, 'public', 'assets');
 const outDir = join(rootDir, 'dist', 'wechat');
 
-const skipAssetFiles = new Set([join(publicAssetsDir, 'brand', 'app-icon-512.png')]);
+const skipAssetFiles = new Set([
+  join(publicAssetsDir, 'brand', 'app-icon-512.png'),
+  join(publicAssetsDir, 'brand', 'favicon-64.png'),
+]);
 
 function copyDir(src, dst) {
   mkdirSync(dst, { recursive: true });
