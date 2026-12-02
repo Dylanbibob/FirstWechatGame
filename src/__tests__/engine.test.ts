@@ -599,4 +599,105 @@ describe('《灵阵破煞》核心引擎与樱井机制测试', () => {
     expect(save.tributePoints).toBeGreaterThan(pointsPreTribute);
     expect(engine.anvilStageFx.cashOutNotice).toContain('宗门纳贡成功');
   });
+
+  it('史诗特效池与聚灵泉提示：金阵生成斩击光束与天雷柱、连爆生电弧、飞剑留尾迹、入泉播报加成', () => {
+    const { engine } = createTestEngine();
+    engine.startNewRun('chapter1');
+    engine.enemies = [];
+    engine.spawnCooldown = 999;
+
+    // 1. Golden burst populates slashBeams, heavenStrikes, styled shockwaves & talisman/streak particles
+    engine.player.charging = true;
+    engine.player.chargeRatio = 0.9;
+    expect(engine.releaseBurst()).toBe('golden');
+    expect(engine.slashBeams.length).toBeGreaterThanOrEqual(15);
+    expect(engine.heavenStrikes.length).toBe(1);
+    expect(engine.shockwaves.some((s) => s.style === 'golden_nova')).toBe(true);
+    expect(engine.shockwaves.some((s) => s.style === 'bagua')).toBe(true);
+    expect(engine.particles.some((pt) => pt.kind === 'streak')).toBe(true);
+    expect(engine.particles.some((pt) => pt.kind === 'talisman')).toBe(true);
+
+    // 2. Chain blast populates chainArcs when striking enemies
+    engine.enemies = [
+      {
+        id: 801,
+        archetype: 'moth',
+        x: engine.player.x + 40,
+        y: engine.player.y,
+        vx: 0,
+        vy: 0,
+        radius: 12,
+        hp: 50,
+        maxHp: 50,
+        speed: 0,
+        armorBroken: false,
+        hitFlashFrames: 0,
+        aiTimer: 10,
+        telegraphFrames: 0,
+        telegraphAngle: 0,
+        dashingFrames: 0,
+        dashVx: 0,
+        dashVy: 0,
+        lockedByRing: false,
+      },
+    ];
+    engine.pendingChains.push({
+      x: engine.player.x,
+      y: engine.player.y,
+      radius: 90,
+      damage: 12,
+      delayFrames: 1,
+      comboDepth: 2,
+    });
+    engine.stepFixed();
+    expect(engine.chainArcs.length).toBe(1);
+    expect(engine.chainArcs[0].color).toBe('#ffd463');
+
+    // 3. Homing needles accumulate trail points (capped at 5)
+    engine.enemies = [];
+    engine.needles.push({
+      x: engine.player.x,
+      y: engine.player.y,
+      vx: 240,
+      vy: 0,
+      damage: 10,
+      lifeFrames: 40,
+    });
+    for (let i = 0; i < 7; i++) engine.stepFixed();
+    expect(engine.needles.length).toBe(1);
+    expect(engine.needles[0].trail?.length).toBe(5);
+
+    // 4. Stepping into a spring emits the floating buff callout once on entry
+    engine.floatingTexts = [];
+    engine.worldEvents = [
+      {
+        id: 9001,
+        kind: 'spring',
+        x: engine.player.x + 200,
+        y: engine.player.y,
+        radius: 36,
+        hp: 0,
+        maxHp: 0,
+        lifeSec: 30,
+        maxLifeSec: 30,
+        hitFlashFrames: 0,
+      },
+    ];
+    engine.stepFixed();
+    expect(engine.playerInSpring).toBe(false);
+
+    engine.player.x = engine.worldEvents[0].x;
+    engine.player.y = engine.worldEvents[0].y;
+    engine.stepFixed();
+    expect(engine.playerInSpring).toBe(true);
+    expect(
+      engine.floatingTexts.filter((ft) => ft.text === '聚灵泉加持 · 聚气+45%!').length,
+    ).toBe(1);
+
+    // Staying inside does not duplicate the callout
+    engine.stepFixed();
+    expect(
+      engine.floatingTexts.filter((ft) => ft.text === '聚灵泉加持 · 聚气+45%!').length,
+    ).toBe(1);
+  });
 });

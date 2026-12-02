@@ -57,6 +57,7 @@ import type {
   AnvilVfxState,
   BossState,
   CameraState,
+  ChainArcFx,
   ChargeTier,
   DecoyEntity,
   Enemy,
@@ -66,6 +67,7 @@ import type {
   ForgeOutcome,
   GameMode,
   GamePhase,
+  HeavenStrikeFx,
   HitMarkFx,
   HomingNeedle,
   ParticleFx,
@@ -77,6 +79,7 @@ import type {
   RunSummary,
   ShockwaveFx,
   SkillDraftState,
+  SlashBeamFx,
   TitleSealState,
   TribulationState,
   UiButtonHitbox,
@@ -124,6 +127,9 @@ export class GameEngine {
   pendingChains: PendingChainBlast[] = [];
 
   shockwaves: ShockwaveFx[] = [];
+  slashBeams: SlashBeamFx[] = [];
+  chainArcs: ChainArcFx[] = [];
+  heavenStrikes: HeavenStrikeFx[] = [];
   hitMarks: HitMarkFx[] = [];
   particles: ParticleFx[] = [];
   floatingTexts: FloatingTextFx[] = [];
@@ -599,6 +605,9 @@ export class GameEngine {
     this.pendingEchoes = [];
     this.pendingChains = [];
     this.shockwaves = [];
+    this.slashBeams = [];
+    this.chainArcs = [];
+    this.heavenStrikes = [];
     this.hitMarks = [];
     this.particles = [];
     this.floatingTexts = [];
@@ -719,6 +728,7 @@ export class GameEngine {
   }
 
   private updateWorldEvents(): void {
+    const wasPlayerInSpring = this.playerInSpring;
     this.playerInSpring = false;
     let hasSpring = false;
     let hasOre = false;
@@ -739,6 +749,16 @@ export class GameEngine {
       } else {
         hasOre = true;
       }
+    }
+
+    if (!wasPlayerInSpring && this.playerInSpring) {
+      this.spawnFloatingText(
+        this.player.x,
+        this.player.y - 34,
+        '聚灵泉加持 · 聚气+45%!',
+        '#6ce6c1',
+        14,
+      );
     }
 
     if (!hasSpring) {
@@ -2267,15 +2287,21 @@ export class GameEngine {
       this.vibrate('medium');
       this.triggerShake(TUNING.shakeGolden, 'horizontal');
       this.triggerScreenFlash('#ffd463', 3);
-      this.spawnShockwave(p.x, p.y, radius, '#ffd463', 5, 22);
+      this.spawnShockwave(p.x, p.y, radius, '#ffd463', 5, 22, 'golden_nova', stage.stage);
       this.spawnShockwave(
         p.x,
         p.y,
         radius * (stage.stage >= 2 ? 1.12 : 0.78),
         stage.stage >= 2 ? stage.accentColor : '#ff6e54',
-        3,
+        3.5,
         18,
+        'bagua',
+        stage.stage,
       );
+      this.spawnSlashBurst(p.x, p.y, radius, 14 + stage.stage, '#ffd463', 7);
+      this.spawnHeavenStrike(p.x, p.y, 44 + stage.stage * 4, '#ffd463');
+      this.spawnSpark(p.x, p.y, '#ffd463', 14, 'streak');
+      this.spawnTalismanScraps(p.x, p.y, 8);
       if (stage.doubleShockwave) {
         this.pendingEchoes.push({
           x: p.x,
@@ -2289,11 +2315,15 @@ export class GameEngine {
       this.audio.playBurstMid();
       this.vibrate('light');
       this.triggerShake(TUNING.shakeMid, 'mixed');
-      this.spawnShockwave(p.x, p.y, radius, '#6ce6c1', 4, 18);
+      this.spawnShockwave(p.x, p.y, radius, '#6ce6c1', 4, 18, 'bagua', stage.stage);
+      this.spawnSlashBurst(p.x, p.y, radius, 10, '#6ce6c1', 5);
+      this.spawnSpark(p.x, p.y, '#6ce6c1', 12, 'streak');
     } else {
       this.audio.playBurstLight();
       this.triggerShake(TUNING.shakeLight, 'vertical');
-      this.spawnShockwave(p.x, p.y, radius, '#d7ceb8', 2.5, 13);
+      this.spawnShockwave(p.x, p.y, radius, '#d7ceb8', 2.5, 13, 'ring', stage.stage);
+      this.spawnSlashBurst(p.x, p.y, radius, 6, '#d7ceb8', 3.5);
+      this.spawnSpark(p.x, p.y, '#d7ceb8', 6, 'streak');
     }
 
     // 剑阵盘法宝 + 角色高阶（御剑道君/九天仙尊）破阵追踪飞剑
@@ -2707,11 +2737,25 @@ export class GameEngine {
         for (let ei = this.enemies.length - 1; ei >= 0; ei--) {
           const e = this.enemies[ei];
           if (dist(ch.x, ch.y, e.x, e.y) <= ch.radius + e.radius) {
+            this.spawnChainArc(
+              ch.x,
+              ch.y,
+              e.x,
+              e.y,
+              ch.comboDepth >= 2 ? '#ffd463' : '#68d5e8',
+            );
             this.damageEnemy(e, ch.damage, 'mid', ch.x, ch.y, ch.comboDepth);
           }
         }
 
         if (this.boss.active && dist(ch.x, ch.y, this.boss.x, this.boss.y) <= ch.radius + this.boss.radius) {
+          this.spawnChainArc(
+            ch.x,
+            ch.y,
+            this.boss.x,
+            this.boss.y,
+            ch.comboDepth >= 2 ? '#ffd463' : '#68d5e8',
+          );
           this.damageBoss(ch.damage * 0.75, 'mid', ch.x, ch.y);
         }
       }
@@ -3153,6 +3197,9 @@ export class GameEngine {
   private updateNeedles(): void {
     for (let i = this.needles.length - 1; i >= 0; i--) {
       const n = this.needles[i];
+      if (!n.trail) n.trail = [];
+      n.trail.push({ x: n.x, y: n.y });
+      if (n.trail.length > 5) n.trail.shift();
       n.x += n.vx * FIXED_DT;
       n.y += n.vy * FIXED_DT;
       n.lifeFrames -= 1;
@@ -3187,18 +3234,18 @@ export class GameEngine {
     for (let i = this.pickups.length - 1; i >= 0; i--) {
       const orb = this.pickups[i];
       orb.lifeFrames -= 1;
-      orb.vx *= 0.9;
-      orb.vy *= 0.9;
+      const preD = dist(orb.x, orb.y, p.x, p.y);
+      if (preD < magnetRadius) {
+        orb.vx = ((p.x - orb.x) / Math.max(1, preD)) * 360;
+        orb.vy = ((p.y - orb.y) / Math.max(1, preD)) * 360;
+      } else {
+        orb.vx *= 0.9;
+        orb.vy *= 0.9;
+      }
       orb.x += orb.vx * FIXED_DT;
       orb.y += orb.vy * FIXED_DT;
 
       const d = dist(orb.x, orb.y, p.x, p.y);
-      if (d < magnetRadius) {
-        const pull = 360 * FIXED_DT;
-        orb.x += ((p.x - orb.x) / Math.max(1, d)) * pull;
-        orb.y += ((p.y - orb.y) / Math.max(1, d)) * pull;
-      }
-
       if (d < p.radius + 12) {
         this.pickups.splice(i, 1);
         this.audio.playXpPickup();
@@ -3799,6 +3846,8 @@ export class GameEngine {
     color: string,
     lineWidth: number,
     maxLife: number,
+    style: ShockwaveFx['style'] = 'ring',
+    stage?: EvolutionStage,
   ): void {
     if (this.shockwaves.length >= 24) {
       this.shockwaves.shift();
@@ -3812,6 +3861,65 @@ export class GameEngine {
       maxLife,
       color,
       lineWidth,
+      style,
+      rotation: this.rand() * Math.PI * 2,
+      stage,
+    });
+  }
+
+  private spawnSlashBurst(
+    x: number,
+    y: number,
+    radius: number,
+    count: number,
+    color: string,
+    width: number,
+  ): void {
+    for (let i = 0; i < count; i++) {
+      if (this.slashBeams.length >= 48) {
+        this.slashBeams.shift();
+      }
+      const angle = (i / Math.max(1, count)) * Math.PI * 2 + (this.rand() - 0.5) * 0.22;
+      this.slashBeams.push({
+        x,
+        y,
+        angle,
+        length: radius * (0.85 + this.rand() * 0.35),
+        width,
+        life: 13,
+        maxLife: 13,
+        color,
+      });
+    }
+  }
+
+  private spawnChainArc(x1: number, y1: number, x2: number, y2: number, color: string): void {
+    if (this.chainArcs.length >= 24) {
+      this.chainArcs.shift();
+    }
+    this.chainArcs.push({
+      x1,
+      y1,
+      x2,
+      y2,
+      seed: this.rand() * 1000,
+      life: 12,
+      maxLife: 12,
+      color,
+    });
+  }
+
+  private spawnHeavenStrike(x: number, y: number, width: number, color: string): void {
+    if (this.heavenStrikes.length >= 8) {
+      this.heavenStrikes.shift();
+    }
+    this.heavenStrikes.push({
+      x,
+      y,
+      width,
+      life: 18,
+      maxLife: 18,
+      color,
     });
   }
 
@@ -3830,7 +3938,13 @@ export class GameEngine {
     });
   }
 
-  private spawnSpark(x: number, y: number, color: string, count: number): void {
+  private spawnSpark(
+    x: number,
+    y: number,
+    color: string,
+    count: number,
+    kind: ParticleFx['kind'] = 'streak',
+  ): void {
     for (let i = 0; i < count; i++) {
       if (this.particles.length >= 160) break;
       const a = this.rand() * Math.PI * 2;
@@ -3845,6 +3959,28 @@ export class GameEngine {
         maxLife: 14,
         color,
         stage: 'spark',
+        kind,
+      });
+    }
+  }
+
+  private spawnTalismanScraps(x: number, y: number, count: number): void {
+    for (let i = 0; i < count; i++) {
+      if (this.particles.length >= 160) break;
+      const a = this.rand() * Math.PI * 2;
+      const spd = 65 + this.rand() * 135;
+      this.particles.push({
+        x,
+        y,
+        vx: Math.cos(a) * spd,
+        vy: Math.sin(a) * spd - 20,
+        size: 4 + this.rand() * 2.4,
+        life: 24,
+        maxLife: 24,
+        color: i % 2 === 0 ? '#ffd463' : '#e05347',
+        stage: 'spark',
+        kind: 'talisman',
+        rot: this.rand() * Math.PI * 2,
       });
     }
   }
@@ -3922,7 +4058,27 @@ export class GameEngine {
       s.life -= 1;
       const progress = 1 - s.life / s.maxLife;
       s.radius = s.maxRadius * (0.25 + 0.75 * (1 - Math.pow(1 - progress, 2)));
+      if (s.style === 'bagua') {
+        s.rotation = (s.rotation ?? 0) + 0.055;
+      } else if (s.style === 'golden_nova') {
+        s.rotation = (s.rotation ?? 0) - 0.04;
+      }
       if (s.life <= 0) this.shockwaves.splice(i, 1);
+    }
+
+    for (let i = this.slashBeams.length - 1; i >= 0; i--) {
+      this.slashBeams[i].life -= 1;
+      if (this.slashBeams[i].life <= 0) this.slashBeams.splice(i, 1);
+    }
+
+    for (let i = this.chainArcs.length - 1; i >= 0; i--) {
+      this.chainArcs[i].life -= 1;
+      if (this.chainArcs[i].life <= 0) this.chainArcs.splice(i, 1);
+    }
+
+    for (let i = this.heavenStrikes.length - 1; i >= 0; i--) {
+      this.heavenStrikes[i].life -= 1;
+      if (this.heavenStrikes[i].life <= 0) this.heavenStrikes.splice(i, 1);
     }
 
     for (let i = this.hitMarks.length - 1; i >= 0; i--) {
@@ -3936,6 +4092,9 @@ export class GameEngine {
       pt.y += pt.vy * FIXED_DT;
       pt.vx *= 0.92;
       pt.vy *= 0.92;
+      if (pt.kind === 'talisman') {
+        pt.rot = (pt.rot ?? 0) + 0.24;
+      }
       pt.life -= 1;
       if (pt.life <= 0) this.particles.splice(i, 1);
     }
