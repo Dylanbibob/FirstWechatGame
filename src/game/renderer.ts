@@ -97,8 +97,11 @@ export class WorldRenderer {
       this.drawTribulationStrikes(ctx, engine, nowSec);
     }
 
-    // 5. Shockwaves & ink smoke (behind characters)
+    // 5. Shockwaves, slash beams, heaven strikes, chain arcs & ink smoke (behind characters)
     this.drawShockwaves(ctx, engine);
+    this.drawSlashBeams(ctx, engine);
+    this.drawHeavenStrikes(ctx, engine);
+    this.drawChainArcs(ctx, engine);
     this.drawParticles(ctx, engine, 'smoke', camX, camY, viewW, viewH);
 
     // 6. Enemies & Boss
@@ -112,7 +115,7 @@ export class WorldRenderer {
     }
 
     // 7. Bullets & Homing Needles
-    this.drawBullets(ctx, engine, camX, camY, viewW, viewH);
+    this.drawBullets(ctx, engine, camX, camY, viewW, viewH, nowSec);
     this.drawNeedles(ctx, engine);
 
     // 8. Hit-marks (#130) & sparks BEFORE player so player stays crisp (#035)
@@ -1257,6 +1260,61 @@ export class WorldRenderer {
     }
   }
 
+  private drawRoundedPill(
+    ctx: CanvasRenderingContext2D,
+    x: number,
+    y: number,
+    w: number,
+    h: number,
+    rad: number,
+  ): void {
+    ctx.beginPath();
+    ctx.moveTo(x + rad, y);
+    ctx.lineTo(x + w - rad, y);
+    ctx.arcTo(x + w, y, x + w, y + rad, rad);
+    ctx.lineTo(x + w, y + h - rad);
+    ctx.arcTo(x + w, y + h, x + w - rad, y + h, rad);
+    ctx.lineTo(x + rad, y + h);
+    ctx.arcTo(x, y + h, x, y + h - rad, rad);
+    ctx.lineTo(x, y + rad);
+    ctx.arcTo(x, y, x + rad, y, rad);
+    ctx.closePath();
+  }
+
+  private drawWorldEventPill(
+    ctx: CanvasRenderingContext2D,
+    line1: string,
+    color1: string,
+    line2: string,
+    color2: string,
+    borderColor: string,
+    centerY: number,
+  ): void {
+    ctx.save();
+    ctx.font = 'bold 13px "PingFang SC", sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    const w1 = ctx.measureText(line1).width;
+    const w2 = ctx.measureText(line2).width;
+    const pillW = Math.max(w1, w2) + 18;
+    const pillH = 38;
+    const pillX = -pillW * 0.5;
+    const pillY = centerY - pillH * 0.5;
+
+    ctx.fillStyle = 'rgba(10, 12, 18, 0.86)';
+    ctx.strokeStyle = borderColor;
+    ctx.lineWidth = 1.4;
+    this.drawRoundedPill(ctx, pillX, pillY, pillW, pillH, 8);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = color1;
+    ctx.fillText(line1, 0, centerY - 8.5);
+    ctx.fillStyle = color2;
+    ctx.fillText(line2, 0, centerY + 9.5);
+    ctx.restore();
+  }
+
   private drawWorldEvents(
     ctx: CanvasRenderingContext2D,
     engine: GameEngine,
@@ -1268,7 +1326,7 @@ export class WorldRenderer {
   ): void {
     const worldAtlas = this.sprites?.getAtlas('world_objects');
     for (const ev of engine.worldEvents) {
-      if (!this.isInView(ev.x, ev.y, ev.radius + 24, camX, camY, vw, vh)) continue;
+      if (!this.isInView(ev.x, ev.y, ev.radius + 54, camX, camY, vw, vh)) continue;
       ctx.save();
       ctx.translate(ev.x, ev.y);
       if (ev.kind === 'spring') {
@@ -1293,6 +1351,21 @@ export class WorldRenderer {
           ctx.stroke();
         }
 
+        if (engine.playerInSpring) {
+          for (let k = 0; k < 2; k++) {
+            const phase = (nowSec * 1.35 + k * 0.5) % 1;
+            const rippleR = r * (0.45 + phase * 0.78);
+            ctx.save();
+            ctx.globalAlpha = (1 - phase) * 0.68;
+            ctx.strokeStyle = '#9ef5dd';
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.arc(0, 0, rippleR, 0, Math.PI * 2);
+            ctx.stroke();
+            ctx.restore();
+          }
+        }
+
         ctx.strokeStyle = engine.playerInSpring ? '#6ce6c1' : 'rgba(89, 210, 176, 0.65)';
         ctx.lineWidth = 2;
         ctx.setLineDash([7, 5]);
@@ -1301,11 +1374,15 @@ export class WorldRenderer {
         ctx.stroke();
         ctx.setLineDash([]);
 
-        ctx.fillStyle = '#9ef5dd';
-        ctx.font = 'bold 13px "PingFang SC", sans-serif';
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'middle';
-        ctx.fillText('聚灵泉', 0, -r - 11);
+        this.drawWorldEventPill(
+          ctx,
+          '聚灵泉',
+          '#9ef5dd',
+          '站入: 聚气+45%',
+          engine.playerInSpring ? '#ffd463' : '#6ce6c1',
+          engine.playerInSpring ? '#ffd463' : '#59d2b0',
+          -r - 24,
+        );
       } else {
         const flash = ev.hitFlashFrames > 0;
         const r = ev.radius;
@@ -1344,10 +1421,15 @@ export class WorldRenderer {
           ctx.fill();
         }
 
-        ctx.fillStyle = '#ffd463';
-        ctx.font = 'bold 13px "PingFang SC", sans-serif';
-        ctx.textAlign = 'center';
-        ctx.fillText(`赤晶矿 ${ev.hp}/${ev.maxHp}`, 0, -r - 12);
+        this.drawWorldEventPill(
+          ctx,
+          `赤晶矿 ${ev.hp}/${ev.maxHp}`,
+          '#ffd463',
+          '破阵炸碎掉材料',
+          '#ffb094',
+          '#ff7b5c',
+          -r - 25,
+        );
       }
       ctx.restore();
     }
@@ -1480,7 +1562,7 @@ export class WorldRenderer {
         ev.x,
         ev.y,
         ev.kind === 'spring' ? '#59d2b0' : '#ff7b5c',
-        ev.kind === 'spring' ? '泉' : '矿',
+        ev.kind === 'spring' ? '聚灵泉' : '赤晶矿',
       );
     }
   }
@@ -1581,45 +1663,126 @@ export class WorldRenderer {
     camY: number,
     vw: number,
     vh: number,
+    nowSec: number,
   ): void {
     for (const b of engine.bullets) {
-      if (!this.isInView(b.x, b.y, b.radius + 8, camX, camY, vw, vh)) continue;
+      if (!this.isInView(b.x, b.y, b.radius + 18, camX, camY, vw, vh)) continue;
+      const r = b.radius;
+      const ang = Math.atan2(b.vy, b.vx);
+      const spikeRot = nowSec * 9 + b.id;
+
+      ctx.save();
+      ctx.translate(b.x, b.y);
+
+      // Trailing flame tail behind bullet (-cos(ang), -sin(ang))
+      ctx.save();
+      ctx.rotate(ang);
+      ctx.lineJoin = 'round';
+      ctx.beginPath();
+      ctx.moveTo(0, -r * 0.88);
+      ctx.lineTo(-r * 2.85, 0);
+      ctx.lineTo(0, r * 0.88);
+      ctx.closePath();
+      ctx.strokeStyle = '#0d0c10';
+      ctx.lineWidth = 2.6;
+      ctx.stroke();
+      ctx.fillStyle = b.color;
+      ctx.fill();
+
+      ctx.beginPath();
+      ctx.moveTo(0, -r * 0.42);
+      ctx.lineTo(-r * 1.7, 0);
+      ctx.lineTo(0, r * 0.42);
+      ctx.closePath();
+      ctx.fillStyle = '#ffd463';
+      ctx.fill();
+      ctx.restore();
+
+      // 4 rotating crisp hazard spikes
+      ctx.save();
+      ctx.rotate(spikeRot);
+      ctx.lineJoin = 'round';
+      for (let k = 0; k < 4; k++) {
+        ctx.rotate(Math.PI * 0.5);
+        ctx.beginPath();
+        ctx.moveTo(r * 0.55, -r * 0.42);
+        ctx.lineTo(r * 1.72, 0);
+        ctx.lineTo(r * 0.55, r * 0.42);
+        ctx.closePath();
+        ctx.strokeStyle = '#0d0c10';
+        ctx.lineWidth = 2.2;
+        ctx.stroke();
+        ctx.fillStyle = b.color;
+        ctx.fill();
+      }
+      ctx.restore();
+
+      // Thick dark ink contour + high-contrast body
       ctx.fillStyle = '#0d0c10';
       ctx.beginPath();
-      ctx.arc(b.x, b.y, b.radius + 2, 0, Math.PI * 2);
+      ctx.arc(0, 0, r + 1.8, 0, Math.PI * 2);
       ctx.fill();
 
       ctx.fillStyle = b.color;
       ctx.beginPath();
-      ctx.arc(b.x, b.y, b.radius, 0, Math.PI * 2);
+      ctx.arc(0, 0, r, 0, Math.PI * 2);
       ctx.fill();
 
+      // Pulsing white-hot inner core
+      const coreR = r * (0.44 + Math.sin(nowSec * 16 + b.id) * 0.1);
       ctx.fillStyle = '#fff6df';
       ctx.beginPath();
-      ctx.arc(b.x, b.y, b.radius * 0.45, 0, Math.PI * 2);
+      ctx.arc(0, 0, coreR, 0, Math.PI * 2);
       ctx.fill();
+
+      ctx.restore();
     }
   }
 
   private drawNeedles(ctx: CanvasRenderingContext2D, engine: GameEngine): void {
     const worldAtlas = this.sprites?.getAtlas('world_objects');
-    if (worldAtlas) {
-      for (const n of engine.needles) {
-        const ang = Math.atan2(n.vy, n.vx);
+    for (const n of engine.needles) {
+      if (n.trail && n.trail.length > 0) {
+        const pts = [...n.trail, { x: n.x, y: n.y }];
+        ctx.save();
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+        for (let i = 0; i < pts.length - 1; i++) {
+          const frac = (i + 1) / Math.max(1, pts.length - 1);
+          ctx.globalAlpha = 0.16 + frac * 0.55;
+          ctx.strokeStyle = '#68d5e8';
+          ctx.lineWidth = 1.2 + frac * 3.2;
+          ctx.beginPath();
+          ctx.moveTo(pts[i].x, pts[i].y);
+          ctx.lineTo(pts[i + 1].x, pts[i + 1].y);
+          ctx.stroke();
+
+          ctx.globalAlpha = 0.2 + frac * 0.65;
+          ctx.strokeStyle = '#ffd463';
+          ctx.lineWidth = 0.7 + frac * 1.4;
+          ctx.beginPath();
+          ctx.moveTo(pts[i].x, pts[i].y);
+          ctx.lineTo(pts[i + 1].x, pts[i + 1].y);
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
+
+      const ang = Math.atan2(n.vy, n.vx);
+      if (worldAtlas) {
         drawAtlasIcon(ctx, worldAtlas, WORLD_OBJECT_INDEX.sword, n.x, n.y, 34, {
           rotation: ang,
         });
+      } else {
+        ctx.save();
+        ctx.strokeStyle = '#ff964f';
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.moveTo(n.x - Math.cos(ang) * 9, n.y - Math.sin(ang) * 9);
+        ctx.lineTo(n.x + Math.cos(ang) * 7, n.y + Math.sin(ang) * 7);
+        ctx.stroke();
+        ctx.restore();
       }
-      return;
-    }
-    ctx.strokeStyle = '#ff964f';
-    ctx.lineWidth = 2.5;
-    for (const n of engine.needles) {
-      const ang = Math.atan2(n.vy, n.vx);
-      ctx.beginPath();
-      ctx.moveTo(n.x - Math.cos(ang) * 9, n.y - Math.sin(ang) * 9);
-      ctx.lineTo(n.x + Math.cos(ang) * 7, n.y + Math.sin(ang) * 7);
-      ctx.stroke();
     }
   }
 
@@ -1634,21 +1797,108 @@ export class WorldRenderer {
   ): void {
     const matAtlas = this.sprites?.getAtlas('materials');
     for (const orb of engine.pickups) {
-      if (!this.isInView(orb.x, orb.y, 18, camX, camY, vw, vh)) continue;
-      if (orb.stones > 0 && matAtlas) {
-        const sz = 19 + Math.sin(nowSec * 9 + orb.x) * 1.4;
-        drawAtlasIcon(ctx, matAtlas, MATERIAL_INDEX.stone, orb.x, orb.y, sz);
+      if (!this.isInView(orb.x, orb.y, 28, camX, camY, vw, vh)) continue;
+      if (orb.stones > 0) {
+        if (matAtlas) {
+          const sz = 19 + Math.sin(nowSec * 9 + orb.x) * 1.4;
+          drawAtlasIcon(ctx, matAtlas, MATERIAL_INDEX.stone, orb.x, orb.y, sz);
+        } else {
+          const r = 5.2 + Math.sin(nowSec * 9 + orb.x) * 0.8;
+          ctx.fillStyle = '#ffd463';
+          ctx.beginPath();
+          ctx.arc(orb.x, orb.y, r, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = '#ffffff';
+          ctx.beginPath();
+          ctx.arc(orb.x, orb.y, r * 0.4, 0, Math.PI * 2);
+          ctx.fill();
+        }
         continue;
       }
-      const r = 4.5 + Math.sin(nowSec * 9 + orb.x) * 0.8;
-      ctx.fillStyle = orb.stones > 0 ? '#ffd463' : '#59d2b0';
+
+      const bob = Math.sin(nowSec * 5.2 + orb.x * 0.13) * 1.8;
+      const tilt = Math.sin(nowSec * 2.8 + orb.y * 0.09) * 0.28;
+      const spd = Math.hypot(orb.vx, orb.vy);
+
+      // Magnetized comet ribbon trail behind -vx, -vy
+      if (spd > 45) {
+        const ux = orb.vx / spd;
+        const uy = orb.vy / spd;
+        const px = -uy;
+        const py = ux;
+        const tailLen = Math.min(28, 10 + (spd - 45) * 0.055);
+        const cx = orb.x;
+        const cy = orb.y + bob;
+
+        ctx.save();
+        ctx.globalAlpha = 0.42;
+        ctx.fillStyle = '#49f2b8';
+        ctx.beginPath();
+        ctx.moveTo(cx + px * 3.4, cy + py * 3.4);
+        ctx.lineTo(cx - ux * tailLen, cy - uy * tailLen);
+        ctx.lineTo(cx - px * 3.4, cy - py * 3.4);
+        ctx.closePath();
+        ctx.fill();
+
+        ctx.globalAlpha = 0.34;
+        ctx.fillStyle = '#ccffef';
+        ctx.beginPath();
+        ctx.moveTo(cx + px * 1.5, cy + py * 1.5);
+        ctx.lineTo(cx - ux * (tailLen * 0.65), cy - uy * (tailLen * 0.65));
+        ctx.lineTo(cx - px * 1.5, cy - py * 1.5);
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+      }
+
+      // Rotating elongated emerald crystal diamond
+      const hx = 4.6;
+      const hy = 7.4;
+      ctx.save();
+      ctx.translate(orb.x, orb.y + bob);
+      ctx.rotate(tilt);
+      ctx.lineJoin = 'round';
+
       ctx.beginPath();
-      ctx.arc(orb.x, orb.y, r, 0, Math.PI * 2);
+      ctx.moveTo(0, -hy);
+      ctx.lineTo(hx, 0);
+      ctx.lineTo(0, hy);
+      ctx.lineTo(-hx, 0);
+      ctx.closePath();
+      ctx.fillStyle = '#49f2b8';
       ctx.fill();
+
+      // Left highlight facet
+      ctx.beginPath();
+      ctx.moveTo(0, -hy);
+      ctx.lineTo(0, 0);
+      ctx.lineTo(-hx, 0);
+      ctx.closePath();
+      ctx.fillStyle = '#ccffef';
+      ctx.fill();
+
+      // Thick dark jade outline
+      ctx.beginPath();
+      ctx.moveTo(0, -hy);
+      ctx.lineTo(hx, 0);
+      ctx.lineTo(0, hy);
+      ctx.lineTo(-hx, 0);
+      ctx.closePath();
+      ctx.strokeStyle = '#0a2e25';
+      ctx.lineWidth = 1.8;
+      ctx.stroke();
+
+      // Crisp tiny white specular diamond
       ctx.fillStyle = '#ffffff';
       ctx.beginPath();
-      ctx.arc(orb.x, orb.y, r * 0.4, 0, Math.PI * 2);
+      ctx.moveTo(-0.8, -4.1);
+      ctx.lineTo(0.4, -2.2);
+      ctx.lineTo(-0.8, -0.3);
+      ctx.lineTo(-2.0, -2.2);
+      ctx.closePath();
       ctx.fill();
+
+      ctx.restore();
     }
   }
 
@@ -1677,13 +1927,216 @@ export class WorldRenderer {
   private drawShockwaves(ctx: CanvasRenderingContext2D, engine: GameEngine): void {
     for (const s of engine.shockwaves) {
       const alpha = s.life / s.maxLife;
+      const style = s.style ?? 'ring';
+      const stageScale = 1 + ((s.stage ?? 1) - 1) * 0.14;
       ctx.save();
-      ctx.globalAlpha = alpha;
-      ctx.strokeStyle = s.color;
-      ctx.lineWidth = s.lineWidth * alpha;
+
+      if (style === 'bagua' || style === 'golden_nova') {
+        // Faint translucent fill flash
+        ctx.globalAlpha = alpha * (style === 'golden_nova' ? 0.14 : 0.09);
+        ctx.fillStyle = s.color;
+        ctx.beginPath();
+        ctx.arc(s.x, s.y, s.radius, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Multi-ring stroke scaled to stage
+        ctx.globalAlpha = alpha;
+        ctx.strokeStyle = s.color;
+        ctx.lineWidth = s.lineWidth * alpha * stageScale;
+        ctx.beginPath();
+        ctx.arc(s.x, s.y, s.radius, 0, Math.PI * 2);
+        ctx.stroke();
+
+        ctx.globalAlpha = alpha * 0.72;
+        ctx.strokeStyle = style === 'golden_nova' ? '#fff8dc' : s.color;
+        ctx.lineWidth = Math.max(1.2, s.lineWidth * 0.5 * alpha * stageScale);
+        ctx.beginPath();
+        ctx.arc(s.x, s.y, s.radius * 0.72, 0, Math.PI * 2);
+        ctx.stroke();
+
+        if (style === 'golden_nova') {
+          ctx.globalAlpha = alpha * 0.85;
+          ctx.strokeStyle = '#fff8dc';
+          ctx.lineWidth = Math.max(1.5, s.lineWidth * 0.4 * alpha);
+          ctx.beginPath();
+          ctx.arc(s.x, s.y, s.radius * 0.9, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+
+        // Rotating BAGUA_TRIGRAMS rune circle (>= 13px)
+        if (s.radius > 18) {
+          ctx.save();
+          ctx.translate(s.x, s.y);
+          ctx.rotate(s.rotation ?? 0);
+          ctx.globalAlpha = alpha * 0.78;
+          ctx.fillStyle = style === 'golden_nova' ? '#fff8dc' : s.color;
+          ctx.font =
+            (s.stage ?? 1) >= 3
+              ? 'bold 14px "PingFang SC", serif'
+              : 'bold 13px "PingFang SC", serif';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          const runeR = s.radius * 0.83;
+          for (let i = 0; i < 8; i++) {
+            const a = (i / 8) * Math.PI * 2;
+            ctx.fillText(BAGUA_TRIGRAMS[i], Math.cos(a) * runeR, Math.sin(a) * runeR);
+          }
+          ctx.restore();
+        }
+      } else {
+        ctx.globalAlpha = alpha;
+        ctx.strokeStyle = s.color;
+        ctx.lineWidth = s.lineWidth * alpha;
+        ctx.beginPath();
+        ctx.arc(s.x, s.y, s.radius, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+
+      ctx.restore();
+    }
+  }
+
+  private drawSlashBeams(ctx: CanvasRenderingContext2D, engine: GameEngine): void {
+    for (const sb of engine.slashBeams) {
+      const t = sb.life / sb.maxLife;
+      const progress = 1 - t;
+      const rInner = sb.length * (0.12 + 0.45 * progress);
+      const rOuter = sb.length * (0.48 + 0.52 * progress);
+      const halfW = sb.width * t * 0.5;
+      if (halfW <= 0.1 || rOuter <= rInner) continue;
+
+      ctx.save();
+      ctx.translate(sb.x, sb.y);
+      ctx.rotate(sb.angle);
+
+      ctx.globalAlpha = t * 0.85;
+      ctx.fillStyle = sb.color;
       ctx.beginPath();
-      ctx.arc(s.x, s.y, s.radius, 0, Math.PI * 2);
+      ctx.moveTo(rInner, -halfW);
+      ctx.lineTo(rOuter, 0);
+      ctx.lineTo(rInner, halfW);
+      ctx.lineTo(rInner * 0.82, 0);
+      ctx.closePath();
+      ctx.fill();
+
+      ctx.globalAlpha = t * 0.92;
+      ctx.fillStyle = '#fff8dc';
+      ctx.beginPath();
+      ctx.moveTo(rInner + 2, -halfW * 0.42);
+      ctx.lineTo(rOuter * 0.95, 0);
+      ctx.lineTo(rInner + 2, halfW * 0.42);
+      ctx.closePath();
+      ctx.fill();
+
+      ctx.restore();
+    }
+  }
+
+  private drawChainArcs(ctx: CanvasRenderingContext2D, engine: GameEngine): void {
+    for (const arc of engine.chainArcs) {
+      const t = arc.life / arc.maxLife;
+      const dx = arc.x2 - arc.x1;
+      const dy = arc.y2 - arc.y1;
+      const len = Math.hypot(dx, dy) || 1;
+      const nx = -dy / len;
+      const ny = dx / len;
+      const amp = Math.min(18, len * 0.18) * t;
+
+      const pts: Array<{ x: number; y: number }> = [{ x: arc.x1, y: arc.y1 }];
+      for (let k = 1; k <= 4; k++) {
+        const frac = k / 5;
+        const jitter = Math.sin(arc.seed * 13.7 + k * 4.3) * amp;
+        pts.push({
+          x: arc.x1 + dx * frac + nx * jitter,
+          y: arc.y1 + dy * frac + ny * jitter,
+        });
+      }
+      pts.push({ x: arc.x2, y: arc.y2 });
+
+      ctx.save();
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+
+      ctx.beginPath();
+      ctx.moveTo(pts[0].x, pts[0].y);
+      for (let k = 1; k < pts.length; k++) ctx.lineTo(pts[k].x, pts[k].y);
+      ctx.globalAlpha = t * 0.85;
+      ctx.strokeStyle = arc.color;
+      ctx.lineWidth = Math.max(1.6, 4.5 * t);
       ctx.stroke();
+
+      ctx.globalAlpha = t;
+      ctx.strokeStyle = '#fff8dc';
+      ctx.lineWidth = Math.max(1, 1.8 * t);
+      ctx.stroke();
+
+      ctx.restore();
+    }
+  }
+
+  private drawHeavenStrikes(ctx: CanvasRenderingContext2D, engine: GameEngine): void {
+    for (const hs of engine.heavenStrikes) {
+      const t = hs.life / hs.maxLife;
+      const topY = hs.y - 320;
+      const topHalf = hs.width * 0.72 * t;
+      const botHalf = hs.width * 0.28 * t;
+
+      ctx.save();
+
+      // Outer tapering celestial column
+      ctx.globalAlpha = t * 0.42;
+      ctx.fillStyle = hs.color;
+      ctx.beginPath();
+      ctx.moveTo(hs.x - topHalf, topY);
+      ctx.lineTo(hs.x + topHalf, topY);
+      ctx.lineTo(hs.x + botHalf, hs.y);
+      ctx.lineTo(hs.x - botHalf, hs.y);
+      ctx.closePath();
+      ctx.fill();
+
+      // Inner bright core column
+      ctx.globalAlpha = t * 0.88;
+      ctx.fillStyle = '#fff8dc';
+      ctx.beginPath();
+      ctx.moveTo(hs.x - hs.width * 0.28 * t, topY);
+      ctx.lineTo(hs.x + hs.width * 0.28 * t, topY);
+      ctx.lineTo(hs.x + hs.width * 0.1 * t, hs.y);
+      ctx.lineTo(hs.x - hs.width * 0.1 * t, hs.y);
+      ctx.closePath();
+      ctx.fill();
+
+      // Ground 4-point star flare
+      const flareR = hs.width * (0.9 + (1 - t) * 0.45);
+      const flareInner = hs.width * 0.2;
+      ctx.translate(hs.x, hs.y);
+      ctx.globalAlpha = t * 0.75;
+      ctx.fillStyle = hs.color;
+      ctx.beginPath();
+      for (let i = 0; i < 8; i++) {
+        const a = (i / 8) * Math.PI * 2;
+        const rad = i % 2 === 0 ? flareR : flareInner;
+        const px = Math.cos(a) * rad;
+        const py = Math.sin(a) * rad * 0.55;
+        if (i === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      }
+      ctx.closePath();
+      ctx.fill();
+
+      ctx.globalAlpha = t;
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      for (let i = 0; i < 8; i++) {
+        const a = (i / 8) * Math.PI * 2;
+        const rad = (i % 2 === 0 ? flareR : flareInner) * 0.52;
+        const px = Math.cos(a) * rad;
+        const py = Math.sin(a) * rad * 0.55;
+        if (i === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      }
+      ctx.closePath();
+      ctx.fill();
+
       ctx.restore();
     }
   }
@@ -1728,14 +2181,37 @@ export class WorldRenderer {
   ): void {
     for (const pt of engine.particles) {
       if (pt.stage !== stage) continue;
-      if (!this.isInView(pt.x, pt.y, pt.size + 8, camX, camY, vw, vh)) continue;
+      if (!this.isInView(pt.x, pt.y, pt.size + 14, camX, camY, vw, vh)) continue;
       const alpha = pt.life / pt.maxLife;
       ctx.save();
       ctx.globalAlpha = stage === 'smoke' ? alpha * 0.65 : alpha;
-      ctx.fillStyle = pt.color;
-      ctx.beginPath();
-      ctx.arc(pt.x, pt.y, pt.size * (stage === 'smoke' ? 1.3 - alpha * 0.3 : alpha), 0, Math.PI * 2);
-      ctx.fill();
+      if (pt.kind === 'streak') {
+        const ang = Math.atan2(pt.vy, pt.vx);
+        const spd = Math.hypot(pt.vx, pt.vy);
+        const len = Math.max(pt.size * 2.2, Math.min(18, spd * 0.085)) * alpha;
+        ctx.strokeStyle = pt.color;
+        ctx.lineWidth = Math.max(1.2, pt.size * 0.65 * alpha);
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(pt.x - Math.cos(ang) * len, pt.y - Math.sin(ang) * len);
+        ctx.lineTo(pt.x + Math.cos(ang) * len * 0.35, pt.y + Math.sin(ang) * len * 0.35);
+        ctx.stroke();
+      } else if (pt.kind === 'talisman') {
+        ctx.translate(pt.x, pt.y);
+        ctx.rotate(pt.rot ?? 0);
+        const w = pt.size * 0.78;
+        const h = pt.size * 1.48;
+        ctx.fillStyle = pt.color;
+        ctx.fillRect(-w * 0.5, -h * 0.5, w, h);
+        ctx.strokeStyle = '#ffd463';
+        ctx.lineWidth = 0.9;
+        ctx.strokeRect(-w * 0.5, -h * 0.5, w, h);
+      } else {
+        ctx.fillStyle = pt.color;
+        ctx.beginPath();
+        ctx.arc(pt.x, pt.y, pt.size * (stage === 'smoke' ? 1.3 - alpha * 0.3 : alpha), 0, Math.PI * 2);
+        ctx.fill();
+      }
       ctx.restore();
     }
   }

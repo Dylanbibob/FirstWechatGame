@@ -180,6 +180,7 @@ export interface HomingNeedle {
   vy: number;
   damage: number;
   lifeFrames: number;
+  trail?: Array<{ x: number; y: number }>;
 }
 
 export interface PickupOrb {
@@ -225,6 +226,9 @@ export interface ShockwaveFx {
   maxLife: number;
   color: string;
   lineWidth: number;
+  style?: 'ring' | 'bagua' | 'golden_nova';
+  rotation?: number;
+  stage?: EvolutionStage;
 }
 
 export interface HitMarkFx {
@@ -247,6 +251,39 @@ export interface ParticleFx {
   maxLife: number;
   color: string;
   stage: 'spark' | 'smoke';
+  kind?: 'dot' | 'streak' | 'talisman';
+  rot?: number;
+}
+
+export interface SlashBeamFx {
+  x: number;
+  y: number;
+  angle: number;
+  length: number;
+  width: number;
+  life: number;
+  maxLife: number;
+  color: string;
+}
+
+export interface ChainArcFx {
+  x1: number;
+  y1: number;
+  x2: number;
+  y2: number;
+  seed: number;
+  life: number;
+  maxLife: number;
+  color: string;
+}
+
+export interface HeavenStrikeFx {
+  x: number;
+  y: number;
+  width: number;
+  life: number;
+  maxLife: number;
+  color: string;
 }
 
 export interface FloatingTextFx {
