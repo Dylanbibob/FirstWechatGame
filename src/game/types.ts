@@ -6,6 +6,7 @@ import type {
   OwnedArtifact,
 } from '../config/artifacts';
 import type { BiomeId } from '../config/biomes';
+import type { BossId } from '../config/bosses';
 import type { EvolutionStage } from '../config/evolution';
 import type { HeroId } from '../config/heroes';
 import type {
@@ -177,6 +178,7 @@ export interface BossState {
   phase2?: boolean;
   hazardCooldownSec?: number;
   breakCount?: number;
+  bossId?: BossId;
 }
 
 export interface EnemyBullet {
@@ -200,21 +202,6 @@ export interface HomingNeedle {
   trail?: Array<{ x: number; y: number }>;
   kind?: 'needle' | 'tangerine' | 'glitch';
   color?: string;
-}
-
-/** @deprecated Replaced by HeroCombatState rally cone in Phase 3; kept until Wave 3 engine cleanup. */
-export interface GoldWallEntity {
-  id: number;
-  x: number;
-  y: number;
-  angle: number;
-  width: number;
-  thickness: number;
-  hp: number;
-  maxHp: number;
-  lifeFrames: number;
-  maxLifeFrames: number;
-  hitFlashFrames: number;
 }
 
 export interface PendingRocketStrike {
@@ -368,6 +355,9 @@ export interface WorldProp {
   x: number;
   y: number;
   size: number;
+  solid?: boolean;
+  colliderRadius?: number;
+  role?: 'anchor' | 'stele' | 'cauldron' | 'pillar' | 'pylon' | 'decor';
 }
 
 export interface WorldEventNode {
@@ -418,19 +408,18 @@ export interface TribulationState {
   active: boolean;
   mode: TribulationMode;
   targetStage: EvolutionStage;
-  timerSec: number;
-  maxTimerSec: number;
-  strikeCooldownSec: number;
+  elapsedSec: number;
+  durationSec: number;
+  remainingSec: number;
   strikes: TribulationStrike[];
   altarX: number;
   altarY: number;
   altarRadius: number;
   altarHoldSec: number;
-  inAltarSec: number;
-  successChance: number;
-  pityBonus: number;
   retryCooldownSec: number;
-  goldenBurstsLanded: number;
+  hitsTaken: number;
+  completed: boolean;
+  timedOut: boolean;
 }
 
 export interface RunSummary {
@@ -548,6 +537,10 @@ export interface AnvilSessionState {
   maxCombo: number;
   heat: number;
   frenzyStrikesLeft: number;
+  frenzyTimeLeftSec: number;
+  frenzyDurationSec: number;
+  frenzyPeakLevel: number;
+  hammerCooldownSec: number;
   phoenixRescueUsed: boolean;
   investedStones: number;
   investedIron: number;

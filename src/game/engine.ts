@@ -6,6 +6,11 @@ import {
 } from '../config/artifacts';
 import { BIOME_LIST, BIOME_MAP, WORLD_CONFIG, type BiomeId } from '../config/biomes';
 import {
+  BOSS_MAP,
+  computeBossEncounterStats,
+  getBossDefForEncounter,
+} from '../config/bosses';
+import {
   ANTI_LULL_COOLDOWN_SEC,
   CHAPTER_1_WAVES,
   WAVE_INTRO_GRACE_SEC,
@@ -44,8 +49,16 @@ import {
   type SkillSynergySummary,
   type SynergyId,
 } from '../config/skills';
+import { BgmManager, type BgmMode } from '../audio/BgmManager';
 import type { SynthAudio } from '../audio/SynthAudio';
 import type { AdPlacement, HapticTier, PlatformAdapter, ViewportMetrics } from '../platform/types';
+import {
+  computeDamageToBoss,
+  createBossEncounterRuntime,
+  damageBossTotem,
+  stepBossAi,
+  type BossEncounterRuntime,
+} from './bossAi';
 import {
   claimCodexMilestone,
   craftArtifact,
@@ -58,10 +71,38 @@ import {
   cashOutKeepArtifact,
   cashOutTribute,
   executeAnvilStrike,
+  isAnvilInFrenzy,
   startAnvilSession,
+  tickAnvilFrenzy,
   unlockOrToggleForgeRelic,
 } from './forgeSession';
+import {
+  createHeroCombatState,
+  onHeroBurst,
+  onHeroMoveStep,
+  resolveHeroChargeGeometry,
+  tickHeroCombatEffects,
+  type HeroCombatState,
+} from './heroCombat';
 import type { SaveManager } from './storage';
+import {
+  bulletHitsTerrain,
+  checkBossChargeHitProp,
+  checkDashBonkTerrain,
+  ensureSafePropLayout,
+  findResonantCauldrons,
+  isShelteredByProp,
+  resolveCircleTerrainCollision,
+  resolvePropCollider,
+} from './terrain';
+import {
+  createTribulationTrial,
+  damageHeartDemon,
+  recordTribulationPlayerHit,
+  tickTribulationTrial,
+  type TribulationCompletionReward,
+  type TribulationTrialState,
+} from './tribulation';
 import type {
   AdSimulationState,
   AnvilSessionState,
@@ -78,7 +119,6 @@ import type {
   ForgeOutcome,
   GameMode,
   GamePhase,
-  GoldWallEntity,
   GroundHazard,
   HeavenStrikeFx,
   HitMarkFx,
@@ -86,7 +126,6 @@ import type {
   ParticleFx,
   PendingChainBlast,
   PendingEchoBurst,
-  PendingRocketStrike,
   PickupOrb,
   PlayerState,
   Rect,
@@ -95,7 +134,6 @@ import type {
   SkillDraftState,
   SlashBeamFx,
   TitleSealState,
-  TribulationState,
   UiButtonHitbox,
   WorldEventNode,
   WorldProp,
@@ -116,6 +154,7 @@ function pointInRect(px: number, py: number, r: Rect): boolean {
 export class GameEngine {
   readonly platform: PlatformAdapter;
   readonly audio: SynthAudio;
+  readonly bgm: BgmManager;
   readonly saveManager: SaveManager;
 
   viewport: ViewportMetrics;
@@ -174,6 +213,16 @@ export class GameEngine {
   floatingTexts: FloatingTextFx[] = [];
 
   boss: BossState;
+  bossRuntime: BossEncounterRuntime | null = null;
+  heroCombat: HeroCombatState;
+  resonantCauldronPulses: Array<{
+    x: number;
+    y: number;
+    radius: number;
+    life: number;
+    maxLife: number;
+  }> = [];
+  private heroEnemySpeedMults: Record<number, number> = {};
 
   // Run telemetry
   score = 0;
@@ -196,25 +245,7 @@ export class GameEngine {
   skillRanks: Partial<Record<SkillId, number>> = {};
   pendingLevelUps = 0;
   pendingWaveAdvance = false;
-  tribulation: TribulationState = {
-    active: false,
-    mode: 'altar_wait',
-    targetStage: 2,
-    timerSec: 0,
-    maxTimerSec: 0,
-    strikeCooldownSec: 0,
-    strikes: [],
-    altarX: 0,
-    altarY: 0,
-    altarRadius: TRIBULATION_CONFIG.altarRadius,
-    altarHoldSec: 0,
-    inAltarSec: 0,
-    successChance: 0,
-    pityBonus: 0,
-    retryCooldownSec: 0,
-    goldenBurstsLanded: 0,
-  };
-  tribulationPityByStage: Record<number, number> = {};
+  tribulation!: TribulationTrialState;
   peakEvolutionStage: EvolutionStage = 1;
   tribulationsCleared = 0;
   ascensionBannerTimer = 0;
@@ -224,11 +255,9 @@ export class GameEngine {
   // 4-Beat Tutorial + ? Guide Modal state
   guideModalOpen = false;
   heroModalOpen = false;
-  goldWalls: GoldWallEntity[] = [];
-  pendingRockets: PendingRocketStrike[] = [];
+  previewHeroId: HeroId | null = null;
   heroBurstCount = 0;
   heroOrbitAngle = 0;
-  private nextWallId = 1;
   private orbitTileHitCooldown = new Map<number, number>();
   tutorialPraiseText = '';
   tutorialPraiseTimer = 0;
@@ -325,6 +354,8 @@ export class GameEngine {
   };
   forgeNoticeText = '';
   forgeNoticeTimer = 0;
+  toastNoticeText: string | null = null;
+  toastNoticeTimer = 0;
 
   // Juice / timing state
   hitStopFrames = 0;
@@ -362,13 +393,20 @@ export class GameEngine {
   simTimeSec = 0;
   private cachedGearStats: ArtifactCombatStats | null = null;
 
-  constructor(platform: PlatformAdapter, audio: SynthAudio, saveManager: SaveManager) {
+  constructor(
+    platform: PlatformAdapter,
+    audio: SynthAudio,
+    saveManager: SaveManager,
+    bgm?: BgmManager,
+  ) {
     this.platform = platform;
     this.audio = audio;
     this.saveManager = saveManager;
+    this.bgm = bgm ?? new BgmManager(platform, audio, saveManager.getData().muted);
     this.viewport = platform.getViewport();
     this.rngSeed = (Date.now() ^ 0x5deece66d) >>> 0 || 1234567;
     this.boss = this.createEmptyBoss();
+    this.heroCombat = createHeroCombatState(this.getSelectedHero().id);
     this.resetToTitle();
   }
 
@@ -523,25 +561,41 @@ export class GameEngine {
     };
   }
 
-  private createEmptyTribulation(): TribulationState {
-    return {
-      active: false,
-      mode: 'altar_wait',
+  private createEmptyTribulation(): TribulationTrialState {
+    return createTribulationTrial({
       targetStage: 2,
-      timerSec: 0,
-      maxTimerSec: 0,
-      strikeCooldownSec: 0,
-      strikes: [],
+      heroId: this.getSelectedHero().id,
+      currentStage: 1,
+      wave: this.waveNumber || 1,
       altarX: 0,
       altarY: 0,
-      altarRadius: TRIBULATION_CONFIG.altarRadius,
-      altarHoldSec: 0,
-      inAltarSec: 0,
-      successChance: 0,
-      pityBonus: 0,
-      retryCooldownSec: 0,
-      goldenBurstsLanded: 0,
-    };
+      worldWidth: this.camera.worldWidth || WORLD_CONFIG.width,
+      worldHeight: this.camera.worldHeight || WORLD_CONFIG.height,
+      worldPadding: WORLD_CONFIG.padding,
+    });
+  }
+
+  private showEngineToast(msg: string, durationSec = 2.6): void {
+    this.toastNoticeText = msg;
+    this.toastNoticeTimer = durationSec;
+  }
+
+  private handleNewlyUnlockedHeroes(unlockedIds: HeroId[]): void {
+    if (unlockedIds.length === 0) return;
+    for (const id of unlockedIds) {
+      const def = HERO_MAP[id];
+      if (!def) continue;
+      this.showEngineToast(`解锁新角色：${def.name}！`, 3.0);
+      if (this.phase === 'PLAYING' && this.player) {
+        this.spawnFloatingText(
+          this.player.x,
+          this.player.y - 54,
+          `解锁角色「${def.name}」!`,
+          def.primaryColor,
+          16,
+        );
+      }
+    }
   }
 
   isTribulationPendingAltar(): boolean {
@@ -647,7 +701,6 @@ export class GameEngine {
     this.pendingWaveAdvance = false;
     this.playerInSpring = false;
     this.tribulation = this.createEmptyTribulation();
-    this.tribulationPityByStage = {};
     this.peakEvolutionStage = titleStage;
     this.tribulationsCleared = 0;
     this.ascensionBannerTimer = 0;
@@ -657,6 +710,7 @@ export class GameEngine {
     this.tutorialPraiseTimer = 0;
     this.seenBankedSkillTip = false;
     this.seenTribulationTip = false;
+    this.heroCombat = createHeroCombatState(this.getSelectedHero().id);
     this.clearCombatEntities();
     this.hitStopFrames = 0;
     this.shakeTimer = 0;
@@ -673,11 +727,11 @@ export class GameEngine {
     this.pendingEchoes = [];
     this.pendingChains = [];
     this.groundHazards = [];
-    this.goldWalls = [];
-    this.pendingRockets = [];
     this.heroBurstCount = 0;
     this.heroOrbitAngle = 0;
     this.orbitTileHitCooldown.clear();
+    this.heroEnemySpeedMults = {};
+    this.resonantCauldronPulses = [];
     this.qiVeinAnchorX = 0;
     this.qiVeinAnchorY = 0;
     this.qiVeinBurstCount = 0;
@@ -708,6 +762,7 @@ export class GameEngine {
     this.particles = [];
     this.floatingTexts = [];
     this.boss = this.createEmptyBoss();
+    this.bossRuntime = null;
   }
 
   private centerCameraImmediate(): void {
@@ -733,7 +788,7 @@ export class GameEngine {
   }
 
   private generateWorldProps(): void {
-    this.worldProps = [];
+    const rawProps: WorldProp[] = [];
     const w = this.camera.worldWidth;
     const h = this.camera.worldHeight;
     const cx = w / 2;
@@ -741,29 +796,38 @@ export class GameEngine {
     const margin = WORLD_CONFIG.padding + 72;
     let attempts = 0;
 
-    while (this.worldProps.length < 16 && attempts < 140) {
+    while (rawProps.length < 16 && attempts < 140) {
       attempts += 1;
       const x = margin + this.rand() * (w - margin * 2);
       const y = margin + this.rand() * (h - margin * 2);
       // Keep central Bagua altar spacious & unobstructed
       if (dist(x, y, cx, cy) < 175) continue;
       let tooClose = false;
-      for (const existing of this.worldProps) {
+      for (const existing of rawProps) {
         if (dist(x, y, existing.x, existing.y) < 180) {
           tooClose = true;
           break;
         }
       }
       if (tooClose) continue;
-      this.worldProps.push({
+      const variant = (rawProps.length % 2) as 0 | 1;
+      const size = 56 + Math.floor(this.rand() * 14);
+      const prop: WorldProp = {
         id: this.nextEntityId++,
         biomeId: this.activeBiome,
-        variant: (this.worldProps.length % 2) as 0 | 1,
+        variant,
         x,
         y,
-        size: 56 + Math.floor(this.rand() * 14),
-      });
+        size,
+      };
+      const col = resolvePropCollider(prop);
+      prop.solid = col.solid;
+      prop.colliderRadius = col.colliderRadius;
+      prop.role = col.role;
+      rawProps.push(prop);
     }
+
+    this.worldProps = ensureSafePropLayout(rawProps, w, h);
   }
 
   private pickEventSpot(nearCenter: boolean): { x: number; y: number } {
@@ -888,6 +952,7 @@ export class GameEngine {
     this.centerCameraImmediate();
 
     this.clearCombatEntities();
+    this.heroCombat = createHeroCombatState(this.getSelectedHero().id);
     this.qiVeinAnchorX = this.player.x;
     this.qiVeinAnchorY = this.player.y;
     this.afkAnchorX = this.player.x;
@@ -899,7 +964,6 @@ export class GameEngine {
     this.spawnWorldEvent('spring', true);
     this.spawnWorldEvent('ore', true);
     this.tribulation = this.createEmptyTribulation();
-    this.tribulationPityByStage = {};
     this.peakEvolutionStage = 1;
     this.tribulationsCleared = 0;
     this.ascensionBannerTimer = 0;
@@ -1002,23 +1066,23 @@ export class GameEngine {
   }
 
   private spawnBoss(scaleWave: number): void {
-    const biomeCfg = BIOME_MAP[this.activeBiome];
-    const maxHp = Math.round(BOSS_CONFIG.baseHp * scaleWave * biomeCfg.hpMult);
-    const maxStagger = Math.round(BOSS_CONFIG.baseStagger * (1 + (scaleWave - 1) * 0.4));
-    const pad = WORLD_CONFIG.padding + BOSS_CONFIG.radius + 24;
+    const def = getBossDefForEncounter(this.activeBiome, this.waveNumber, this.mode);
+    const stats = computeBossEncounterStats(def, this.activeBiome, scaleWave);
+    const pad = WORLD_CONFIG.padding + def.radius + 24;
     const bx = clamp(this.player.x, pad, this.camera.worldWidth - pad);
     const by = clamp(this.player.y - 210, pad, this.camera.worldHeight - pad);
     this.boss = {
       active: true,
+      bossId: def.id,
       x: bx,
       y: by,
       targetX: bx,
       targetY: by,
-      radius: BOSS_CONFIG.radius,
-      hp: maxHp,
-      maxHp,
+      radius: def.radius,
+      hp: stats.maxHp,
+      maxHp: stats.maxHp,
       stagger: 0,
-      maxStagger,
+      maxStagger: stats.maxStagger,
       weakFrames: 0,
       hitFlashFrames: 0,
       patternIndex: 0,
@@ -1033,6 +1097,13 @@ export class GameEngine {
       hazardCooldownSec: 3.2,
       breakCount: 0,
     };
+    this.bossRuntime = createBossEncounterRuntime(
+      def.id,
+      this.boss,
+      this.camera.worldWidth,
+      this.camera.worldHeight,
+    );
+    this.spawnFloatingText(bx, by - 44, def.callouts.intro, def.accentColor, 16);
   }
 
   getSweetSpotThreshold(): number {
@@ -1099,6 +1170,7 @@ export class GameEngine {
 
   onPointerStart(x: number, y: number): void {
     this.audio.unlock();
+    this.bgm.unlock();
     this.pointerDown = true;
     this.pointerDownX = x;
     this.pointerDownY = y;
@@ -1278,6 +1350,7 @@ export class GameEngine {
       const save = this.saveManager.getData();
       save.muted = !save.muted;
       this.audio.setMuted(save.muted);
+      this.bgm.setMuted(save.muted);
       this.saveManager.save();
       return;
     }
@@ -1296,20 +1369,27 @@ export class GameEngine {
       return;
     }
     if (id === 'open_heroes') {
+      this.previewHeroId = this.saveManager.getData().selectedHero;
       this.heroModalOpen = true;
       return;
     }
     if (id === 'close_heroes') {
       this.heroModalOpen = false;
+      this.previewHeroId = null;
       return;
     }
     if (id.startsWith('select_hero_')) {
       const heroId = id.slice('select_hero_'.length) as HeroId;
       if (HERO_MAP[heroId]) {
+        this.previewHeroId = heroId;
+        if (!this.saveManager.selectHero(heroId)) {
+          this.audio.playUiClick();
+          return;
+        }
         const save = this.saveManager.getData();
-        save.selectedHero = heroId;
-        this.saveManager.save();
+        this.heroCombat = createHeroCombatState(heroId);
         this.heroModalOpen = false;
+        this.previewHeroId = null;
         const keepX = this.player.x;
         const keepY = this.player.y;
         const totalPower = computePowerBreakdown(save).totalPower;
@@ -1326,6 +1406,32 @@ export class GameEngine {
           15,
         );
       }
+      return;
+    }
+    if (id.startsWith('unlock_hero_stones_') || id.startsWith('unlock_hero_tribute_')) {
+      const isTribute = id.startsWith('unlock_hero_tribute_');
+      const heroId = (isTribute
+        ? id.slice('unlock_hero_tribute_'.length)
+        : id.slice('unlock_hero_stones_'.length)) as HeroId;
+      const hero = HERO_MAP[heroId];
+      if (!hero) return;
+      if (!this.saveManager.purchaseHeroUnlock(heroId, isTribute ? 'tribute' : 'stones')) {
+        this.audio.playMisfire();
+        this.showEngineToast(isTribute ? '天工仙贡不足' : '灵石不足');
+        return;
+      }
+      this.saveManager.selectHero(heroId);
+      this.previewHeroId = heroId;
+      this.heroCombat = createHeroCombatState(heroId);
+      const keepX = this.player.x;
+      const keepY = this.player.y;
+      const totalPower = computePowerBreakdown(this.saveManager.getData()).totalPower;
+      this.player = this.createFreshPlayer(getTitleAvatarStage(totalPower));
+      this.player.x = keepX;
+      this.player.y = keepY;
+      this.audio.playLevelUp();
+      this.vibrate('medium');
+      this.showEngineToast(`已解锁并出战「${hero.name}」！`);
       return;
     }
     if (id === 'skip_tutorial') {
@@ -1584,6 +1690,9 @@ export class GameEngine {
         if (!s.shattered && !s.cashedOut && s.strikesCount >= 1) {
           const res = cashOutTribute(s, save, () => this.rand());
           if (res) {
+            this.handleNewlyUnlockedHeroes(
+              this.saveManager.recordCareerProgress({ spiritStonesEarned: res.stonesEarned }),
+            );
             this.saveManager.syncPowerRecord();
             this.audio.playForgeGreat();
             this.vibrate('heavy');
@@ -1734,6 +1843,7 @@ export class GameEngine {
   triggerAnvilHammerStrike(): void {
     const s = this.anvilSession;
     if (!s || !s.active || s.finished || s.shattered) return;
+    if ((s.hammerCooldownSec ?? 0) > 0) return;
 
     const fx = this.anvilStageFx;
     if (fx.hitStopFrames > 0 || fx.hammerPhase === 'windup' || fx.hammerPhase === 'snap') {
@@ -1753,7 +1863,12 @@ export class GameEngine {
     const res = executeAnvilStrike(s, save, () => this.rand());
     if (!res) return;
 
-    this.saveManager.save();
+    this.handleNewlyUnlockedHeroes(
+      this.saveManager.recordCareerProgress({
+        forgeStrikes: 1,
+        forgeLevel: res.toLevel,
+      }),
+    );
 
     const fx = this.anvilStageFx;
     const vfx = this.anvilVfx;
@@ -1900,6 +2015,14 @@ export class GameEngine {
       if (this.forgeNoticeTimer === 0) this.forgeNoticeText = '';
     }
     if (!this.anvilSession) return;
+
+    const frenzyTick = tickAnvilFrenzy(this.anvilSession, FIXED_DT);
+    if (frenzyTick.justEnded && !this.anvilSession.shattered && !this.anvilSession.cashedOut) {
+      vfx.calloutHeadline = '狂暴余烬渐息';
+      vfx.calloutSubline = '可继续淬炼或见好就收封炉';
+      vfx.calloutColor = '#ff964f';
+      vfx.calloutTimer = 1.6;
+    }
 
     vfx.frenzyPulsePhase += FIXED_DT * 6;
     if (vfx.hammerSwingTimer > 0) {
@@ -2164,9 +2287,34 @@ export class GameEngine {
     return true;
   }
 
+  private syncBgmState(): void {
+    let targetMode: BgmMode = 'hub';
+    if (
+      this.phase === 'PLAYING' ||
+      this.phase === 'SKILL_DRAFT' ||
+      this.phase === 'PAUSED' ||
+      this.phase === 'REVIVE_OFFER' ||
+      this.phase === 'TRANSITION_TO_PLAY'
+    ) {
+      targetMode = this.boss.active ? 'boss' : 'combat';
+    }
+    this.bgm.setMode(targetMode);
+    this.bgm.setOverlay(
+      'frenzy',
+      this.phase === 'FORGE' && this.anvilSession !== null && isAnvilInFrenzy(this.anvilSession),
+    );
+    this.bgm.setOverlay(
+      'tribulation',
+      this.phase === 'PLAYING' && this.tribulation.active && this.tribulation.mode === 'active',
+    );
+  }
+
   // ---- Main Simulation Tick (Fixed 60Hz) ----
 
   stepFixed(): void {
+    this.syncBgmState();
+    this.bgm.update(FIXED_DT);
+
     if (this.adSim.active || this.adPending) return;
 
     // Always animate visual FX even during hit-stop (#130)
@@ -2307,6 +2455,7 @@ export class GameEngine {
 
     if (keys.charge && !this.keyChargingLast) {
       this.audio.unlock();
+      this.bgm.unlock();
       this.requestChargeStart();
     } else if (!keys.charge && this.keyChargingLast) {
       if (this.player.charging && this.player.chargeRatio >= TUNING.lightThreshold) {
@@ -2322,9 +2471,20 @@ export class GameEngine {
     if (Math.abs(dx) > 0.45) {
       this.player.facing = dx >= 0 ? 1 : -1;
     }
+    if (this.phase === 'PLAYING' && this.worldProps.length > 0) {
+      const col = resolveCircleTerrainCollision(
+        this.player.x,
+        this.player.y,
+        this.player.radius,
+        this.worldProps,
+      );
+      this.player.x = col.x;
+      this.player.y = col.y;
+    }
     this.clampPlayerPosition();
 
     if (this.phase === 'PLAYING') {
+      onHeroMoveStep(this.heroCombat, dx, dy, FIXED_DT);
       const moved = Math.hypot(dx, dy);
       if (moved > 0.5) {
         this.dragonComboIdleGrace = TUNING.dragonComboIdleGraceSec;
@@ -2519,6 +2679,16 @@ export class GameEngine {
 
       // Update lock-on visual state for targets inside ring
       const ringR = this.getCurrentRingRadius();
+      if (this.phase === 'PLAYING') {
+        resolveHeroChargeGeometry(
+          this.heroCombat,
+          p.x,
+          p.y,
+          ringR,
+          p.chargeRatio,
+          p.evolutionStage,
+        );
+      }
       for (const e of this.enemies) {
         e.lockedByRing = dist(p.x, p.y, e.x, e.y) <= ringR + e.radius;
       }
@@ -2702,6 +2872,30 @@ export class GameEngine {
         this.tutorialPraiseText = '天人合一！清弹连爆太帅了！';
         this.tutorialPraiseTimer = 2.6;
       }
+      if (this.phase === 'PLAYING') {
+        this.handleNewlyUnlockedHeroes(
+          this.saveManager.recordCareerProgress({ goldenBursts: 1 }),
+        );
+        const cauldrons = findResonantCauldrons(p.x, p.y, radius, this.worldProps);
+        for (const pulse of cauldrons) {
+          this.resonantCauldronPulses.push({
+            x: pulse.x,
+            y: pulse.y,
+            radius: pulse.pulseRadius,
+            life: 24,
+            maxLife: 24,
+          });
+          this.spawnShockwave(pulse.x, pulse.y, pulse.pulseRadius, '#59d2b0', 4, 20, 'bagua');
+          this.pendingEchoes.push({
+            x: pulse.x,
+            y: pulse.y,
+            radius: pulse.pulseRadius,
+            damage: dmg * 0.65,
+            delayFrames: 6,
+          });
+          this.spawnFloatingText(pulse.x, pulse.y - 26, '青铜鼎共鸣!', '#59d2b0', 14);
+        }
+      }
       this.audio.playBurstGolden();
       this.vibrate('medium');
       this.triggerShake(TUNING.shakeGolden, 'horizontal');
@@ -2797,21 +2991,6 @@ export class GameEngine {
         this.triggerMyriadSwords(p.x, p.y, baseDmg);
       }
     }
-
-    if (tier === 'golden' && this.tribulation.active && this.tribulation.mode === 'active') {
-      const t = this.tribulation;
-      const distToAltar = dist(p.x, p.y, t.altarX, t.altarY);
-      if (t.altarX <= 0 || distToAltar <= t.altarRadius + 40 || distToAltar <= radius + 40) {
-        t.goldenBurstsLanded += 1;
-        t.successChance = Math.min(1.0, t.successChance + TRIBULATION_CONFIG.goldenBurstBonus);
-        t.strikes = t.strikes.filter((st) => dist(p.x, p.y, st.x, st.y) > radius + 60);
-        const pctText = Math.round(TRIBULATION_CONFIG.goldenBurstBonus * 100);
-        this.spawnFloatingText(p.x, p.y - 38, `成功率 +${pctText}%!`, '#ffd463', 15);
-        if (t.successChance >= 1.0) {
-          this.completeTribulation(true);
-        }
-      }
-    }
     return tier;
   }
 
@@ -2899,10 +3078,55 @@ export class GameEngine {
       }
     }
 
-    // 3. Damage Boss if inside ring
+    // 3. Damage Boss & linked totems if inside ring
+    if (this.bossRuntime && this.boss.active && this.bossRuntime.totems.length > 0) {
+      for (let ti = this.bossRuntime.totems.length - 1; ti >= 0; ti--) {
+        const totem = this.bossRuntime.totems[ti];
+        if (!totem) continue;
+        if (dist(cx, cy, totem.x, totem.y) <= radius + totem.radius) {
+          const tRes = damageBossTotem(
+            this.bossRuntime,
+            this.boss,
+            totem.id,
+            damage,
+            tier === 'golden',
+          );
+          if (tRes.hit) {
+            hitEnemyCount += 1;
+            this.spawnHitMark(
+              totem.x,
+              totem.y,
+              Math.atan2(totem.y - cy, totem.x - cx),
+              '#d8b366',
+              18,
+            );
+            if (tRes.destroyed) {
+              this.spawnExplosion(totem.x, totem.y, '#d8b366', 1.15);
+              if (tRes.callout) {
+                this.spawnFloatingText(totem.x, totem.y - 26, tRes.callout, '#ffd463', 15);
+              }
+              this.checkBossBreak();
+            }
+          }
+        }
+      }
+    }
     if (this.boss.active && dist(cx, cy, this.boss.x, this.boss.y) <= radius + this.boss.radius) {
       hitEnemyCount += 1;
       this.damageBoss(damage, tier, cx, cy);
+    }
+
+    // 3a. Damage Heart Demon Elite during active Scheme B1 Tribulation
+    if (
+      this.tribulation.active &&
+      this.tribulation.mode === 'active' &&
+      this.tribulation.heartDemon
+    ) {
+      const demon = this.tribulation.heartDemon;
+      if (dist(cx, cy, demon.x, demon.y) <= radius + demon.radius) {
+        hitEnemyCount += 1;
+        this.hitHeartDemon(damage, tier === 'golden', cx, cy);
+      }
     }
 
     // 3b. Shatter interactive World Ore nodes inside burst ring
@@ -3102,6 +3326,28 @@ export class GameEngine {
     }
   }
 
+  private checkBossBreak(): void {
+    const b = this.boss;
+    if (!b.active || b.weakFrames > 0) return;
+    if (b.stagger >= b.maxStagger) {
+      b.stagger = 0;
+      b.breakCount = (b.breakCount ?? 0) + 1;
+      b.maxStagger = Math.round(b.maxStagger * 1.35);
+      b.weakFrames = Math.round(BOSS_CONFIG.weakDurationSec * 60);
+      b.beamTelegraphFrames = 0;
+      b.beamActiveFrames = 0;
+      b.castPoseFrames = 0;
+      const def = b.bossId ? BOSS_MAP[b.bossId] : BOSS_MAP.boss_xuanming;
+      this.hitStopFrames = Math.max(this.hitStopFrames, TUNING.hitStopBossBreak);
+      this.triggerShake(TUNING.shakeBossBreak, 'horizontal');
+      this.triggerScreenFlash('#ffd463', 4);
+      this.audio.playBossBreak();
+      this.vibrate('heavy');
+      this.spawnShockwave(b.x, b.y, 120, '#ffd463', 5, 22);
+      this.spawnFloatingText(b.x, b.y - 42, def.callouts.break, '#ffd463', 17);
+    }
+  }
+
   private damageBoss(
     rawDamage: number,
     tier: ChargeTier,
@@ -3117,46 +3363,65 @@ export class GameEngine {
       2.2,
       1 + getArmorPierceBonus(this.skillRank('armor_pierce')) + gear.staggerPct,
     );
-    const weakMult = b.weakFrames > 0 ? BOSS_CONFIG.weakDamageMult : BOSS_CONFIG.nonWeakDamageMult;
-    const maxSingleHit = Math.max(45, Math.round(b.maxHp * BOSS_CONFIG.maxSingleHitRatio));
-    const dmg = Math.min(rawDamage * weakMult, maxSingleHit);
+    const def = b.bossId ? BOSS_MAP[b.bossId] : BOSS_MAP.boss_xuanming;
+
+    let dmg: number;
+    let extraStagger = 0;
+    if (this.bossRuntime) {
+      const filterRes = computeDamageToBoss(
+        this.bossRuntime,
+        b,
+        fromX,
+        fromY,
+        rawDamage,
+        tier === 'golden',
+      );
+      if (filterRes.callout) {
+        this.spawnFloatingText(
+          b.x,
+          b.y - 40,
+          filterRes.callout,
+          filterRes.barrierShattered ? '#ffd463' : def.accentColor,
+          14,
+        );
+      }
+      if (filterRes.barrierShattered) {
+        this.spawnShockwave(b.x, b.y, 92, '#ffd463', 4, 16);
+      }
+      if (filterRes.blocked) {
+        this.spawnSpark(b.x, b.y, def.accentColor, 5);
+        this.checkBossBreak();
+        return;
+      }
+      dmg = filterRes.finalDamage;
+      extraStagger = filterRes.staggerBonus;
+    } else {
+      const weakMult = b.weakFrames > 0 ? BOSS_CONFIG.weakDamageMult : BOSS_CONFIG.nonWeakDamageMult;
+      const maxSingleHit = Math.max(45, Math.round(b.maxHp * BOSS_CONFIG.maxSingleHitRatio));
+      dmg = Math.min(rawDamage * weakMult, maxSingleHit);
+    }
 
     b.hp -= dmg;
     b.hitFlashFrames = 6;
 
     const angle = Math.atan2(b.y - fromY, b.x - fromX);
-    this.spawnHitMark(b.x, b.y, angle, b.weakFrames > 0 ? '#ffd463' : '#eb6ad2', 24);
+    this.spawnHitMark(b.x, b.y, angle, b.weakFrames > 0 ? '#ffd463' : def.accentColor, 24);
 
     if (b.weakFrames <= 0) {
-      const staggerGain = (tier === 'golden' ? 38 : 16) * armorMult + bonusStagger;
+      const staggerGain = (tier === 'golden' ? 38 : 16) * armorMult + bonusStagger + extraStagger;
       b.stagger += staggerGain;
-      if (b.stagger >= b.maxStagger) {
-        b.stagger = 0;
-        b.breakCount = (b.breakCount ?? 0) + 1;
-        b.maxStagger = Math.round(b.maxStagger * 1.35);
-        b.weakFrames = Math.round(BOSS_CONFIG.weakDurationSec * 60);
-        b.beamTelegraphFrames = 0;
-        b.beamActiveFrames = 0;
-        b.castPoseFrames = 0;
-        this.hitStopFrames = Math.max(this.hitStopFrames, TUNING.hitStopBossBreak);
-        this.triggerShake(TUNING.shakeBossBreak, 'horizontal');
-        this.triggerScreenFlash('#ffd463', 4);
-        this.audio.playBossBreak();
-        this.vibrate('heavy');
-        this.spawnShockwave(b.x, b.y, 120, '#ffd463', 5, 22);
-        this.spawnFloatingText(b.x, b.y - 42, '妖王破防 · 速攻!', '#ffd463', 17);
-      }
+      this.checkBossBreak();
     }
 
     if (b.hp > 0 && !b.phase2 && b.hp <= b.maxHp * BOSS_CONFIG.phase2Threshold) {
       b.phase2 = true;
       b.patternTimer = Math.min(b.patternTimer, 0.9);
       b.hazardCooldownSec = 1.6;
-      this.triggerScreenFlash('#eb6ad2', 4);
+      this.triggerScreenFlash(def.accentColor, 4);
       this.triggerShake(11, 'horizontal');
       this.audio.playBossWarning();
-      this.spawnShockwave(b.x, b.y, 150, '#eb6ad2', 5, 22, 'bagua');
-      this.spawnFloatingText(b.x, b.y - 44, '魔尊狂化 · 暗雷降世!', '#eb6ad2', 17);
+      this.spawnShockwave(b.x, b.y, 150, def.accentColor, 5, 22, 'bagua');
+      this.spawnFloatingText(b.x, b.y - 44, def.callouts.phase2, def.accentColor, 17);
       this.spawnBossHazardsAroundPlayer(2);
     }
 
@@ -3168,15 +3433,17 @@ export class GameEngine {
 
   private onBossDefeated(): void {
     const b = this.boss;
+    const def = b.bossId ? BOSS_MAP[b.bossId] : BOSS_MAP.boss_xuanming;
     b.active = false;
+    this.bossRuntime = null;
     this.bullets = [];
     this.enemies = [];
     this.groundHazards = [];
     this.pendingChains = [];
     this.pendingEchoes = [];
 
-    this.score += Math.round(BOSS_CONFIG.score * b.scaleWave);
-    this.stonesEarnedThisRun += Math.round(BOSS_CONFIG.stones * b.scaleWave);
+    this.score += Math.round(BOSS_CONFIG.score * def.scoreMult * b.scaleWave);
+    this.stonesEarnedThisRun += Math.round(BOSS_CONFIG.stones * def.stonesMult * b.scaleWave);
     this.ironEarnedThisRun += 3;
     this.crystalEarnedThisRun += 2;
     this.coreEarnedThisRun += 2;
@@ -3193,137 +3460,103 @@ export class GameEngine {
     } else {
       // Endless mode advances into the next tribulation wave!
       this.audio.playBossBreak();
-      this.spawnFloatingText(b.x, b.y - 20, '妖尊伏诛 · 再入新劫!', '#ffd463', 16);
+      this.spawnFloatingText(b.x, b.y - 20, `${def.name}伏诛 · 再入新劫!`, '#ffd463', 16);
       this.enterWave(this.waveNumber + 1);
+    }
+  }
+
+  private sweepDeadEnemies(tier: ChargeTier, chainDepth = 0): void {
+    for (let i = this.enemies.length - 1; i >= 0; i--) {
+      const e = this.enemies[i];
+      if (!e || e.hp > 0) continue;
+      this.enemies.splice(i, 1);
+      this.onEnemyKilled(e, tier, chainDepth);
     }
   }
 
   private triggerHeroBurstSignature(
     hero: HeroDef,
     radius: number,
-    baseDmg: number,
+    _baseDmg: number,
     dmg: number,
     tier: ChargeTier,
   ): void {
     const p = this.player;
     this.heroBurstCount += 1;
 
-    if (hero.id === 'teyoupu') {
-      const wallDist = Math.max(58, radius * 0.72);
-      const hp = tier === 'golden' ? 6 : 4;
-      const offset = (this.heroBurstCount % 4) * 0.35;
-      for (let k = 0; k < 3; k++) {
-        const a = offset + (k * Math.PI * 2) / 3;
-        this.goldWalls.push({
-          id: this.nextWallId++,
-          x: clamp(p.x + Math.cos(a) * wallDist, WORLD_CONFIG.padding + 28, this.camera.worldWidth - WORLD_CONFIG.padding - 28),
-          y: clamp(p.y + Math.sin(a) * wallDist, WORLD_CONFIG.padding + 28, this.camera.worldHeight - WORLD_CONFIG.padding - 28),
-          angle: a + Math.PI / 2,
-          width: 54,
-          thickness: 12,
-          hp,
-          maxHp: hp,
-          lifeFrames: 330,
-          maxLifeFrames: 330,
-          hitFlashFrames: 0,
-        });
-      }
-      if (this.goldWalls.length > 6) {
-        this.goldWalls.splice(0, this.goldWalls.length - 6);
-      }
-    } else if (hero.id === 'matela') {
-      const rocketCount = tier === 'golden' ? 3 : 2;
-      const targets: Array<{ x: number; y: number }> = [];
-      for (const e of this.enemies) {
-        if (targets.length < rocketCount) targets.push({ x: e.x, y: e.y });
-      }
-      if (this.boss.active && targets.length < rocketCount) {
-        targets.push({ x: this.boss.x, y: this.boss.y });
-      }
-      for (let k = 0; k < rocketCount; k++) {
-        const fallA = (k / rocketCount) * Math.PI * 2 + this.heroBurstCount * 0.5;
-        const tgt = targets[k] ?? {
-          x: clamp(p.x + Math.cos(fallA) * Math.max(70, radius * 0.8), WORLD_CONFIG.padding + 20, this.camera.worldWidth - WORLD_CONFIG.padding - 20),
-          y: clamp(p.y + Math.sin(fallA) * Math.max(70, radius * 0.8), WORLD_CONFIG.padding + 20, this.camera.worldHeight - WORLD_CONFIG.padding - 20),
-        };
-        const delay = 16 + k * 7;
-        this.pendingRockets.push({
-          x: tgt.x,
-          y: tgt.y,
-          radius: 46,
-          damage: baseDmg * 0.7,
-          delayFrames: delay,
-          maxDelayFrames: delay,
-        });
-      }
-      if (this.heroBurstCount % 3 === 0) {
-        let lx = p.x;
-        let ly = Math.max(WORLD_CONFIG.padding + 30, p.y - 72);
-        if (this.boss.active) {
-          lx = this.boss.x;
-          ly = this.boss.y;
-        } else if (this.enemies.length > 0) {
-          let bestHp = -1;
-          for (const e of this.enemies) {
-            if (e.hp > bestHp) {
-              bestHp = e.hp;
-              lx = e.x;
-              ly = e.y;
-            }
-          }
-        }
-        this.pendingRockets.push({
-          x: lx,
-          y: ly,
-          radius: 88,
-          damage: dmg * 0.95,
-          delayFrames: 18,
-          maxDelayFrames: 18,
-          isLaser: true,
-        });
-        this.spawnFloatingText(p.x, p.y - 36, '星链天基炮!', '#48e5ff', 15);
-      }
-    } else if (hero.id === 'kapibula') {
-      if (this.heroBurstCount % 4 === 0) {
-        p.hp = Math.min(p.maxHp, p.hp + 1);
-        this.spawnFloatingText(p.x, p.y - 34, '情绪稳定 +1命', '#ffa84c', 15);
-        const tangDmg = Math.round(baseDmg * 0.45);
-        for (let k = 0; k < 3; k++) {
-          const ang = (k / 3) * Math.PI * 2;
-          this.spawnNeedle(
-            p.x + Math.cos(ang) * 14,
-            p.y + Math.sin(ang) * 14,
-            tangDmg,
-            'nearest',
-            'tangerine',
-            '#ffa84c',
+    const heroRes = onHeroBurst(this.heroCombat, {
+      playerX: p.x,
+      playerY: p.y,
+      blastRadius: radius,
+      blastDamage: dmg,
+      chargeRatio: p.chargeRatio,
+      isGolden: tier === 'golden',
+      stage: p.evolutionStage,
+      enemies: this.enemies,
+      bullets: this.bullets,
+      playerHp: p.hp,
+      playerMaxHp: p.maxHp,
+    });
+
+    if (heroRes.healHp > 0) {
+      p.hp = Math.min(p.maxHp, p.hp + heroRes.healHp);
+    }
+    if (heroRes.clearedBulletCount > 0) {
+      this.score += heroRes.clearedBulletCount * 10;
+      this.audio.playBulletErase();
+    }
+    if (heroRes.callout) {
+      this.spawnFloatingText(p.x, p.y - 36, heroRes.callout, hero.accentColor, 15);
+    }
+
+    if (heroRes.damagedEnemyIds.length > 0) {
+      for (const id of heroRes.damagedEnemyIds) {
+        const enemy = this.enemies.find((e) => e.id === id);
+        if (enemy) {
+          this.spawnHitMark(
+            enemy.x,
+            enemy.y,
+            Math.atan2(enemy.y - p.y, enemy.x - p.x),
+            hero.primaryColor,
+            15,
           );
         }
       }
-    } else if (hero.id === 'facai') {
-      if (this.rand() < 0.35) {
-        this.pendingEchoes.push({
-          x: p.x,
-          y: p.y,
-          radius: radius * 0.95,
-          damage: dmg * 0.65,
-          delayFrames: 12,
-        });
-        this.spawnFloatingText(p.x, p.y - 34, '杠上开花!', '#ffd463', 16);
+      this.sweepDeadEnemies(tier, 0);
+    }
+
+    // Apply hero burst signatures against Boss / Heart-Demon Elite too
+    if (hero.id === 'teyoupu' && this.boss.active) {
+      const reach =
+        Math.max(110, radius * 1.55) * (heroRes.spotlightSurge ? 1.25 : 1);
+      if (dist(p.x, p.y, this.boss.x, this.boss.y) <= reach + this.boss.radius) {
+        this.damageBoss(dmg * (tier === 'golden' ? 0.55 : 0.35), tier, p.x, p.y);
+      }
+    } else if (hero.id === 'teyoupu' && this.tribulation.heartDemon) {
+      const reach =
+        Math.max(110, radius * 1.55) * (heroRes.spotlightSurge ? 1.25 : 1);
+      const demon = this.tribulation.heartDemon;
+      if (dist(p.x, p.y, demon.x, demon.y) <= reach + demon.radius) {
+        this.hitHeartDemon(dmg * 0.45, tier === 'golden', p.x, p.y);
       }
     } else if (hero.id === 'manong') {
-      const glitchCount = tier === 'golden' ? 3 : 2;
-      const glitchDmg = Math.round(baseDmg * 0.45);
-      for (let k = 0; k < glitchCount; k++) {
-        const ang = (k / glitchCount) * Math.PI * 2 + this.heroBurstCount * 0.4;
-        this.spawnNeedle(
-          p.x + Math.cos(ang) * 16,
-          p.y + Math.sin(ang) * 16,
-          glitchDmg,
-          'nearest',
-          'glitch',
-          '#3cff7e',
-        );
+      const lastSlice = this.heroCombat.glitchSlices[this.heroCombat.glitchSlices.length - 1];
+      if (lastSlice) {
+        if (
+          this.boss.active &&
+          Math.abs(this.boss.x - lastSlice.x) <= lastSlice.halfW + this.boss.radius &&
+          Math.abs(this.boss.y - lastSlice.y) <= lastSlice.halfH + this.boss.radius
+        ) {
+          this.damageBoss(dmg * 0.65, tier, p.x, p.y);
+        }
+        const demon = this.tribulation.heartDemon;
+        if (
+          demon &&
+          Math.abs(demon.x - lastSlice.x) <= lastSlice.halfW + demon.radius &&
+          Math.abs(demon.y - lastSlice.y) <= lastSlice.halfH + demon.radius
+        ) {
+          this.hitHeartDemon(dmg * 0.65, tier === 'golden', p.x, p.y);
+        }
       }
     }
   }
@@ -3332,108 +3565,92 @@ export class GameEngine {
     const p = this.player;
     const hero = this.getSelectedHero();
 
-    // 1. Gold Walls (特有谱)
-    for (let wi = this.goldWalls.length - 1; wi >= 0; wi--) {
-      const wall = this.goldWalls[wi];
-      wall.lifeFrames -= 1;
-      if (wall.hitFlashFrames > 0) wall.hitFlashFrames -= 1;
-      if (wall.lifeFrames <= 0) {
-        this.goldWalls.splice(wi, 1);
-        continue;
+    const tickRes = tickHeroCombatEffects(
+      this.heroCombat,
+      this.enemies,
+      this.bullets,
+      FIXED_DT,
+      p.x,
+      p.y,
+      () => this.rand(),
+    );
+    this.heroEnemySpeedMults = tickRes.enemySpeedMultipliers;
+
+    for (const slam of tickRes.slamsResolved) {
+      const col = slam.isOrbitalLaser ? '#48e5ff' : '#8bf0ff';
+      this.spawnShockwave(
+        slam.x,
+        slam.y,
+        slam.radius,
+        col,
+        slam.isOrbitalLaser ? 4.5 : 3,
+        slam.isOrbitalLaser ? 18 : 13,
+      );
+      this.spawnExplosion(slam.x, slam.y, col, slam.isOrbitalLaser ? 1.35 : 0.85);
+      if (slam.isOrbitalLaser) {
+        this.spawnHeavenStrike(slam.x, slam.y, 44, '#48e5ff');
+        this.audio.playBurstMid();
       }
-
-      const cosA = Math.cos(-wall.angle);
-      const sinA = Math.sin(-wall.angle);
-      const halfW = wall.width / 2;
-      const halfT = wall.thickness / 2;
-
-      for (let bi = this.bullets.length - 1; bi >= 0; bi--) {
-        const b = this.bullets[bi];
-        if (!b) continue;
-        const rx = b.x - wall.x;
-        const ry = b.y - wall.y;
-        const lx = rx * cosA - ry * sinA;
-        const ly = rx * sinA + ry * cosA;
-        if (Math.abs(lx) <= halfW + b.radius && Math.abs(ly) <= halfT + b.radius) {
-          this.bullets.splice(bi, 1);
-          this.spawnSpark(b.x, b.y, '#ffd447', 4);
-          wall.hp -= 1;
-          wall.hitFlashFrames = 5;
-          if (wall.hp <= 0) break;
-        }
+      const slamDmg = this.computeBaseBlastDamage() * (slam.isOrbitalLaser ? 1.45 : 0.9);
+      if (
+        this.phase === 'PLAYING' &&
+        this.boss.active &&
+        dist(slam.x, slam.y, this.boss.x, this.boss.y) <= slam.radius + this.boss.radius
+      ) {
+        this.damageBoss(slamDmg, slam.isOrbitalLaser ? 'golden' : 'mid', slam.x, slam.y);
       }
-
-      if (wall.hp > 0) {
-        const wallDmg = this.computeBaseBlastDamage() * 0.45;
-        for (let ei = this.enemies.length - 1; ei >= 0; ei--) {
-          const e = this.enemies[ei];
-          if (!e) continue;
-          const rx = e.x - wall.x;
-          const ry = e.y - wall.y;
-          const lx = rx * cosA - ry * sinA;
-          const ly = rx * sinA + ry * cosA;
-          if (Math.abs(lx) <= halfW + e.radius && Math.abs(ly) <= halfT + e.radius) {
-            const pushSign = ly >= 0 ? 1 : -1;
-            const nx = -Math.sin(wall.angle) * pushSign;
-            const ny = Math.cos(wall.angle) * pushSign;
-            e.x += nx * 16;
-            e.y += ny * 16;
-            this.damageEnemy(e, wallDmg, 'mid', wall.x, wall.y, 0);
-            ei = Math.min(ei, this.enemies.length);
-            wall.hp -= 1;
-            wall.hitFlashFrames = 5;
-            if (this.phase !== 'PLAYING' || wall.hp <= 0) break;
-          }
-        }
-      }
-
-      if (wall.hp <= 0) {
-        this.goldWalls.splice(wi, 1);
-        this.spawnSpark(wall.x, wall.y, '#ffd447', 7);
-      }
-      if (this.phase !== 'PLAYING') return;
-    }
-
-    // 2. Pending Rockets & Orbital Laser (马特拉)
-    for (let ri = this.pendingRockets.length - 1; ri >= 0; ri--) {
-      const r = this.pendingRockets[ri];
-      r.delayFrames -= 1;
-      if (r.delayFrames <= 0) {
-        this.pendingRockets.splice(ri, 1);
-        const col = r.isLaser ? '#48e5ff' : '#8bf0ff';
-        this.spawnShockwave(r.x, r.y, r.radius, col, r.isLaser ? 4.5 : 3, r.isLaser ? 18 : 13);
-        this.spawnExplosion(r.x, r.y, col, r.isLaser ? 1.35 : 0.85);
-        if (r.isLaser) {
-          this.spawnHeavenStrike(r.x, r.y, 44, '#48e5ff');
-          this.audio.playBurstMid();
-        }
-        for (let bi = this.bullets.length - 1; bi >= 0; bi--) {
-          const b = this.bullets[bi];
-          if (b && dist(r.x, r.y, b.x, b.y) <= r.radius + b.radius) {
-            this.bullets.splice(bi, 1);
-            this.spawnSpark(b.x, b.y, '#48e5ff', 3);
-          }
-        }
-        for (let ei = this.enemies.length - 1; ei >= 0; ei--) {
-          const e = this.enemies[ei];
-          if (e && dist(r.x, r.y, e.x, e.y) <= r.radius + e.radius) {
-            this.damageEnemy(e, r.damage, r.isLaser ? 'golden' : 'mid', r.x, r.y, 0);
-            ei = Math.min(ei, this.enemies.length);
-          }
-        }
-        if (
-          this.phase === 'PLAYING' &&
-          this.boss.active &&
-          dist(r.x, r.y, this.boss.x, this.boss.y) <= r.radius + this.boss.radius
-        ) {
-          this.damageBoss(r.damage, r.isLaser ? 'golden' : 'mid', r.x, r.y);
-        }
-        if (this.phase !== 'PLAYING') return;
-        ri = Math.min(ri, this.pendingRockets.length);
+      if (
+        this.phase === 'PLAYING' &&
+        this.tribulation.heartDemon &&
+        dist(slam.x, slam.y, this.tribulation.heartDemon.x, this.tribulation.heartDemon.y) <=
+          slam.radius + this.tribulation.heartDemon.radius
+      ) {
+        this.hitHeartDemon(slamDmg, slam.isOrbitalLaser, slam.x, slam.y);
       }
     }
 
-    // 3. Orbiting Mahjong Wind Tiles (發财君)
+    if (tickRes.tsunamiClearedBullets > 0) {
+      this.score += tickRes.tsunamiClearedBullets * 10;
+      this.audio.playBulletErase();
+    }
+    for (const crit of tickRes.mahjongCrits) {
+      const enemy = this.enemies.find((e) => e.id === crit.enemyId);
+      if (enemy) {
+        this.spawnFloatingText(enemy.x, enemy.y - 24, `${crit.tag}!`, '#ffd463', 15);
+      }
+    }
+    for (const wave of this.heroCombat.tileTsunamis) {
+      if (
+        this.phase === 'PLAYING' &&
+        this.boss.active &&
+        dist(wave.x, wave.y, this.boss.x, this.boss.y) <= wave.halfWidth + this.boss.radius &&
+        !wave.hitEnemyIds.includes(-1)
+      ) {
+        wave.hitEnemyIds.push(-1);
+        this.damageBoss(wave.damage, 'mid', wave.x, wave.y);
+      }
+      if (
+        this.phase === 'PLAYING' &&
+        this.tribulation.heartDemon &&
+        dist(wave.x, wave.y, this.tribulation.heartDemon.x, this.tribulation.heartDemon.y) <=
+          wave.halfWidth + this.tribulation.heartDemon.radius &&
+        !wave.hitEnemyIds.includes(-2)
+      ) {
+        wave.hitEnemyIds.push(-2);
+        this.hitHeartDemon(wave.damage, false, wave.x, wave.y);
+      }
+    }
+
+    if (
+      tickRes.slamsResolved.length > 0 ||
+      tickRes.onsenTickedEnemyIds.length > 0 ||
+      tickRes.tsunamiHitEnemyIds.length > 0
+    ) {
+      this.sweepDeadEnemies('mid', 0);
+    }
+    if (this.phase !== 'PLAYING') return;
+
+    // Orbiting Mahjong Wind Tiles (發财君)
     for (const [key, left] of this.orbitTileHitCooldown.entries()) {
       const next = left - FIXED_DT;
       if (next <= 0) this.orbitTileHitCooldown.delete(key);
@@ -3469,7 +3686,7 @@ export class GameEngine {
       }
     }
 
-    // 4. Onsen Slow Aura (卡皮不拉)
+    // Onsen Slow Aura while charging (卡皮不拉)
     if (hero.id === 'kapibula' && p.charging) {
       const auraR = this.getCurrentRingRadius();
       for (const e of this.enemies) {
@@ -3622,46 +3839,54 @@ export class GameEngine {
     return 'moth';
   }
 
-  private spawnSingleEnemy(archetype: EnemyArchetypeId): void {
+  private spawnSingleEnemy(
+    archetype: EnemyArchetypeId,
+    posOverride?: { x: number; y: number },
+  ): void {
     const cfg = ENEMY_ARCHETYPES[archetype];
     const biomeCfg = BIOME_MAP[this.activeBiome];
     const minPad = WORLD_CONFIG.padding + 12;
-    const camLeft = this.camera.x;
-    const camTop = this.camera.y;
-    const zoom = Math.max(0.5, this.camera.zoom || 1);
-    const camW = this.viewport.width / zoom;
-    const camH = this.viewport.height / zoom;
-    const edge = Math.floor(this.rand() * 4);
     let x = 0;
     let y = 0;
-    if (edge === 0) {
-      x = camLeft + this.rand() * camW;
-      y = camTop - 22;
-    } else if (edge === 1) {
-      x = camLeft + camW + 22;
-      y = camTop + this.rand() * camH;
-    } else if (edge === 2) {
-      x = camLeft + this.rand() * camW;
-      y = camTop + camH + 22;
+    if (posOverride) {
+      x = clamp(posOverride.x, minPad, this.camera.worldWidth - minPad);
+      y = clamp(posOverride.y, minPad, this.camera.worldHeight - minPad);
     } else {
-      x = camLeft - 22;
-      y = camTop + this.rand() * camH;
-    }
-    x = clamp(x, minPad, this.camera.worldWidth - minPad);
-    y = clamp(y, minPad, this.camera.worldHeight - minPad);
-    // Keep a safe spawn buffer so edge-clamped enemies don't appear right on top of player
-    if (dist(x, y, this.player.x, this.player.y) < 135) {
-      const ang = Math.atan2(y - this.player.y, x - this.player.x) || 0;
-      x = clamp(
-        this.player.x + Math.cos(ang) * 185,
-        minPad,
-        this.camera.worldWidth - minPad,
-      );
-      y = clamp(
-        this.player.y + Math.sin(ang) * 185,
-        minPad,
-        this.camera.worldHeight - minPad,
-      );
+      const camLeft = this.camera.x;
+      const camTop = this.camera.y;
+      const zoom = Math.max(0.5, this.camera.zoom || 1);
+      const camW = this.viewport.width / zoom;
+      const camH = this.viewport.height / zoom;
+      const edge = Math.floor(this.rand() * 4);
+      if (edge === 0) {
+        x = camLeft + this.rand() * camW;
+        y = camTop - 22;
+      } else if (edge === 1) {
+        x = camLeft + camW + 22;
+        y = camTop + this.rand() * camH;
+      } else if (edge === 2) {
+        x = camLeft + this.rand() * camW;
+        y = camTop + camH + 22;
+      } else {
+        x = camLeft - 22;
+        y = camTop + this.rand() * camH;
+      }
+      x = clamp(x, minPad, this.camera.worldWidth - minPad);
+      y = clamp(y, minPad, this.camera.worldHeight - minPad);
+      // Keep a safe spawn buffer so edge-clamped enemies don't appear right on top of player
+      if (dist(x, y, this.player.x, this.player.y) < 135) {
+        const ang = Math.atan2(y - this.player.y, x - this.player.x) || 0;
+        x = clamp(
+          this.player.x + Math.cos(ang) * 185,
+          minPad,
+          this.camera.worldWidth - minPad,
+        );
+        y = clamp(
+          this.player.y + Math.sin(ang) * 185,
+          minPad,
+          this.camera.worldHeight - minPad,
+        );
+      }
     }
 
     const pacing = this.getWavePacing();
@@ -3721,8 +3946,9 @@ export class GameEngine {
       }
 
       const slowMult = (e.slowFrames ?? 0) > 0 ? 0.68 : 1;
+      const heroSlowMult = this.heroEnemySpeedMults[e.id] ?? 1;
       const enrageMult = (e.enragedFrames ?? 0) > 0 ? TUNING.afkEnrageSpeedMult : 1;
-      const speedMult = slowMult * enrageMult;
+      const speedMult = Math.min(slowMult, heroSlowMult) * enrageMult;
       const target = this.getAggroTarget(e.x, e.y);
       const dx = target.x - e.x;
       const dy = target.y - e.y;
@@ -3735,6 +3961,26 @@ export class GameEngine {
         e.y += e.dashVy * FIXED_DT * speedMult;
         if (Math.abs(e.dashVx) > 5) {
           e.facing = e.dashVx >= 0 ? 1 : -1;
+        }
+        if (this.worldProps.length > 0) {
+          const bonk = checkDashBonkTerrain(e, this.worldProps);
+          if (bonk) {
+            e.slowFrames = Math.max(e.slowFrames ?? 0, bonk.stunFrames);
+            this.spawnShockwave(bonk.pushX, bonk.pushY, 36, '#9a7bff', 2.5, 12);
+            this.spawnFloatingText(e.x, e.y - 22, '撞柱晕眩!', '#9a7bff', 13);
+            const killedByBonk = this.damageEnemy(
+              e,
+              bonk.impactDamage,
+              'mid',
+              bonk.pushX,
+              bonk.pushY,
+              0,
+            );
+            if (killedByBonk) {
+              i = Math.min(i, this.enemies.length) - 1;
+              continue;
+            }
+          }
         }
       } else if (e.telegraphFrames > 0) {
         e.telegraphFrames -= 1;
@@ -3811,7 +4057,12 @@ export class GameEngine {
         }
       }
 
-      // Soft keep-in-bounds inside world arena
+      // Soft keep-in-bounds & smooth terrain sliding around solid landmarks
+      if (this.worldProps.length > 0) {
+        const col = resolveCircleTerrainCollision(e.x, e.y, e.radius, this.worldProps);
+        e.x = col.x;
+        e.y = col.y;
+      }
       e.x = clamp(e.x, boundPad, this.camera.worldWidth - boundPad);
       e.y = clamp(e.y, boundPad, this.camera.worldHeight - boundPad);
 
@@ -3830,96 +4081,116 @@ export class GameEngine {
     const b = this.boss;
     if (!b.active) return;
 
-    if (b.hitFlashFrames > 0) b.hitFlashFrames -= 1;
-    if (b.castPoseFrames > 0) b.castPoseFrames -= 1;
-
-    if (b.weakFrames > 0) {
-      b.weakFrames -= 1;
-      return;
+    if (!this.bossRuntime || this.bossRuntime.bossId !== (b.bossId ?? 'boss_xuanming')) {
+      this.bossRuntime = createBossEncounterRuntime(
+        b.bossId ?? 'boss_xuanming',
+        b,
+        this.camera.worldWidth,
+        this.camera.worldHeight,
+      );
     }
 
-    if (b.phase2) {
-      b.hazardCooldownSec = (b.hazardCooldownSec ?? 3.8) - FIXED_DT;
-      if (b.hazardCooldownSec <= 0) {
-        b.hazardCooldownSec = 3.8;
-        if (this.groundHazards.length < 5) {
-          this.spawnBossHazardsAroundPlayer(2);
-        }
+    const stepRes = stepBossAi({
+      boss: b,
+      runtime: this.bossRuntime,
+      playerX: this.player.x,
+      playerY: this.player.y,
+      playerRadius: this.player.radius,
+      worldWidth: this.camera.worldWidth,
+      worldHeight: this.camera.worldHeight,
+      worldPadding: WORLD_CONFIG.padding,
+      simTimeSec: this.simTimeSec,
+      enemyCount: this.enemies.length,
+      dt: FIXED_DT,
+      rand: () => this.rand(),
+      isSheltered: (px, py, bx, by) =>
+        isShelteredByProp(px, py, bx, by, this.worldProps, 'any'),
+      hitsObsidianPillar: (bx, by, radius) =>
+        checkBossChargeHitProp(
+          bx,
+          by,
+          radius,
+          this.worldProps,
+          this.activeBiome !== 'volcano',
+        ) !== null,
+    });
+
+    for (const bullet of stepRes.bullets) {
+      this.spawnBullet(
+        bullet.x,
+        bullet.y,
+        bullet.angle,
+        bullet.speed,
+        bullet.color,
+        bullet.radius,
+      );
+    }
+
+    for (const hz of stepRes.hazards) {
+      if (this.groundHazards.length < 6) {
+        const pad = WORLD_CONFIG.padding + hz.radius;
+        this.groundHazards.push({
+          id: this.nextEntityId++,
+          x: clamp(hz.x, pad, Math.max(pad, this.camera.worldWidth - pad)),
+          y: clamp(hz.y, pad, Math.max(pad, this.camera.worldHeight - pad)),
+          radius: hz.radius,
+          warnFrames: hz.warnFrames,
+          maxWarnFrames: hz.warnFrames,
+          flashFrames: 0,
+          source: 'boss',
+        });
       }
     }
 
-    // Track smoothly around upper sector near player in the large arena using deterministic clock
-    const t = this.simTimeSec;
-    const bossPad = WORLD_CONFIG.padding + b.radius + 20;
-    const anchorX = clamp(
-      this.player.x + Math.sin(t * 0.85) * 115,
-      bossPad,
-      this.camera.worldWidth - bossPad,
-    );
-    const anchorY = clamp(
-      this.player.y - 175 + Math.cos(t * 1.25) * 32,
-      bossPad,
-      this.camera.worldHeight - bossPad,
-    );
-    b.targetX = anchorX;
-    b.targetY = anchorY;
-    b.x += (b.targetX - b.x) * 0.038;
-    b.y += (b.targetY - b.y) * 0.038;
-
-    // Telegraphed Beam Attack
-    if (b.beamTelegraphFrames > 0) {
-      b.beamTelegraphFrames -= 1;
-      if (b.beamTelegraphFrames === 0) {
-        b.beamActiveFrames = b.phase2 ? 30 : 24;
-        this.triggerShake(6, 'vertical');
-      }
-      return;
-    }
-    if (b.beamActiveFrames > 0) {
-      b.beamActiveFrames -= 1;
-      b.beamAngle += b.phase2 ? 0.025 : 0.018;
-      // Line-to-circle hit check
-      const bx2 = b.x + Math.cos(b.beamAngle) * 700;
-      const by2 = b.y + Math.sin(b.beamAngle) * 700;
-      if (this.pointToSegmentDist(this.player.x, this.player.y, b.x, b.y, bx2, by2) < this.player.radius + 9) {
-        this.damagePlayer(b.x, b.y);
-      }
-      return;
-    }
-
-    b.patternTimer -= FIXED_DT;
-    if (b.patternTimer <= 0) {
-      const pIdx = b.patternIndex % 3;
-      b.patternIndex += 1;
-
-      if (pIdx === 0) {
-        // Pattern 1: spiral burst (10-way in Phase 1, 14 staggered dual-speed in Phase 2)
-        const baseA = Math.atan2(this.player.y - b.y, this.player.x - b.x);
-        const count = b.phase2 ? 14 : 10;
-        for (let k = 0; k < count; k++) {
-          const ang = baseA + (k / count) * Math.PI * 2;
-          const spd = b.phase2 ? (k % 2 === 0 ? 135 : 185) : 145;
-          this.spawnBullet(b.x, b.y, ang, spd, '#eb6ad2', 6);
-        }
-        b.castPoseFrames = 24;
-        b.patternTimer = 1.65;
-      } else if (pIdx === 1) {
-        // Pattern 2: Telegraphed Demon Beam (#049 clear windup!)
-        b.beamAngle = Math.atan2(this.player.y - b.y, this.player.x - b.x) - 0.22;
-        b.beamTelegraphFrames = 54; // ~0.9s telegraph
-        b.patternTimer = 2.0;
-      } else {
-        // Pattern 3: Summon 2 minions (creates domino opportunity!)
-        if (this.enemies.length < 7) {
-          this.spawnSingleEnemy(b.phase2 ? 'iron' : 'moth');
-          this.spawnSingleEnemy('wisp');
-        }
-        b.castPoseFrames = 24;
-        b.patternTimer = 1.8;
+    for (const minion of stepRes.minions) {
+      if (this.enemies.length < 8) {
+        this.spawnSingleEnemy(minion.archetype, { x: minion.x, y: minion.y });
       }
     }
 
-    if (dist(b.x, b.y, this.player.x, this.player.y) < b.radius + this.player.radius - 3) {
+    if (stepRes.pushVelocity.vx !== 0 || stepRes.pushVelocity.vy !== 0) {
+      this.movePlayerBy(
+        stepRes.pushVelocity.vx * FIXED_DT,
+        stepRes.pushVelocity.vy * FIXED_DT,
+      );
+    }
+
+    if (stepRes.callout) {
+      this.spawnFloatingText(
+        b.x,
+        b.y - 44,
+        stepRes.callout.text,
+        stepRes.callout.color,
+        15,
+      );
+    }
+
+    if (stepRes.shockwave) {
+      this.spawnShockwave(
+        stepRes.shockwave.x,
+        stepRes.shockwave.y,
+        stepRes.shockwave.radius,
+        stepRes.shockwave.color,
+        4,
+        18,
+      );
+    }
+
+    if (stepRes.shakeIntensity > 0) {
+      this.triggerShake(stepRes.shakeIntensity, 'horizontal');
+    }
+
+    if (stepRes.selfStunFrames > 0) {
+      this.audio.playBossBreak();
+      this.vibrate('heavy');
+      this.hitStopFrames = Math.max(this.hitStopFrames, TUNING.hitStopBossBreak);
+    }
+
+    if (stepRes.staggerDelta > 0) {
+      this.checkBossBreak();
+    }
+
+    if (stepRes.directPlayerHit) {
       this.damagePlayer(b.x, b.y);
     }
   }
@@ -4060,19 +4331,6 @@ export class GameEngine {
     }
   }
 
-  private pointToSegmentDist(px: number, py: number, x1: number, y1: number, x2: number, y2: number): number {
-    const vx = x2 - x1;
-    const vy = y2 - y1;
-    const wx = px - x1;
-    const wy = py - y1;
-    const c1 = vx * wx + vy * wy;
-    if (c1 <= 0) return Math.hypot(px - x1, py - y1);
-    const c2 = vx * vx + vy * vy;
-    if (c2 <= c1) return Math.hypot(px - x2, py - y2);
-    const b = c1 / c2;
-    return Math.hypot(px - (x1 + b * vx), py - (y1 + b * vy));
-  }
-
   private spawnBullet(
     x: number,
     y: number,
@@ -4112,6 +4370,15 @@ export class GameEngine {
       ) {
         this.bullets.splice(i, 1);
         continue;
+      }
+
+      if (this.worldProps.length > 0) {
+        const terrainHit = bulletHitsTerrain(b.x, b.y, b.radius, this.worldProps);
+        if (terrainHit) {
+          this.bullets.splice(i, 1);
+          this.spawnSpark(terrainHit.impactX, terrainHit.impactY, b.color, 3);
+          continue;
+        }
       }
 
       if (dist(b.x, b.y, p.x, p.y) < b.radius + p.radius - 3) {
@@ -4211,8 +4478,36 @@ export class GameEngine {
           break;
         }
       }
+      if (!hit && this.bossRuntime && this.boss.active && this.bossRuntime.totems.length > 0) {
+        for (const totem of this.bossRuntime.totems) {
+          if (dist(n.x, n.y, totem.x, totem.y) <= totem.radius + 8) {
+            const tRes = damageBossTotem(this.bossRuntime, this.boss, totem.id, n.damage, false);
+            if (tRes.hit) {
+              this.spawnHitMark(totem.x, totem.y, Math.atan2(totem.y - n.y, totem.x - n.x), '#d8b366', 14);
+              if (tRes.destroyed) {
+                this.spawnExplosion(totem.x, totem.y, '#d8b366', 1.1);
+                if (tRes.callout) this.spawnFloatingText(totem.x, totem.y - 24, tRes.callout, '#ffd463', 14);
+                this.checkBossBreak();
+              }
+              hit = true;
+              break;
+            }
+          }
+        }
+      }
       if (!hit && this.boss.active && dist(n.x, n.y, this.boss.x, this.boss.y) <= this.boss.radius + 8) {
         this.damageBoss(n.damage, 'mid', n.x, n.y);
+        hit = true;
+      }
+      if (
+        !hit &&
+        this.tribulation.active &&
+        this.tribulation.mode === 'active' &&
+        this.tribulation.heartDemon &&
+        dist(n.x, n.y, this.tribulation.heartDemon.x, this.tribulation.heartDemon.y) <=
+          this.tribulation.heartDemon.radius + 8
+      ) {
+        this.hitHeartDemon(n.damage, false, n.x, n.y);
         hit = true;
       }
       if (hit) {
@@ -4313,35 +4608,19 @@ export class GameEngine {
 
     const targetStage = (this.player.evolutionStage + 1) as EvolutionStage;
     const spot = this.pickTribulationAltarSpot();
-    const pityBonus = (this.tribulationPityByStage[targetStage] || 0) * TRIBULATION_CONFIG.failPityBonus;
-    const baseSuccess = TRIBULATION_CONFIG.baseSuccessByStage[targetStage as 2 | 3 | 4];
-    const successChance = clamp(
-      baseSuccess +
-        pityBonus +
-        this.metaLevel('jiyuan') * 0.02 +
-        this.getGearStats().tribulationBonus,
-      TRIBULATION_CONFIG.minSuccessChance,
-      0.98,
-    );
 
-    this.tribulation = {
-      active: false,
-      mode: 'altar_wait',
+    this.tribulation = createTribulationTrial({
       targetStage,
-      timerSec: 0,
-      maxTimerSec: 0,
-      strikeCooldownSec: 0,
-      strikes: [],
+      heroId: this.getSelectedHero().id,
+      currentStage: this.player.evolutionStage,
+      wave: this.waveNumber,
       altarX: spot.x,
       altarY: spot.y,
       altarRadius: TRIBULATION_CONFIG.altarRadius,
-      altarHoldSec: 0,
-      inAltarSec: 0,
-      successChance,
-      pityBonus,
-      retryCooldownSec: 0,
-      goldenBurstsLanded: 0,
-    };
+      worldWidth: this.camera.worldWidth,
+      worldHeight: this.camera.worldHeight,
+      worldPadding: WORLD_CONFIG.padding,
+    });
     this.seenTribulationTip = true;
     this.audio.playLevelUp();
     this.spawnFloatingText(
@@ -4353,211 +4632,166 @@ export class GameEngine {
     );
   }
 
-  private spawnTribulationStrike(): void {
-    const t = this.tribulation;
-    const useAltarCenter = t.altarX > 0 && this.rand() < 0.5;
-    const cx = useAltarCenter ? t.altarX : this.player.x;
-    const cy = useAltarCenter ? t.altarY : this.player.y;
-    const ang = this.rand() * Math.PI * 2;
-    const offset = 32 + this.rand() * 82;
-    const pad = WORLD_CONFIG.padding + TRIBULATION_CONFIG.strikeRadius + 6;
-    const sx = clamp(cx + Math.cos(ang) * offset, pad, this.camera.worldWidth - pad);
-    const sy = clamp(cy + Math.sin(ang) * offset, pad, this.camera.worldHeight - pad);
-    t.strikes.push({
-      id: this.nextEntityId++,
-      x: sx,
-      y: sy,
-      radius: TRIBULATION_CONFIG.strikeRadius,
-      warnFrames: TRIBULATION_CONFIG.warnFrames,
-      maxWarnFrames: TRIBULATION_CONFIG.warnFrames,
-      flashFrames: 0,
-    });
+  private hitHeartDemon(dmg: number, isGolden: boolean, fromX: number, fromY: number): void {
+    const demon = this.tribulation.heartDemon;
+    if (!demon || !this.tribulation.active || this.tribulation.mode !== 'active') return;
+    const res = damageHeartDemon(this.tribulation, dmg, isGolden);
+    if (!res.hit) return;
+
+    this.spawnHitMark(
+      demon.x,
+      demon.y,
+      Math.atan2(demon.y - fromY, demon.x - fromX),
+      isGolden ? '#ffd463' : TRIBULATION_CONFIG.heartDemonAuraColor,
+      isGolden ? 20 : 14,
+    );
+    if (res.interruptedTelegraph) {
+      this.spawnFloatingText(demon.x, demon.y - 28, '金阵破招!', '#ffd463', 14);
+    }
+    if (res.defeated && res.reward) {
+      this.applyTribulationCompletion(res.reward);
+    }
   }
 
   private updateTribulation(): void {
     const t = this.tribulation;
-
-    if (t.mode === 'cooldown') {
-      t.retryCooldownSec -= FIXED_DT;
-      if (t.retryCooldownSec <= 0) {
-        this.tribulation = this.createEmptyTribulation();
-        this.checkTribulationTrigger();
-      }
-      return;
-    }
-
-    if (!t.active) {
-      if (t.mode === 'altar_wait' && t.altarX > 0) {
-        const inAltar = dist(this.player.x, this.player.y, t.altarX, t.altarY) <= t.altarRadius;
-        if (inAltar) {
-          t.altarHoldSec += FIXED_DT;
-          if (t.altarHoldSec >= TRIBULATION_CONFIG.altarActivateSec) {
-            const stageCfg = EVOLUTION_MAP[t.targetStage];
-            t.mode = 'active';
-            t.active = true;
-            t.timerSec = TRIBULATION_CONFIG.durationSec;
-            t.maxTimerSec = TRIBULATION_CONFIG.durationSec;
-            t.strikeCooldownSec = 0.9;
-            t.inAltarSec = 0;
-            t.goldenBurstsLanded = 0;
-            this.spawnTribulationStrike();
-            this.audio.playTribulationStart();
-            this.vibrate('medium');
-            this.triggerShake(6, 'vertical');
-            this.spawnFloatingText(
-              this.player.x,
-              this.player.y - 44,
-              '⚡ 天劫降临 · 金圈稳固道心!',
-              stageCfg.accentColor,
-              16,
-            );
-          }
-        } else {
-          t.altarHoldSec = Math.max(0, t.altarHoldSec - FIXED_DT * 0.8);
-        }
-        return;
-      }
+    if (t.mode === 'altar_wait' && t.altarX <= 0) {
       this.checkTribulationTrigger();
       return;
     }
 
-    // Active tribulation countdown + altar steady-mind accumulation
-    if (t.altarX > 0 && dist(this.player.x, this.player.y, t.altarX, t.altarY) <= t.altarRadius) {
-      const prevBonus = Math.min(
-        TRIBULATION_CONFIG.inAltarRateCap,
-        t.inAltarSec * TRIBULATION_CONFIG.inAltarRatePerSec,
-      );
-      t.inAltarSec += FIXED_DT;
-      const nextBonus = Math.min(
-        TRIBULATION_CONFIG.inAltarRateCap,
-        t.inAltarSec * TRIBULATION_CONFIG.inAltarRatePerSec,
-      );
-      const delta = nextBonus - prevBonus;
-      if (delta > 0) {
-        t.successChance = Math.min(1.0, t.successChance + delta);
-      }
-    }
-
-    t.timerSec -= FIXED_DT;
-    t.strikeCooldownSec -= FIXED_DT;
-    if (
-      t.strikeCooldownSec <= 0 &&
-      t.strikes.length < TRIBULATION_CONFIG.maxActiveStrikes
-    ) {
-      t.strikeCooldownSec = TRIBULATION_CONFIG.strikeIntervalSec;
-      this.spawnTribulationStrike();
-    }
-
-    for (let i = t.strikes.length - 1; i >= 0; i--) {
-      const st = t.strikes[i];
-      if (st.flashFrames > 0) {
-        st.flashFrames -= 1;
-        if (st.flashFrames <= 0) {
-          t.strikes.splice(i, 1);
-        }
-        continue;
-      }
-      st.warnFrames -= 1;
-      if (st.warnFrames <= 0) {
-        st.flashFrames = TRIBULATION_CONFIG.flashFrames;
-        this.audio.playTribulationBolt();
-        this.triggerShake(5, 'vertical');
-        this.spawnShockwave(st.x, st.y, st.radius, '#ffd463', 3, 14);
-        if (dist(this.player.x, this.player.y, st.x, st.y) <= st.radius + this.player.radius * 0.5) {
-          this.damagePlayer(st.x, st.y);
-        }
-      }
-    }
-
-    if (this.phase === 'PLAYING' && t.active && t.timerSec <= 0) {
-      this.resolveTribulationRoll();
-    }
-  }
-
-  private resolveTribulationRoll(): void {
-    if (!this.tribulation.active) return;
-    if (this.rand() < this.tribulation.successChance) {
-      this.completeTribulation(false);
-    } else {
-      this.failTribulationRecoil();
-    }
-  }
-
-  private failTribulationRecoil(): void {
-    const t = this.tribulation;
-    const p = this.player;
-    const targetStage = t.targetStage;
-
-    // Non-lethal雷劫反噬: consume 1 shield OR reduce HP keeping >= 1
-    if (p.shield > 0) {
-      p.shield -= 1;
-    } else {
-      p.hp = Math.max(1, p.hp - 1);
-    }
-    p.invulnFrames = Math.max(p.invulnFrames, 55);
-    p.hurtFrames = 20;
-    p.flashFrames = 6;
-
-    const kx = t.altarX > 0 ? p.x - t.altarX : -1;
-    const ky = t.altarY > 0 ? p.y - t.altarY : 1;
-    const kd = Math.hypot(kx, ky) || 1;
-    this.movePlayerBy((kx / kd) * 38, (ky / kd) * 38);
-
-    this.triggerShake(10, 'horizontal');
-    this.triggerScreenFlash('#ff4a3d', 5);
-    this.audio.playPlayerHit();
-    this.vibrate('heavy');
-
-    this.tribulationPityByStage[targetStage] = (this.tribulationPityByStage[targetStage] || 0) + 1;
-    this.ascensionBannerTitle = '渡劫失败 · 雷劫反噬！';
-    this.ascensionBannerSub = '道心沉淀(下次+20%)';
-    this.ascensionBannerTimer = 2.6;
-    this.spawnFloatingText(
-      p.x,
-      p.y - 36,
-      '渡劫失败 · 雷劫反噬！道心沉淀(下次+20%)',
-      '#ff6e54',
-      15,
+    const events = tickTribulationTrial(
+      t,
+      {
+        x: this.player.x,
+        y: this.player.y,
+        radius: this.player.radius,
+        hp: this.player.hp,
+        maxHp: this.player.maxHp,
+        shield: this.player.shield,
+        invulnFrames: this.player.invulnFrames,
+        worldWidth: this.camera.worldWidth,
+        worldHeight: this.camera.worldHeight,
+        worldPadding: WORLD_CONFIG.padding,
+      },
+      FIXED_DT,
+      () => this.rand(),
     );
 
-    t.mode = 'cooldown';
-    t.active = false;
-    t.retryCooldownSec = TRIBULATION_CONFIG.retryCooldownSec;
-    t.strikes = [];
-    t.timerSec = 0;
-    t.altarHoldSec = 0;
-    t.inAltarSec = 0;
-    t.goldenBurstsLanded = 0;
+    if (events.trialStarted) {
+      const stageCfg = EVOLUTION_MAP[t.targetStage];
+      this.audio.playTribulationStart();
+      this.vibrate('medium');
+      this.triggerShake(6, 'vertical');
+      this.spawnFloatingText(
+        this.player.x,
+        this.player.y - 44,
+        '⚡ 心魔天劫降临 · 18秒内斩灭心魔!',
+        stageCfg.accentColor,
+        16,
+      );
+    }
+
+    for (const st of events.strikesDetonated) {
+      this.audio.playTribulationBolt();
+      this.triggerShake(5, 'vertical');
+      this.spawnShockwave(st.x, st.y, st.radius, '#ffd463', 3, 14);
+    }
+
+    for (const db of events.demonBulletsSpawned) {
+      this.bullets.push({
+        id: this.nextEntityId++,
+        x: db.x,
+        y: db.y,
+        vx: db.vx,
+        vy: db.vy,
+        radius: db.radius,
+        color: db.color,
+        lifeFrames: 210,
+      });
+    }
+
+    if (events.playerHitByLightning) {
+      this.damagePlayer(t.altarX, t.altarY, true);
+    } else if (events.playerHitByDemon && t.heartDemon) {
+      this.damagePlayer(t.heartDemon.x, t.heartDemon.y, true);
+    }
+
+    if (events.timedOut && events.recoilResult) {
+      const p = this.player;
+      p.shield = events.recoilResult.shieldAfter;
+      p.hp = events.recoilResult.hpAfter;
+      p.invulnFrames = Math.max(p.invulnFrames, 55);
+      p.hurtFrames = 20;
+      p.flashFrames = 6;
+      this.movePlayerBy(events.recoilResult.knockbackVx, events.recoilResult.knockbackVy);
+      this.triggerShake(10, 'horizontal');
+      this.triggerScreenFlash('#ff4a3d', 5);
+      this.audio.playPlayerHit();
+      this.vibrate('heavy');
+      this.ascensionBannerTitle = '天劫超时 · 雷劫反噬！';
+      this.ascensionBannerSub = `${Math.round(events.recoilResult.retryCooldownSec)}秒后灵坛重凝`;
+      this.ascensionBannerTimer = 2.6;
+      this.spawnFloatingText(p.x, p.y - 36, '天劫超时 · 非致死雷劫反噬！', '#ff6e54', 15);
+    }
+
+    if (events.cooldownExpired) {
+      this.tribulation = this.createEmptyTribulation();
+      this.checkTribulationTrigger();
+    }
   }
 
-  completeTribulation(perfect: boolean): void {
-    if (!this.tribulation.active) return;
-    const targetStage = this.tribulation.targetStage;
+  private applyTribulationCompletion(reward: TribulationCompletionReward): void {
+    const targetStage = reward.targetStage;
     const stageCfg = EVOLUTION_MAP[targetStage];
     const p = this.player;
 
-    this.tribulationPityByStage[targetStage] = 0;
+    if (this.tribulation.heartDemon) {
+      this.spawnExplosion(
+        this.tribulation.heartDemon.x,
+        this.tribulation.heartDemon.y,
+        TRIBULATION_CONFIG.heartDemonAuraColor,
+        1.45,
+      );
+    }
+
     this.tribulation = this.createEmptyTribulation();
     p.evolutionStage = targetStage;
     p.radius = TUNING.playerRadius + stageCfg.hitboxRadiusBonus;
     if (targetStage > this.peakEvolutionStage) {
       this.peakEvolutionStage = targetStage;
     }
+    this.tribulationsCleared += 1;
+    this.handleNewlyUnlockedHeroes(
+      this.saveManager.recordCareerProgress({ tribulationsCleared: 1 }),
+    );
 
+    const isPerfect = reward.grade === 'perfect';
     this.audio.playAscension();
-    this.spawnShockwave(p.x, p.y, perfect ? 240 : 165, stageCfg.accentColor, 5, 24);
+    this.spawnShockwave(p.x, p.y, isPerfect ? 240 : 165, stageCfg.accentColor, 5, 24);
     this.spawnShockwave(p.x, p.y, 130, '#ffffff', 3, 16);
 
-    if (perfect) {
-      this.tribulationsCleared += 1;
+    if (reward.clearAllBullets) {
       this.bullets = [];
+    } else {
+      this.bullets = this.bullets.filter((b) => dist(p.x, p.y, b.x, b.y) > 180);
+    }
+    if (reward.healHp > 0 && p.hp < p.maxHp) {
+      p.hp = Math.min(p.maxHp, p.hp + reward.healHp);
+    }
+    if (reward.grantShield > 0) {
+      p.shield += reward.grantShield;
+    }
+    if (reward.bonusSkillDrafts > 0) {
+      this.pendingLevelUps += reward.bonusSkillDrafts;
+    }
+    if (reward.bonusStones > 0) {
+      this.stonesEarnedThisRun += reward.bonusStones;
+    }
+    p.invulnFrames = Math.max(p.invulnFrames, reward.invulnFrames);
+
+    if (isPerfect) {
       this.score += 250 * targetStage;
-      if (p.hp < p.maxHp) {
-        p.hp += 1;
-      } else {
-        p.shield += 1;
-      }
-      p.invulnFrames = Math.max(p.invulnFrames, 65);
       this.hitStopFrames = Math.max(this.hitStopFrames, 12);
       this.triggerShake(13, 'horizontal');
       this.triggerScreenFlash('#ffd463', 4);
@@ -4572,26 +4806,38 @@ export class GameEngine {
           ei = Math.min(ei, this.enemies.length);
         }
       }
-      this.ascensionBannerTitle = `破劫化形 · ${stageCfg.name}`;
-      this.ascensionBannerSub = `${stageCfg.perkSummary} (+气血/护盾)`;
     } else {
-      this.bullets = this.bullets.filter((b) => dist(p.x, p.y, b.x, b.y) > 180);
-      p.shield += 1;
-      p.invulnFrames = Math.max(p.invulnFrames, 45);
       this.triggerScreenFlash(stageCfg.accentColor, 2);
       this.vibrate('medium');
-      this.ascensionBannerTitle = `顺阶晋升 · ${stageCfg.name}`;
-      this.ascensionBannerSub = stageCfg.perkSummary;
     }
 
-    this.ascensionBannerTimer = perfect ? 2.8 : 2.3;
-    this.spawnFloatingText(
-      p.x,
-      p.y - 36,
-      this.ascensionBannerTitle,
-      stageCfg.accentColor,
-      17,
-    );
+    const bonusParts: string[] = [];
+    if (reward.bonusSkillDrafts > 0) bonusParts.push(`悟道+${reward.bonusSkillDrafts}`);
+    if (reward.bonusStones > 0) bonusParts.push(`灵石+${reward.bonusStones}`);
+    if (reward.grantShield > 0) bonusParts.push(`金钟+${reward.grantShield}`);
+    const heroFormName = this.getSelectedHero().stageForms[targetStage]?.name ?? stageCfg.name;
+    this.ascensionBannerTitle = `${reward.label} · ${heroFormName}`;
+    this.ascensionBannerSub =
+      bonusParts.length > 0 ? `${stageCfg.perkSummary} (${bonusParts.join(' ')})` : stageCfg.perkSummary;
+    this.ascensionBannerTimer = isPerfect ? 2.8 : 2.3;
+    this.spawnFloatingText(p.x, p.y - 36, this.ascensionBannerTitle, stageCfg.accentColor, 17);
+  }
+
+  completeTribulation(perfect: boolean): void {
+    if (!this.tribulation.active) return;
+    this.applyTribulationCompletion({
+      grade: perfect ? 'perfect' : 'spirit',
+      label: perfect ? '完美渡劫' : '灵阶渡劫',
+      targetStage: this.tribulation.targetStage,
+      elapsedSec: this.tribulation.elapsedSec,
+      hitsTaken: this.tribulation.hitsTaken,
+      clearAllBullets: perfect,
+      healHp: perfect ? 1 : 0,
+      grantShield: 1,
+      bonusSkillDrafts: perfect ? 1 : 0,
+      bonusStones: perfect ? 35 : 20,
+      invulnFrames: 90,
+    });
   }
 
   openPendingSkillDraft(): boolean {
@@ -4706,9 +4952,13 @@ export class GameEngine {
     }
   }
 
-  private damagePlayer(fromX: number, fromY: number): void {
+  private damagePlayer(fromX: number, fromY: number, fromTribulation = false): void {
     const p = this.player;
     if (p.invulnFrames > 0 || this.phase !== 'PLAYING') return;
+
+    if (!fromTribulation && this.tribulation.active && this.tribulation.mode === 'active') {
+      recordTribulationPlayerHit(this.tribulation);
+    }
 
     if (p.shield > 0) {
       p.shield -= 1;
@@ -4850,6 +5100,9 @@ export class GameEngine {
       crystal: totalCrystal,
       core: totalCore,
     });
+    this.handleNewlyUnlockedHeroes(
+      this.saveManager.recordCareerProgress({ spiritStonesEarned: totalStones }),
+    );
     this.saveManager.syncPowerRecord();
 
     this.runSummary = {
@@ -5080,6 +5333,12 @@ export class GameEngine {
   }
 
   private updateFxAndShake(): void {
+    if (this.toastNoticeTimer > 0) {
+      this.toastNoticeTimer = Math.max(0, this.toastNoticeTimer - FIXED_DT);
+      if (this.toastNoticeTimer === 0) {
+        this.toastNoticeText = null;
+      }
+    }
     if (this.screenFlashFrames > 0) this.screenFlashFrames -= 1;
     if (this.tutorialPraiseTimer > 0) {
       this.tutorialPraiseTimer = Math.max(0, this.tutorialPraiseTimer - FIXED_DT);
@@ -5160,6 +5419,13 @@ export class GameEngine {
       ft.vy *= 0.94;
       ft.life -= 1;
       if (ft.life <= 0) this.floatingTexts.splice(i, 1);
+    }
+
+    for (let i = this.resonantCauldronPulses.length - 1; i >= 0; i--) {
+      this.resonantCauldronPulses[i].life -= 1;
+      if (this.resonantCauldronPulses[i].life <= 0) {
+        this.resonantCauldronPulses.splice(i, 1);
+      }
     }
   }
 }

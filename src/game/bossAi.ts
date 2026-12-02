@@ -253,8 +253,8 @@ function createCryptTotems(
 export function createBossEncounterRuntime(
   bossId: BossId,
   boss: BossState,
-  worldWidth = WORLD_CONFIG.width,
-  worldHeight = WORLD_CONFIG.height,
+  worldWidth: number = WORLD_CONFIG.width,
+  worldHeight: number = WORLD_CONFIG.height,
 ): BossEncounterRuntime {
   const def = BOSS_MAP[bossId];
   const shieldAngles =

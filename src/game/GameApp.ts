@@ -1,3 +1,4 @@
+import { BgmManager } from '../audio/BgmManager';
 import { SynthAudio } from '../audio/SynthAudio';
 import { FIXED_DT } from '../config/params';
 import type { PlatformAdapter } from '../platform/types';
@@ -5,11 +6,11 @@ import { GameEngine } from './engine';
 import { WorldRenderer } from './renderer';
 import { SpriteBank } from './sprites';
 import { SaveManager } from './storage';
-import { getHeroDef } from '../config/heroes';
 import { UiRenderer } from './uiRenderer';
 
 export class GameApp {
   readonly engine: GameEngine;
+  readonly bgm: BgmManager;
   private platform: PlatformAdapter;
   private spriteBank = new SpriteBank();
   private worldRenderer: WorldRenderer;
@@ -33,13 +34,14 @@ export class GameApp {
     this.spriteBank.preload(
       platform,
       saveManager.getData().selectedBiome,
-      getHeroDef(saveManager.getData().selectedHero).spriteKey,
+      saveManager.getData().selectedHero,
     );
     this.worldRenderer = new WorldRenderer(this.spriteBank);
     this.uiRenderer = new UiRenderer(this.spriteBank);
 
     const audio = new SynthAudio(platform, saveManager.getData().muted);
-    this.engine = new GameEngine(platform, audio, saveManager);
+    this.bgm = new BgmManager(platform, audio, saveManager.getData().muted);
+    this.engine = new GameEngine(platform, audio, saveManager, this.bgm);
 
     platform.onResize((metrics) => {
       this.engine.resize(metrics);
@@ -53,6 +55,7 @@ export class GameApp {
 
     platform.onLifecycle(
       () => {
+        this.bgm.onHide();
         this.engine.resetPointerInput();
         if (this.engine.phase === 'PLAYING') {
           this.engine.phaseBeforePause = 'PLAYING';
@@ -60,6 +63,7 @@ export class GameApp {
         }
       },
       () => {
+        this.bgm.onShow();
         this.lastMs = platform.now();
         this.accumulator = 0;
       },

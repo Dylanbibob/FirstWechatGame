@@ -73,7 +73,7 @@ function createMockPlatform(initialRaw?: string): {
 }
 
 describe('《灵阵破煞》炼器坊、仙器图鉴与战力系统测试', () => {
-  it('v1 旧存档向后兼容迁移为 v4，保留灵石记录、赠送初始阵盘并初始化五境进度', () => {
+  it('v1 旧存档向后兼容迁移为 v5，保留灵石记录、赠送初始阵盘并初始化五境进度', () => {
     const legacyV1 = JSON.stringify({
       version: 1,
       spiritStones: 120,
@@ -88,7 +88,7 @@ describe('《灵阵破煞》炼器坊、仙器图鉴与战力系统测试', () =
     const { adapter } = createMockPlatform(legacyV1);
     const save = new SaveManager(adapter).getData();
 
-    expect(save.version).toBe(4);
+    expect(save.version).toBe(5);
     expect(save.spiritStones).toBe(120);
     expect(save.bestScore).toBe(3400);
     expect(save.endlessUnlocked).toBe(true);
@@ -242,7 +242,7 @@ describe('《灵阵破煞》炼器坊、仙器图鉴与战力系统测试', () =
     // Wave 1 grants robe_bell shield + robe_bell +2 maxHp capped cleanly at 6
     expect(engine.player.shield).toBe(1);
     expect(engine.player.maxHp).toBe(6);
-    expect(engine.getSweetSpotThreshold()).toBeCloseTo(0.72, 2);
+    expect(engine.getSweetSpotThreshold()).toBeCloseTo(0.74, 2);
 
     // Mid/Golden release spawns disk_sword homing needles automatically!
     engine.player.charging = true;

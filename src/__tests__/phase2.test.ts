@@ -71,8 +71,8 @@ describe('第二阶段：初期渐进出怪curves与四阶角色渡劫蜕变测�
 
     const startPacing = computeWavePacing(wave1, 0, 1, false);
     const endPacing = computeWavePacing(wave1, 1, 1, false);
-    expect(startPacing.enemySpeedMult).toBeCloseTo(0.56, 2);
-    expect(endPacing.enemySpeedMult).toBeCloseTo(0.76, 2);
+    expect(startPacing.enemySpeedMult).toBeCloseTo(0.78, 2);
+    expect(endPacing.enemySpeedMult).toBeCloseTo(0.86, 2);
     expect(startPacing.spawnIntervalSec).toBeGreaterThan(endPacing.spawnIntervalSec);
     expect(startPacing.maxConcurrent).toBeLessThan(endPacing.maxConcurrent);
     expect(startPacing.telegraphBonusFrames).toBeGreaterThan(0);
@@ -112,7 +112,7 @@ describe('第二阶段：初期渐进出怪curves与四阶角色渡劫蜕变测�
     expect(highThresholds[4]).toBeLessThan(lowThresholds[4]);
   });
 
-  it('空间渡劫灵坛：升级出现灵坛信标，站入引雷后黄金蓄力提升成功率并破劫化形', () => {
+  it('空间心魔渡劫(Scheme B1)：站入灵坛唤出心魔，18s内无伤速斩触发完美渡劫并清弹加悟道', () => {
     const engine = createPhase2Engine();
     engine.startNewRun('chapter1', 'land');
     engine.enemies = [];
@@ -147,7 +147,7 @@ describe('第二阶段：初期渐进出怪curves与四阶角色渡劫蜕变测�
     expect(altarDist).toBeGreaterThanOrEqual(219);
     expect(altarDist).toBeLessThanOrEqual(421);
 
-    // Move player into the altar and hold for altarActivateSec (0.6s)
+    // Move player into the altar and hold for altarActivateSec (0.6s) -> spawns Heart Demon
     engine.player.x = engine.tribulation.altarX;
     engine.player.y = engine.tribulation.altarY;
     for (let i = 0; i < 38; i++) {
@@ -156,15 +156,8 @@ describe('第二阶段：初期渐进出怪curves与四阶角色渡劫蜕变测�
     expect(engine.tribulation.mode).toBe('active');
     expect(engine.tribulation.active).toBe(true);
     expect(engine.isTribulationPendingAltar()).toBe(false);
-    const chanceAtStart = engine.tribulation.successChance;
-
-    // Standing inside altar ticks up steady-mind successChance smoothly (and Scheme A auto-bursts golden!)
-    engine.tribulation.strikes = [];
-    for (let i = 0; i < 60; i++) {
-      engine.stepFixed();
-    }
-    expect(engine.tribulation.successChance).toBeGreaterThan(chanceAtStart);
-    expect(engine.tribulation.goldenBurstsLanded).toBeGreaterThanOrEqual(1);
+    expect(engine.tribulation.heartDemon).not.toBeNull();
+    expect(engine.tribulation.durationSec).toBe(TRIBULATION_CONFIG.durationSec);
 
     // Spawn an enemy bullet on screen to verify perfect breakthrough clears bullets
     engine.bullets.push({
@@ -178,7 +171,12 @@ describe('第二阶段：初期渐进出怪curves与四阶角色渡劫蜕变测�
       lifeFrames: 120,
     });
 
-    // Release 1 more golden burst inside altar -> pushes >= 100% -> instant perfect breakthrough!
+    // Defeat Heart Demon cleanly (< 10s, 0 hits) -> 100% deterministic perfect breakthrough!
+    const demon = engine.tribulation.heartDemon!;
+    const draftsBefore = engine.pendingLevelUps;
+    demon.hp = 10;
+    engine.player.x = demon.x;
+    engine.player.y = demon.y + 30;
     engine.player.charging = true;
     engine.player.chargeRatio = 0.9;
     engine.releaseBurst();
@@ -187,11 +185,12 @@ describe('第二阶段：初期渐进出怪curves与四阶角色渡劫蜕变测�
     expect(engine.player.evolutionStage).toBe(2);
     expect(engine.peakEvolutionStage).toBe(2);
     expect(engine.tribulationsCleared).toBe(1);
+    expect(engine.pendingLevelUps).toBe(draftsBefore + 1);
     expect(engine.bullets.length).toBe(0);
     expect(engine.phase).toBe('PLAYING');
   });
 
-  it('概率渡劫结算：失败触发非致死雷劫反噬(HP>=1)并获+20%道心沉淀，重试掷骰成功晋升', () => {
+  it('确定性渡劫超时机制：18s未斩心魔触发非致死雷劫反噬(HP>=1)并进入10s冷却，重入斩魔必成', () => {
     const engine = createPhase2Engine();
     engine.startNewRun('chapter1', 'land');
     engine.enemies = [];
@@ -209,11 +208,11 @@ describe('第二阶段：初期渐进出怪curves与四阶角色渡劫蜕变测�
     }
     expect(engine.tribulation.active).toBe(true);
 
-    // Force deterministic roll failure with player at 1 HP, 0 shield -> MUST NOT kill player!
+    // Force timeout with player at 1 HP, 0 shield -> MUST NOT kill player!
     engine.player.hp = 1;
     engine.player.shield = 0;
-    engine.tribulation.successChance = 0.0;
-    engine.tribulation.timerSec = 0.01;
+    engine.tribulation.elapsedSec = TRIBULATION_CONFIG.durationSec - 0.005;
+    engine.tribulation.remainingSec = 0.005;
     engine.tribulation.strikes = [];
     engine.stepFixed();
 
@@ -223,37 +222,33 @@ describe('第二阶段：初期渐进出怪curves与四阶角色渡劫蜕变测�
     expect(engine.tribulation.active).toBe(false);
     expect(engine.tribulation.mode).toBe('cooldown');
     expect(engine.tribulation.retryCooldownSec).toBeCloseTo(TRIBULATION_CONFIG.retryCooldownSec, 2);
-    expect(engine.tribulationPityByStage[2]).toBe(1);
     expect(engine.isTribulationPendingAltar()).toBe(true);
 
-    // Cooldown expires -> altar beacon re-spawns with +20% pity bonus!
+    // Cooldown expires -> altar beacon re-spawns
     engine.tribulation.retryCooldownSec = 0.01;
     engine.stepFixed();
     expect(engine.tribulation.mode).toBe('altar_wait');
-    expect(engine.tribulation.pityBonus).toBeCloseTo(TRIBULATION_CONFIG.failPityBonus, 4);
-    expect(engine.tribulation.successChance).toBeCloseTo(
-      TRIBULATION_CONFIG.baseSuccessByStage[2] + TRIBULATION_CONFIG.failPityBonus,
-      4,
-    );
 
-    // Re-enter altar, activate, and roll deterministic success at timer end
+    // Re-enter altar, activate, take 2 hits, defeat Heart Demon -> deterministic mortal ascension!
     engine.player.x = engine.tribulation.altarX;
     engine.player.y = engine.tribulation.altarY;
     for (let i = 0; i < 38; i++) {
       engine.stepFixed();
     }
     expect(engine.tribulation.active).toBe(true);
-    engine.tribulation.successChance = 1.0;
-    engine.tribulation.timerSec = 0.01;
-    engine.tribulation.strikes = [];
-    engine.stepFixed();
+    engine.tribulation.hitsTaken = 2;
+    const demon = engine.tribulation.heartDemon!;
+    demon.hp = 10;
+    engine.player.x = demon.x;
+    engine.player.y = demon.y + 30;
+    engine.player.charging = true;
+    engine.player.chargeRatio = 0.9;
+    engine.releaseBurst();
 
     expect(engine.phase).toBe('PLAYING');
     expect(engine.tribulation.active).toBe(false);
     expect(engine.player.evolutionStage).toBe(2);
-    expect(engine.player.shield).toBeGreaterThanOrEqual(1);
-    expect(engine.tribulationPityByStage[2]).toBe(0);
-    expect(TRIBULATION_CONFIG.durationSec).toBe(12);
+    expect(TRIBULATION_CONFIG.durationSec).toBe(18);
   });
 
   it('四阶形态实际加成：蓄力无减速满速走位、御剑追击飞剑、仙尊高聚灵速与最大阵半径', () => {
@@ -284,7 +279,7 @@ describe('第二阶段：初期渐进出怪curves与四阶角色渡劫蜕变测�
     const immortalChargeSec = engine.getChargeDurationSec();
     const immortalChargeMove = engine.getPlayerMoveSpeed();
 
-    expect(immortalMaxRing).toBeGreaterThan(150); // 134 * 1.16 = 155.44
+    expect(immortalMaxRing).toBeGreaterThan(125); // 108 * 1.16 = 125.28
     expect(immortalChargeSec).toBeLessThan(orbChargeSec);
     expect(immortalChargeMove).toBe(orbIdleMove);
 

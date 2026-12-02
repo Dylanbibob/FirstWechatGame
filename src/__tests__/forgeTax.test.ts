@@ -144,9 +144,9 @@ describe('ForgeTax 炼器铁砧、奇变词条、仙具与 v4 迁移测试', () 
     expect(TRIBULATION_CONFIG.baseSuccessByStage).toEqual({ 2: 0.72, 3: 0.62, 4: 0.52 });
   });
 
-  it('SaveData v4 默认存档与 v1/v2/v3 迁移规则正确区分新老玩家教程标志', () => {
+  it('SaveData v5 默认存档与 v1/v2/v3 迁移规则正确区分新老玩家教程标志', () => {
     const fresh = createDefaultSave();
-    expect(fresh.version).toBe(4);
+    expect(fresh.version).toBe(5);
     expect(fresh.tributePoints).toBe(0);
     expect(fresh.tutorial).toEqual({
       completed: false,
@@ -164,7 +164,7 @@ describe('ForgeTax 炼器铁砧、奇变词条、仙具与 v4 迁移测试', () 
       bestWave: 2,
     });
     const vetSave = new SaveManager(createPlatformWithRawSave(veteranV3)).getData();
-    expect(vetSave.version).toBe(4);
+    expect(vetSave.version).toBe(5);
     expect(vetSave.tutorial.completed).toBe(true);
 
     // Low-progress v3 save (bestScore === 0 && bestWave < 2) -> tutorial flags remain false
@@ -175,7 +175,7 @@ describe('ForgeTax 炼器铁砧、奇变词条、仙具与 v4 迁移测试', () 
       bestWave: 1,
     });
     const rookieSave = new SaveManager(createPlatformWithRawSave(rookieV3)).getData();
-    expect(rookieSave.version).toBe(4);
+    expect(rookieSave.version).toBe(5);
     expect(rookieSave.tutorial.completed).toBe(false);
     expect(rookieSave.tutorial.moved).toBe(false);
   });

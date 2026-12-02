@@ -50,6 +50,8 @@ if (existsSync(publicAssetsDir)) {
 }
 
 const biomeIds = ['land', 'sea', 'crypt', 'volcano', 'heaven'];
+const crossoverHeroIds = ['teyoupu', 'matela', 'kapibula', 'facai', 'manong'];
+const bossIds = ['xuanming', 'haihuang', 'zhenmu', 'rongyan', 'jielei'];
 const requiredFiles = [
   'game.js',
   'game.json',
@@ -59,18 +61,19 @@ const requiredFiles = [
   join('assets', 'sprites', 'player.png'),
   join('assets', 'sprites', 'player-sword.png'),
   join('assets', 'sprites', 'player-immortal.png'),
-  join('assets', 'sprites', 'hero-teyoupu.png'),
-  join('assets', 'sprites', 'hero-matela.png'),
-  join('assets', 'sprites', 'hero-kapibula.png'),
-  join('assets', 'sprites', 'hero-facai.png'),
-  join('assets', 'sprites', 'hero-manong.png'),
+  ...crossoverHeroIds.flatMap((h) => [
+    join('assets', 'sprites', `hero-${h}.png`),
+    join('assets', 'sprites', `hero-${h}-s2.png`),
+    join('assets', 'sprites', `hero-${h}-s3.png`),
+    join('assets', 'sprites', `hero-${h}-s4.png`),
+  ]),
   join('assets', 'sprites', 'world-objects.png'),
   join('assets', 'sprites', 'enemy-moth.png'),
   join('assets', 'sprites', 'enemy-feather.png'),
   join('assets', 'sprites', 'enemy-iron.png'),
   join('assets', 'sprites', 'enemy-bolt.png'),
   join('assets', 'sprites', 'enemy-wisp.png'),
-  join('assets', 'sprites', 'boss-xuanming.png'),
+  ...bossIds.map((b) => join('assets', 'sprites', `boss-${b}.png`)),
   join('assets', 'ui', 'forge-furnaces.png'),
   join('assets', 'ui', 'materials.png'),
   join('assets', 'ui', 'artifacts.png'),

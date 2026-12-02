@@ -1,0 +1,3240 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="obsidian">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <title>《灵阵破煞》全局设计与工程脉络总览</title>
+    <link rel="icon" type="image/png" href="../public/assets/brand/favicon-64.png" />
+    <style>
+      :root {
+        --bg: #0d0e14;
+        --bg-elevated: #141722;
+        --bg-subtle: #1a1e2c;
+        --bg-sprite: #13151c;
+        --bg-code: #0a0b10;
+        --text: #f0e6cf;
+        --text-muted: #a59f92;
+        --text-dim: #79746a;
+        --border: rgba(223, 184, 108, 0.22);
+        --border-subtle: rgba(240, 230, 207, 0.1);
+        --gold: #dfb86c;
+        --gold-bright: #ffd463;
+        --gold-soft: rgba(223, 184, 108, 0.12);
+        --jade: #59d2b0;
+        --jade-soft: rgba(89, 210, 176, 0.14);
+        --cinnabar: #ff6e54;
+        --cinnabar-soft: rgba(255, 110, 84, 0.14);
+        --violet: #c28bff;
+        --violet-soft: rgba(194, 139, 255, 0.14);
+        --sky: #68d5e8;
+        --sky-soft: rgba(104, 213, 232, 0.14);
+        --common: #c9c4b8;
+        --radius-card: 14px;
+        --radius-sm: 8px;
+        --sidebar-w: 276px;
+        --font-sans: 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans SC', system-ui, -apple-system, sans-serif;
+        --font-mono: 'JetBrains Mono', 'Cascadia Code', Consolas, ui-monospace, monospace;
+        color-scheme: dark;
+      }
+
+      [data-theme='parchment'] {
+        --bg: #f6f1e6;
+        --bg-elevated: #fffdf8;
+        --bg-subtle: #eee7d7;
+        --bg-sprite: #13151c;
+        --bg-code: #23211d;
+        --text: #221d16;
+        --text-muted: #5c5345;
+        --text-dim: #7f7565;
+        --border: rgba(145, 103, 35, 0.26);
+        --border-subtle: rgba(34, 29, 22, 0.11);
+        --gold: #9a691b;
+        --gold-bright: #8a5607;
+        --gold-soft: rgba(154, 105, 27, 0.12);
+        --jade: #147a60;
+        --jade-soft: rgba(20, 122, 96, 0.11);
+        --cinnabar: #c53b25;
+        --cinnabar-soft: rgba(197, 59, 37, 0.11);
+        --violet: #6d3ab0;
+        --violet-soft: rgba(109, 58, 176, 0.11);
+        --sky: #166f87;
+        --sky-soft: rgba(22, 111, 135, 0.11);
+        --common: #5f594f;
+        color-scheme: light;
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      html {
+        scroll-behavior: smooth;
+      }
+
+      @media (prefers-reduced-motion: reduce) {
+        html {
+          scroll-behavior: auto;
+        }
+      }
+
+      body {
+        margin: 0;
+        background: var(--bg);
+        color: var(--text);
+        font-family: var(--font-sans);
+        font-size: 15px;
+        line-height: 1.65;
+        -webkit-font-smoothing: antialiased;
+      }
+
+      ::selection {
+        background: var(--gold-soft);
+        color: var(--gold-bright);
+      }
+
+      :focus-visible {
+        outline: 2px solid var(--gold-bright);
+        outline-offset: 2px;
+      }
+
+      ::-webkit-scrollbar {
+        width: 8px;
+        height: 8px;
+      }
+      ::-webkit-scrollbar-track {
+        background: var(--bg);
+      }
+      ::-webkit-scrollbar-thumb {
+        background: var(--border);
+        border-radius: 999px;
+      }
+
+      /* Layout Shell */
+      .app-shell {
+        display: grid;
+        grid-template-columns: var(--sidebar-w) minmax(0, 1fr);
+        min-height: 100dvh;
+      }
+
+      .sidebar {
+        position: sticky;
+        top: 0;
+        height: 100dvh;
+        display: flex;
+        flex-direction: column;
+        background: var(--bg-elevated);
+        border-right: 1px solid var(--border);
+        z-index: 40;
+      }
+
+      .sidebar-header {
+        padding: 18px 16px 14px;
+        border-bottom: 1px solid var(--border-subtle);
+      }
+
+      .brand-row {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+      }
+
+      .brand-icon {
+        width: 36px;
+        height: 36px;
+        border-radius: 8px;
+        border: 1px solid var(--border);
+        background: var(--bg-sprite);
+        flex-shrink: 0;
+        object-fit: cover;
+      }
+
+      .brand-title {
+        font-size: 16px;
+        font-weight: 700;
+        letter-spacing: 0.02em;
+        margin: 0;
+        line-height: 1.25;
+      }
+
+      .brand-meta {
+        margin-top: 3px;
+        font-size: 11px;
+        font-family: var(--font-mono);
+        color: var(--gold);
+      }
+
+      .search-wrap {
+        margin-top: 12px;
+        position: relative;
+      }
+
+      .search-input {
+        width: 100%;
+        padding: 8px 54px 8px 10px;
+        border-radius: var(--radius-sm);
+        border: 1px solid var(--border-subtle);
+        background: var(--bg-subtle);
+        color: var(--text);
+        font-size: 13px;
+        font-family: inherit;
+      }
+
+      .search-input::placeholder {
+        color: var(--text-dim);
+      }
+
+      .search-kbd {
+        position: absolute;
+        right: 8px;
+        top: 50%;
+        transform: translateY(-50%);
+        font-family: var(--font-mono);
+        font-size: 11px;
+        color: var(--text-dim);
+        padding: 1px 5px;
+        border: 1px solid var(--border-subtle);
+        border-radius: 4px;
+        pointer-events: none;
+      }
+
+      .search-clear {
+        position: absolute;
+        right: 6px;
+        top: 50%;
+        transform: translateY(-50%);
+        border: none;
+        background: transparent;
+        color: var(--text-muted);
+        font-size: 12px;
+        cursor: pointer;
+        padding: 2px 6px;
+        display: none;
+      }
+
+      .search-clear.visible {
+        display: inline-block;
+      }
+
+      .search-results {
+        margin-top: 8px;
+        max-height: 180px;
+        overflow-y: auto;
+        border: 1px solid var(--border);
+        border-radius: var(--radius-sm);
+        background: var(--bg);
+        display: none;
+      }
+
+      .search-results.open {
+        display: block;
+      }
+
+      .search-hit {
+        display: block;
+        width: 100%;
+        text-align: left;
+        padding: 7px 10px;
+        border: none;
+        border-bottom: 1px solid var(--border-subtle);
+        background: transparent;
+        color: var(--text);
+        font-size: 12px;
+        cursor: pointer;
+      }
+
+      .search-hit:last-child {
+        border-bottom: none;
+      }
+
+      .search-hit:hover {
+        background: var(--gold-soft);
+      }
+
+      .search-hit small {
+        display: block;
+        color: var(--text-muted);
+        font-size: 11px;
+      }
+
+      /* Scrollspy Navigation */
+      .sidebar-nav {
+        flex: 1;
+        overflow-y: auto;
+        padding: 12px 10px;
+        scroll-target-group: auto;
+      }
+
+      .nav-group-label {
+        padding: 10px 10px 4px;
+        font-size: 11px;
+        font-weight: 700;
+        color: var(--text-dim);
+        letter-spacing: 0.04em;
+      }
+
+      .sidebar-nav a {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        padding: 7px 10px;
+        margin-bottom: 2px;
+        border-radius: var(--radius-sm);
+        border: 1px solid transparent;
+        color: var(--text-muted);
+        text-decoration: none;
+        font-size: 13px;
+        transition: background-color 150ms ease, color 150ms ease, border-color 150ms ease;
+      }
+
+      .sidebar-nav a .nav-dot {
+        width: 6px;
+        height: 6px;
+        border-radius: 999px;
+        background: currentColor;
+        opacity: 0.35;
+        flex-shrink: 0;
+      }
+
+      .sidebar-nav a:hover {
+        color: var(--text);
+        background: var(--bg-subtle);
+      }
+
+      .sidebar-nav a:is(:target-current, .target-current) {
+        color: var(--gold-bright);
+        background: var(--gold-soft);
+        border-color: var(--border);
+        font-weight: 700;
+      }
+
+      .sidebar-nav a:is(:target-current, .target-current) .nav-dot {
+        opacity: 1;
+        background: var(--gold-bright);
+      }
+
+      .sidebar-footer {
+        padding: 12px 14px;
+        border-top: 1px solid var(--border-subtle);
+        display: flex;
+        gap: 8px;
+      }
+
+      .btn-util {
+        flex: 1;
+        padding: 7px 10px;
+        border-radius: var(--radius-sm);
+        border: 1px solid var(--border);
+        background: var(--bg-subtle);
+        color: var(--text);
+        font-size: 12px;
+        font-family: inherit;
+        font-weight: 600;
+        cursor: pointer;
+        text-align: center;
+      }
+
+      .btn-util:hover {
+        border-color: var(--gold);
+        color: var(--gold-bright);
+      }
+
+      /* Mobile Drawer Controls */
+      .mobile-topbar {
+        display: none;
+        position: sticky;
+        top: 0;
+        z-index: 30;
+        background: var(--bg-elevated);
+        border-bottom: 1px solid var(--border);
+        padding: 10px 14px;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+      }
+
+      .drawer-backdrop {
+        display: none;
+        position: fixed;
+        inset: 0;
+        background: rgba(5, 6, 10, 0.65);
+        z-index: 35;
+      }
+
+      .drawer-backdrop.open {
+        display: block;
+      }
+
+      @media (max-width: 1080px) {
+        .app-shell {
+          grid-template-columns: 1fr;
+        }
+        .mobile-topbar {
+          display: flex;
+        }
+        .sidebar {
+          position: fixed;
+          left: 0;
+          top: 0;
+          width: min(300px, 86vw);
+          transform: translateX(-105%);
+          transition: transform 200ms ease;
+        }
+        .sidebar.open {
+          transform: translateX(0);
+        }
+      }
+
+      /* Main Content */
+      .main-content {
+        min-width: 0;
+        padding: 28px clamp(16px, 4vw, 48px) 84px;
+        max-width: 1200px;
+        width: 100%;
+        margin: 0 auto;
+      }
+
+      .doc-section {
+        padding-top: 28px;
+        margin-top: 28px;
+        border-top: 1px solid var(--border-subtle);
+        scroll-margin-top: 24px;
+      }
+
+      .doc-section:first-child {
+        padding-top: 0;
+        margin-top: 0;
+        border-top: none;
+      }
+
+      h1 {
+        font-size: clamp(26px, 3vw, 36px);
+        line-height: 1.22;
+        margin: 0 0 12px;
+        letter-spacing: -0.02em;
+      }
+
+      h2 {
+        font-size: clamp(20px, 2.2vw, 25px);
+        line-height: 1.28;
+        margin: 0 0 10px;
+        letter-spacing: -0.015em;
+        color: var(--gold-bright);
+      }
+
+      h3 {
+        font-size: 16px;
+        line-height: 1.35;
+        margin: 22px 0 10px;
+        color: var(--text);
+      }
+
+      .lead {
+        max-width: 74ch;
+        color: var(--text-muted);
+        margin: 0 0 20px;
+      }
+
+      .prose {
+        max-width: 72ch;
+        color: var(--text-muted);
+        margin: 0 0 14px;
+      }
+
+      code,
+      .mono {
+        font-family: var(--font-mono);
+        font-variant-numeric: tabular-nums;
+      }
+
+      code {
+        font-size: 0.88em;
+        padding: 1px 5px;
+        border-radius: 4px;
+        background: var(--bg-subtle);
+        border: 1px solid var(--border-subtle);
+        color: var(--gold-bright);
+      }
+
+      pre.code-block {
+        margin: 12px 0;
+        padding: 14px 16px;
+        border-radius: var(--radius-sm);
+        border: 1px solid var(--border-subtle);
+        background: var(--bg-code);
+        color: #f0e6cf;
+        font-family: var(--font-mono);
+        font-size: 12.5px;
+        line-height: 1.55;
+        overflow-x: auto;
+      }
+
+      /* Grids & Panels */
+      .kpi-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+        gap: 12px;
+        margin: 18px 0 22px;
+      }
+
+      .kpi-card {
+        padding: 14px 16px;
+        border-radius: var(--radius-card);
+        border: 1px solid var(--border);
+        background: var(--bg-elevated);
+      }
+
+      .kpi-value {
+        font-family: var(--font-mono);
+        font-variant-numeric: tabular-nums;
+        font-size: 20px;
+        font-weight: 700;
+        color: var(--gold-bright);
+      }
+
+      .kpi-label {
+        font-size: 13px;
+        font-weight: 600;
+        margin-top: 2px;
+      }
+
+      .kpi-sub {
+        font-size: 12px;
+        color: var(--text-muted);
+        margin-top: 4px;
+      }
+
+      .panel {
+        border-radius: var(--radius-card);
+        border: 1px solid var(--border-subtle);
+        background: var(--bg-elevated);
+        padding: 16px 18px;
+        margin: 14px 0;
+      }
+
+      .panel-accent {
+        border-color: var(--border);
+        background: linear-gradient(180deg, var(--gold-soft), transparent 48%), var(--bg-elevated);
+      }
+
+      .callout {
+        padding: 12px 15px;
+        border-radius: var(--radius-sm);
+        border: 1px solid var(--border);
+        background: var(--gold-soft);
+        margin: 14px 0;
+        font-size: 14px;
+      }
+
+      .callout strong {
+        color: var(--gold-bright);
+      }
+
+      .callout.jade {
+        border-color: rgba(89, 210, 176, 0.35);
+        background: var(--jade-soft);
+      }
+      .callout.jade strong {
+        color: var(--jade);
+      }
+
+      .callout.cinnabar {
+        border-color: rgba(255, 110, 84, 0.35);
+        background: var(--cinnabar-soft);
+      }
+      .callout.cinnabar strong {
+        color: var(--cinnabar);
+      }
+
+      /* SVG Diagram Containers */
+      .diagram-box {
+        margin: 16px 0;
+        padding: 14px;
+        border-radius: var(--radius-card);
+        border: 1px solid var(--border);
+        background: var(--bg-elevated);
+        overflow-x: auto;
+      }
+
+      .diagram-caption {
+        margin-top: 8px;
+        font-size: 12px;
+        color: var(--text-muted);
+      }
+
+      .diagram-box svg {
+        display: block;
+        width: 100%;
+        min-width: 720px;
+        height: auto;
+      }
+
+      .svg-jump {
+        cursor: pointer;
+      }
+      .svg-jump:hover rect {
+        stroke: var(--gold-bright);
+        stroke-width: 2;
+      }
+
+      /* Tables */
+      .table-wrap {
+        overflow-x: auto;
+        border: 1px solid var(--border-subtle);
+        border-radius: var(--radius-card);
+        background: var(--bg-elevated);
+        margin: 12px 0;
+      }
+
+      table {
+        width: 100%;
+        border-collapse: collapse;
+        font-size: 13.5px;
+        font-variant-numeric: tabular-nums;
+      }
+
+      th,
+      td {
+        padding: 10px 12px;
+        text-align: left;
+        border-bottom: 1px solid var(--border-subtle);
+        vertical-align: top;
+      }
+
+      th {
+        background: var(--bg-subtle);
+        color: var(--gold);
+        font-weight: 700;
+        font-size: 12.5px;
+        white-space: nowrap;
+      }
+
+      tr:last-child td {
+        border-bottom: none;
+      }
+
+      /* Pills & Badges */
+      .pill {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        padding: 2px 8px;
+        border-radius: 999px;
+        font-size: 11.5px;
+        font-weight: 600;
+        border: 1px solid var(--border-subtle);
+        background: var(--bg-subtle);
+        white-space: nowrap;
+      }
+
+      .pill-common { color: var(--common); border-color: rgba(201, 196, 184, 0.4); }
+      .pill-spirit { color: var(--jade); border-color: rgba(89, 210, 176, 0.45); background: var(--jade-soft); }
+      .pill-treasure { color: var(--violet); border-color: rgba(194, 139, 255, 0.45); background: var(--violet-soft); }
+      .pill-immortal { color: var(--gold-bright); border-color: rgba(255, 212, 99, 0.55); background: var(--gold-soft); }
+      .pill-cinnabar { color: var(--cinnabar); border-color: rgba(255, 110, 84, 0.45); background: var(--cinnabar-soft); }
+      .pill-sky { color: var(--sky); border-color: rgba(104, 213, 232, 0.45); background: var(--sky-soft); }
+
+      /* Sprite Sheet Slicer (zero canvas CORS issues on file://) */
+      .sprite-box {
+        width: 56px;
+        height: 56px;
+        border-radius: 10px;
+        background-color: var(--bg-sprite);
+        border: 1px solid var(--border);
+        flex-shrink: 0;
+        background-repeat: no-repeat;
+        image-rendering: auto;
+      }
+
+      .sprite-box.sm {
+        width: 40px;
+        height: 40px;
+        border-radius: 8px;
+      }
+
+      .sprite-box.lg {
+        width: 72px;
+        height: 72px;
+      }
+
+      .biome-swatch {
+        width: 56px;
+        height: 56px;
+        border-radius: 8px;
+        border: 1px solid var(--border);
+        object-fit: cover;
+        background: var(--bg-sprite);
+      }
+
+      /* Card Grids */
+      .cards-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+        gap: 12px;
+        margin: 12px 0;
+      }
+
+      .cards-grid.wide {
+        grid-template-columns: repeat(auto-fill, minmax(330px, 1fr));
+      }
+
+      .entity-card {
+        border-radius: var(--radius-card);
+        border: 1px solid var(--border-subtle);
+        background: var(--bg-elevated);
+        padding: 14px;
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+      }
+
+      .entity-head {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+      }
+
+      .entity-title-row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        flex-wrap: wrap;
+      }
+
+      .entity-name {
+        font-size: 15px;
+        font-weight: 700;
+      }
+
+      .entity-sub {
+        font-size: 12px;
+        color: var(--text-muted);
+      }
+
+      .stat-tags {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 5px;
+      }
+
+      .stat-tag {
+        font-family: var(--font-mono);
+        font-size: 11px;
+        padding: 2px 6px;
+        border-radius: 4px;
+        background: var(--bg-subtle);
+        color: var(--text);
+        border: 1px solid var(--border-subtle);
+      }
+
+      /* Filter Bar & Tabs */
+      .tab-bar,
+      .filter-bar {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        margin: 12px 0;
+      }
+
+      .tab-btn,
+      .filter-btn {
+        padding: 7px 13px;
+        border-radius: 999px;
+        border: 1px solid var(--border-subtle);
+        background: var(--bg-elevated);
+        color: var(--text-muted);
+        font-family: inherit;
+        font-size: 13px;
+        font-weight: 600;
+        cursor: pointer;
+      }
+
+      .tab-btn[aria-selected='true'],
+      .filter-btn[aria-pressed='true'] {
+        background: var(--gold-soft);
+        border-color: var(--gold);
+        color: var(--gold-bright);
+      }
+
+      .tab-panel[hidden] {
+        display: none;
+      }
+
+      /* Live Calculator Controls */
+      .calc-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+        gap: 12px;
+        margin-bottom: 14px;
+      }
+
+      .calc-field {
+        padding: 10px 12px;
+        border-radius: var(--radius-sm);
+        border: 1px solid var(--border-subtle);
+        background: var(--bg-subtle);
+      }
+
+      .calc-field label {
+        display: block;
+        font-size: 12px;
+        font-weight: 700;
+        color: var(--gold);
+        margin-bottom: 6px;
+      }
+
+      .calc-field select,
+      .calc-field input[type='range'] {
+        width: 100%;
+      }
+
+      .calc-checks {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 12px;
+        align-items: center;
+      }
+
+      .calc-checks label {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        font-size: 13px;
+        color: var(--text);
+        margin: 0;
+        cursor: pointer;
+      }
+
+      .odds-bar {
+        display: flex;
+        height: 22px;
+        border-radius: 6px;
+        overflow: hidden;
+        border: 1px solid var(--border-subtle);
+        margin: 10px 0 12px;
+      }
+
+      .odds-seg {
+        height: 100%;
+        min-width: 2px;
+        transition: width 180ms ease;
+      }
+
+      /* Accordions (modern-web-guidance compliant: no headings inside summary) */
+      .accordion {
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+        margin: 12px 0;
+      }
+
+      .accordion details {
+        border: 1px solid var(--border-subtle);
+        border-radius: var(--radius-card);
+        background: var(--bg-elevated);
+        overflow: hidden;
+      }
+
+      .accordion summary {
+        list-style: none;
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        padding: 12px 14px;
+        cursor: pointer;
+        font-weight: 700;
+        font-size: 14px;
+        user-select: none;
+      }
+
+      .accordion summary::-webkit-details-marker {
+        display: none;
+      }
+
+      .accordion summary::before {
+        content: '';
+        inline-size: 14px;
+        block-size: 14px;
+        flex-shrink: 0;
+        background-color: var(--gold);
+        mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath fill='black' d='M3.2 5.5a.75.75 0 0 1 1.06 0L8 9.24l3.74-3.74a.75.75 0 1 1 1.06 1.06l-4.27 4.27a.75.75 0 0 1-1.06 0L3.2 6.56a.75.75 0 0 1 0-1.06z'/%3E%3C/svg%3E") no-repeat center / contain;
+        rotate: -90deg;
+      }
+
+      .accordion details[open] > summary::before {
+        rotate: 0deg;
+      }
+
+      .accordion summary:hover {
+        background: var(--bg-subtle);
+      }
+
+      .accordion-meta {
+        margin-left: auto;
+        font-family: var(--font-mono);
+        font-size: 11.5px;
+        font-weight: 500;
+        color: var(--text-muted);
+      }
+
+      .accordion-body {
+        padding: 0 14px 14px;
+        border-top: 1px solid var(--border-subtle);
+      }
+
+      details::details-content {
+        interpolate-size: allow-keywords;
+        overflow: clip;
+        contain: layout;
+      }
+
+      details:not([open])::details-content {
+        block-size: 0;
+      }
+
+      @media (prefers-reduced-motion: no-preference) {
+        .accordion summary::before {
+          transition: rotate 0.2s ease;
+        }
+        details::details-content {
+          transition: block-size 0.25s ease, content-visibility 0.25s ease, display 0.25s ease;
+          transition-behavior: allow-discrete;
+        }
+      }
+
+      /* Preview Gallery & Dialog Lightbox */
+      .gallery-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+        gap: 12px;
+        margin: 12px 0;
+      }
+
+      .preview-card {
+        padding: 0;
+        border: 1px solid var(--border-subtle);
+        border-radius: var(--radius-card);
+        background: var(--bg-elevated);
+        color: inherit;
+        text-align: left;
+        overflow: hidden;
+        cursor: pointer;
+        font-family: inherit;
+      }
+
+      .preview-card:hover {
+        border-color: var(--gold);
+      }
+
+      .preview-thumb {
+        display: block;
+        width: 100%;
+        height: 132px;
+        object-fit: cover;
+        background: var(--bg-sprite);
+        border-bottom: 1px solid var(--border-subtle);
+      }
+
+      .preview-info {
+        padding: 9px 11px;
+      }
+
+      .preview-title {
+        font-size: 13px;
+        font-weight: 700;
+      }
+
+      .preview-sub {
+        font-size: 11.5px;
+        color: var(--text-muted);
+        margin-top: 2px;
+      }
+
+      dialog#lightbox {
+        max-width: min(94vw, 1080px);
+        max-height: 92dvh;
+        padding: 0;
+        border: 1px solid var(--gold);
+        border-radius: var(--radius-card);
+        background: var(--bg-elevated);
+        color: var(--text);
+      }
+
+      dialog#lightbox::backdrop {
+        background: rgba(5, 6, 10, 0.8);
+      }
+
+      .lightbox-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 12px 16px;
+        border-bottom: 1px solid var(--border-subtle);
+      }
+
+      .lightbox-body {
+        padding: 14px;
+        overflow: auto;
+        max-height: calc(92dvh - 56px);
+        background: var(--bg-sprite);
+      }
+
+      .lightbox-body img {
+        display: block;
+        max-width: 100%;
+        height: auto;
+        margin: 0 auto;
+        border-radius: 6px;
+      }
+
+      .search-hidden {
+        display: none !important;
+      }
+
+      @media print {
+        .sidebar,
+        .mobile-topbar,
+        .drawer-backdrop {
+          display: none !important;
+        }
+        .app-shell {
+          display: block;
+        }
+        .main-content {
+          padding: 0;
+          max-width: none;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="mobile-topbar">
+      <button type="button" class="btn-util" id="drawer-open-btn" style="flex: 0 0 auto; padding: 6px 12px;">
+        目录导航
+      </button>
+      <strong style="font-size: 14px;">《灵阵破煞》全局设计总览</strong>
+      <button type="button" class="btn-util" id="theme-toggle-mobile" style="flex: 0 0 auto; padding: 6px 10px;">
+        主题
+      </button>
+    </div>
+    <div class="drawer-backdrop" id="drawer-backdrop"></div>
+
+    <div class="app-shell">
+      <aside class="sidebar" id="sidebar" aria-label="全局设计目录">
+        <div class="sidebar-header">
+          <div class="brand-row">
+            <img class="brand-icon" src="../public/assets/brand/favicon-64.png" alt="灵阵破煞图标" />
+            <div>
+              <p class="brand-title">《灵阵破煞》全局设计</p>
+              <div class="brand-meta">Save v4 · Balance V2 · Scheme A</div>
+            </div>
+          </div>
+
+          <div class="search-wrap">
+            <input
+              type="search"
+              class="search-input"
+              id="global-search"
+              placeholder="检索英雄、功法、仙器、模块…"
+              aria-label="全局检索设计文档"
+            />
+            <span class="search-kbd" id="search-kbd">/</span>
+            <button type="button" class="search-clear" id="search-clear" aria-label="清空检索">清空</button>
+          </div>
+          <div class="search-results" id="search-results" role="listbox" aria-label="检索跳转结果"></div>
+        </div>
+
+        <nav class="sidebar-nav" id="sidebar-nav">
+          <div class="nav-group-label">全局脉络与循环</div>
+          <a href="#overview"><span class="nav-dot"></span>项目总览与全景脉络图</a>
+          <a href="#loops"><span class="nav-dot"></span>三层循环与六大资源闭环</a>
+          <a href="#statemachine"><span class="nav-dot"></span>11 态状态机、新手与 IAA</a>
+
+          <div class="nav-group-label">局内战斗与数值生态</div>
+          <a href="#combat"><span class="nav-dot"></span>Scheme A 战斗、反挂机与手感</a>
+          <a href="#heroes-evo"><span class="nav-dot"></span>六大角色四阶化形与渡劫 B1</a>
+          <a href="#enemies-boss"><span class="nav-dot"></span>五妖、五大秘境妖王与地形</a>
+          <a href="#biomes-waves"><span class="nav-dot"></span>五大秘境与波次节奏导演</a>
+          <a href="#skills"><span class="nav-dot"></span>16 功法与四系流派共鸣</a>
+
+          <div class="nav-group-label">局外养成与炼器博弈</div>
+          <a href="#meta-realm"><span class="nav-dot"></span>灵根、战力公式与八阶境界</a>
+          <a href="#forge-tax"><span class="nav-dot"></span>200 级炼器坊与三昧狂暴铁砧</a>
+
+          <div class="nav-group-label">工程架构与视听发布</div>
+          <a href="#architecture"><span class="nav-dot"></span>技术架构与完整代码地图</a>
+          <a href="#assets-audio"><span class="nav-dot"></span>视听资产与 Hybrid A3 音画</a>
+          <a href="#sakurai-deploy"><span class="nav-dot"></span>樱井验收与双端 CI 发布</a>
+        </nav>
+
+        <div class="sidebar-footer">
+          <button type="button" class="btn-util" id="theme-toggle">宣纸 / 玄墨</button>
+          <button type="button" class="btn-util" id="toggle-all-btn" aria-expanded="false">展开全部折叠</button>
+        </div>
+      </aside>
+
+      <main class="main-content" id="main-content">
+        <!-- 1. OVERVIEW -->
+        <section id="overview" tabindex="-1" class="doc-section">
+          <h1>《灵阵破煞》全局设计与工程脉络总览</h1>
+          <p class="lead">
+            <strong>Lingzhen Posha</strong> 是一款面向微信小游戏（轻度 IAA 无内购）与移动端浏览器的<strong>国风修仙单手蓄力脉冲清屏动作肉鸽</strong>。玩法内核从开源名作 <code>Meritous</code> 净室原创重构（按住走位聚灵扩圈、松手/满环震爆清弹、触发多米诺连环引爆），设计手感遵循《樱井政博教你做游戏》257 期原则与微信小游戏专项规范，并结合 <strong>Balance V2</strong>、<strong>Scheme A 自动聚灵</strong>、<strong>6 位英雄</strong>、<strong>5 大秘境</strong>与<strong>炼器铁砧推风险博弈（Forge Tax）</strong>构成当前完整脉络。
+          </p>
+
+          <div class="kpi-grid">
+            <div class="kpi-card">
+              <div class="kpi-value">32 TS 文件</div>
+              <div class="kpi-label">零 DOM 净室仿真内核</div>
+              <div class="kpi-sub">约 25,141 行 TS；<code>engine.ts</code> 5,431 行 + 4 渲染器 7,767 行</div>
+            </div>
+            <div class="kpi-card">
+              <div class="kpi-value">11 态 + 4 叠层</div>
+              <div class="kpi-label">固定 60Hz 主状态机</div>
+              <div class="kpi-sub">含可游玩标题、B1心魔渡劫、200级铁砧、双榜</div>
+            </div>
+            <div class="kpi-card">
+              <div class="kpi-value">6 英雄 · 5 秘境</div>
+              <div class="kpi-label">1280×1560 实体地形阵域</div>
+              <div class="kpi-sub">4阶20张角色条 · 5尊秘境妖王 · 生态碰撞挡弹</div>
+            </div>
+            <div class="kpi-card">
+              <div class="kpi-value">16 功法 · 15 仙器</div>
+              <div class="kpi-label">4 系流派 · 200级铁砧</div>
+              <div class="kpi-sub">7 阶锻造境界 + 5.0s/6.5s 定时三昧狂暴连敲</div>
+            </div>
+            <div class="kpi-card">
+              <div class="kpi-value">13 单测 · 90 用例</div>
+              <div class="kpi-label">Vitest + 微信沙盒冒烟</div>
+              <div class="kpi-sub"><code>smoke:wechat</code> 255 帧 / 57 视觉资源加载校验</div>
+            </div>
+            <div class="kpi-card">
+              <div class="kpi-value">&lt; 4 MB 红线</div>
+              <div class="kpi-label">微信小游戏首包控制</div>
+              <div class="kpi-sub"><code>dist/wechat/</code> 仅 1,334.55 KB (33% 配额)</div>
+            </div>
+          </div>
+
+          <div class="diagram-box">
+            <svg viewBox="0 0 980 390" role="img" aria-label="《灵阵破煞》全局脉络总图">
+              <defs>
+                <marker id="arr-gold" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                  <path d="M 0 1 L 10 5 L 0 9 z" fill="#dfb86c" />
+                </marker>
+                <marker id="arr-jade" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                  <path d="M 0 1 L 10 5 L 0 9 z" fill="#59d2b0" />
+                </marker>
+                <marker id="arr-vio" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                  <path d="M 0 1 L 10 5 L 0 9 z" fill="#c28bff" />
+                </marker>
+              </defs>
+
+              <!-- Column Headers -->
+              <text x="100" y="24" fill="#a59f92" font-size="12" font-weight="700" text-anchor="middle">1. 入口与跨端抽象</text>
+              <text x="330" y="24" fill="#a59f92" font-size="12" font-weight="700" text-anchor="middle">2. 60Hz 核心调度与渲染</text>
+              <text x="615" y="24" fill="#a59f92" font-size="12" font-weight="700" text-anchor="middle">3. 双核玩法回路（点击节点跳转）</text>
+              <text x="875" y="24" fill="#a59f92" font-size="12" font-weight="700" text-anchor="middle">4. 持久化与双端发布</text>
+
+              <!-- Col 1 -->
+              <g class="svg-jump" data-jump="#architecture">
+                <rect x="20" y="45" width="160" height="70" rx="10" fill="#1a1e2c" stroke="#dfb86c" stroke-width="1.3" />
+                <text x="100" y="72" fill="#ffd463" font-size="13" font-weight="700" text-anchor="middle">双端入口</text>
+                <text x="100" y="92" fill="#f0e6cf" font-size="11" text-anchor="middle">browser.ts / wechat.ts</text>
+              </g>
+              <g class="svg-jump" data-jump="#architecture">
+                <rect x="20" y="140" width="160" height="86" rx="10" fill="#1a1e2c" stroke="#59d2b0" stroke-width="1.3" />
+                <text x="100" y="168" fill="#59d2b0" font-size="13" font-weight="700" text-anchor="middle">PlatformAdapter</text>
+                <text x="100" y="188" fill="#a59f92" font-size="11" text-anchor="middle">触控 / 键盘 / 震动</text>
+                <text x="100" y="205" fill="#a59f92" font-size="11" text-anchor="middle">激励视频 / 微信云排行</text>
+              </g>
+              <g class="svg-jump" data-jump="#assets-audio">
+                <rect x="20" y="252" width="160" height="106" rx="10" fill="#1a1e2c" stroke="#68d5e8" stroke-width="1.3" />
+                <text x="100" y="280" fill="#68d5e8" font-size="13" font-weight="700" text-anchor="middle">资源与五声音频</text>
+                <text x="100" y="300" fill="#a59f92" font-size="11" text-anchor="middle">SpriteBank 四级队列</text>
+                <text x="100" y="317" fill="#a59f92" font-size="11" text-anchor="middle">35 精灵条 + 7 图集 + 5 秘境</text>
+                <text x="100" y="334" fill="#a59f92" font-size="11" text-anchor="middle">SynthAudio + Hybrid Bgm</text>
+              </g>
+
+              <!-- Col 2 -->
+              <g class="svg-jump" data-jump="#statemachine">
+                <rect x="235" y="45" width="190" height="92" rx="10" fill="#1a1e2c" stroke="#ffd463" stroke-width="1.5" />
+                <text x="330" y="72" fill="#ffd463" font-size="13" font-weight="700" text-anchor="middle">GameApp + GameEngine</text>
+                <text x="330" y="92" fill="#f0e6cf" font-size="11" text-anchor="middle">FIXED_DT = 1/60 · Mulberry32</text>
+                <text x="330" y="110" fill="#a59f92" font-size="11" text-anchor="middle">11 态状态机 + 4 叠层弹窗</text>
+              </g>
+              <g class="svg-jump" data-jump="#architecture">
+                <rect x="235" y="162" width="190" height="92" rx="10" fill="#1a1e2c" stroke="#dfb86c" stroke-width="1.3" />
+                <text x="330" y="189" fill="#dfb86c" font-size="13" font-weight="700" text-anchor="middle">四大 Canvas 2D 渲染器</text>
+                <text x="330" y="209" fill="#a59f92" font-size="11" text-anchor="middle">WorldRenderer (零 shadowBlur)</text>
+                <text x="330" y="227" fill="#a59f92" font-size="11" text-anchor="middle">Ui / ForgeUi / AnvilStage</text>
+              </g>
+              <g class="svg-jump" data-jump="#sakurai-deploy">
+                <rect x="235" y="278" width="190" height="80" rx="10" fill="#1a1e2c" stroke="#ff6e54" stroke-width="1.3" />
+                <text x="330" y="305" fill="#ff6e54" font-size="13" font-weight="700" text-anchor="middle">樱井政博三道卡点</text>
+                <text x="330" y="325" fill="#a59f92" font-size="11" text-anchor="middle">顿帧微颤 / 6F输入缓冲</text>
+                <text x="330" y="342" fill="#a59f92" font-size="11" text-anchor="middle">三段爆散 / 安全区与&lt;0.3s重开</text>
+              </g>
+
+              <!-- Col 3: Dual Core Gameplay -->
+              <g class="svg-jump" data-jump="#combat">
+                <rect x="475" y="45" width="280" height="145" rx="12" fill="#172420" stroke="#59d2b0" stroke-width="1.5" />
+                <text x="615" y="70" fill="#59d2b0" font-size="14" font-weight="700" text-anchor="middle">局内动作肉鸽回路（3~5分钟/局）</text>
+                <text x="615" y="92" fill="#f0e6cf" font-size="11.5" text-anchor="middle">Scheme A 自动扩环 + 满环金爆 / 提前破阵</text>
+                <text x="615" y="111" fill="#a59f92" font-size="11" text-anchor="middle">消弹 + 多米诺(4F) + 三档反挂机 + 地形遮挡反弹</text>
+                <text x="615" y="130" fill="#a59f92" font-size="11" text-anchor="middle">6 英雄(20条) · 5 妖 + 5 秘境专属妖王</text>
+                <text x="615" y="149" fill="#ffd463" font-size="11" text-anchor="middle">16 功法 4 系共鸣 + 确定性 B1 18s 心魔渡劫</text>
+                <text x="615" y="168" fill="#6ce6c1" font-size="11" text-anchor="middle">零捡取自动产材 → 玄铁 / 赤晶 / 内丹 / 灵石</text>
+              </g>
+
+              <g class="svg-jump" data-jump="#forge-tax">
+                <rect x="475" y="216" width="280" height="142" rx="12" fill="#211a2c" stroke="#c28bff" stroke-width="1.5" />
+                <text x="615" y="241" fill="#c28bff" font-size="14" font-weight="700" text-anchor="middle">局外炼器博弈与永久养成（200 级）</text>
+                <text x="615" y="263" fill="#f0e6cf" font-size="11.5" text-anchor="middle">铁砧推进 (+0..+200 · 7境) · 5.0s/6.5s 三昧狂暴</text>
+                <text x="615" y="282" fill="#a59f92" font-size="11" text-anchor="middle">见好收手：封炉收宝(15仙器+12奇变) / 宗门纳贡</text>
+                <text x="615" y="301" fill="#a59f92" font-size="11" text-anchor="middle">6 大天工秘宝 + 10 种仙界悬赏贡单</text>
+                <text x="615" y="320" fill="#ffd463" font-size="11" text-anchor="middle">6 系永久灵根 + 英雄双路径解锁 + 里程碑</text>
+                <text x="615" y="339" fill="#a59f92" font-size="11" text-anchor="middle">透明战力公式 → 八阶修仙境界与宗门双榜</text>
+              </g>
+
+              <!-- Col 4 -->
+              <g class="svg-jump" data-jump="#meta-realm">
+                <rect x="795" y="45" width="165" height="98" rx="10" fill="#1a1e2c" stroke="#dfb86c" stroke-width="1.3" />
+                <text x="877" y="72" fill="#ffd463" font-size="13" font-weight="700" text-anchor="middle">SaveData v5 存档</text>
+                <text x="877" y="92" fill="#a59f92" font-size="11" text-anchor="middle">localStorage / wxSync</text>
+                <text x="877" y="109" fill="#a59f92" font-size="11" text-anchor="middle">v1→v5 自动迁移+解锁态</text>
+                <text x="877" y="126" fill="#a59f92" font-size="11" text-anchor="middle">战力同步开放数据域</text>
+              </g>
+              <g class="svg-jump" data-jump="#sakurai-deploy">
+                <rect x="795" y="168" width="165" height="90" rx="10" fill="#1a1e2c" stroke="#59d2b0" stroke-width="1.3" />
+                <text x="877" y="195" fill="#59d2b0" font-size="13" font-weight="700" text-anchor="middle">微信小程序构建</text>
+                <text x="877" y="215" fill="#a59f92" font-size="11" text-anchor="middle">dist/wechat/game.js</text>
+                <text x="877" y="232" fill="#a59f92" font-size="11" text-anchor="middle">openDataContext 双榜</text>
+                <text x="877" y="249" fill="#a59f92" font-size="11" text-anchor="middle">255 帧无 DOM 冒烟</text>
+              </g>
+              <g class="svg-jump" data-jump="#sakurai-deploy">
+                <rect x="795" y="280" width="165" height="78" rx="10" fill="#1a1e2c" stroke="#68d5e8" stroke-width="1.3" />
+                <text x="877" y="307" fill="#68d5e8" font-size="13" font-weight="700" text-anchor="middle">GitHub Pages CI</text>
+                <text x="877" y="327" fill="#a59f92" font-size="11" text-anchor="middle">/ · /a/ · /b/ · /c/</text>
+                <text x="877" y="344" fill="#a59f92" font-size="11" text-anchor="middle">compare.html 手感对比</text>
+              </g>
+
+              <!-- Arrows -->
+              <path d="M 100 115 L 100 137" stroke="#dfb86c" stroke-width="1.5" fill="none" marker-end="url(#arr-gold)" />
+              <path d="M 180 183 L 232 95" stroke="#59d2b0" stroke-width="1.5" fill="none" marker-end="url(#arr-jade)" />
+              <path d="M 180 305 L 232 215" stroke="#dfb86c" stroke-width="1.5" fill="none" marker-end="url(#arr-gold)" />
+              <path d="M 425 91 L 472 91" stroke="#59d2b0" stroke-width="1.6" fill="none" marker-end="url(#arr-jade)" />
+              <path d="M 425 110 L 472 260" stroke="#c28bff" stroke-width="1.6" fill="none" marker-end="url(#arr-vio)" />
+              <!-- Feedback Loop between Combat and Forge -->
+              <path d="M 555 190 L 555 213" stroke="#59d2b0" stroke-width="1.6" fill="none" marker-end="url(#arr-jade)" />
+              <path d="M 675 216 L 675 193" stroke="#c28bff" stroke-width="1.6" fill="none" marker-end="url(#arr-vio)" />
+              <!-- Save / CI -->
+              <path d="M 755 110 L 792 94" stroke="#dfb86c" stroke-width="1.5" fill="none" marker-end="url(#arr-gold)" />
+              <path d="M 755 280 L 792 120" stroke="#dfb86c" stroke-width="1.5" fill="none" marker-end="url(#arr-gold)" />
+              <path d="M 877 143 L 877 165" stroke="#59d2b0" stroke-width="1.5" fill="none" marker-end="url(#arr-jade)" />
+            </svg>
+            <div class="diagram-caption">点击图中任意模块卡片可直接平滑跳转至对应章节。战斗产材流向炼器坊，炼器与灵根提升角色属性与境界，反哺更高秘境与无尽渡劫。</div>
+          </div>
+        </section>
+
+        <!-- 2. CORE LOOPS & ECONOMY -->
+        <section id="loops" tabindex="-1" class="doc-section">
+          <h2>三层核心循环与六大资源经济闭环</h2>
+          <p class="prose">
+            游戏通过<strong>“1.25 秒微循环 → 3~5 分钟单局中循环 → 多局局外炼器宏循环”</strong>嵌套驱动，确保每一秒触控有即时脉冲反馈，每一局战斗必定带回炼器材料与灵石，每一次进坊都有明确的打造或纳贡爽点。
+          </p>
+
+          <div class="diagram-box">
+            <svg viewBox="0 0 960 220" role="img" aria-label="三层核心循环嵌套图">
+              <defs>
+                <marker id="loop-arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+                  <path d="M 0 1 L 10 5 L 0 9 z" fill="#dfb86c" />
+                </marker>
+              </defs>
+              <rect x="16" y="20" width="286" height="176" rx="12" fill="#172420" stroke="#59d2b0" stroke-width="1.5" />
+              <text x="159" y="46" fill="#59d2b0" font-size="14" font-weight="700" text-anchor="middle">微循环（1.25 秒 / 次）</text>
+              <text x="159" y="72" fill="#f0e6cf" font-size="12" text-anchor="middle">全速拖拽走位 ⇄ 脚下灵环自动扩张</text>
+              <text x="159" y="96" fill="#ffd463" font-size="12" text-anchor="middle">达 ≥80% 临界磬鸣「天人合一」</text>
+              <text x="159" y="120" fill="#f0e6cf" font-size="12" text-anchor="middle">满环自动金爆 / 抬手或按键提前破阵</text>
+              <text x="159" y="144" fill="#a59f92" font-size="11.5" text-anchor="middle">消弹 + 破甲 + 4F 延迟多米诺连锁引爆</text>
+              <text x="159" y="168" fill="#6ce6c1" font-size="11.5" text-anchor="middle">吸灵珠升级 · 移出 72px 触发游龙加速</text>
+
+              <rect x="336" y="20" width="288" height="176" rx="12" fill="#1a1e2c" stroke="#dfb86c" stroke-width="1.5" />
+              <text x="480" y="46" fill="#ffd463" font-size="14" font-weight="700" text-anchor="middle">单局中循环（3~5 分钟 / 局）</text>
+              <text x="480" y="72" fill="#f0e6cf" font-size="12" text-anchor="middle">破标题朱砂封印（0.45s）直接开战</text>
+              <text x="480" y="96" fill="#f0e6cf" font-size="12" text-anchor="middle">1~5 波渐进敌潮 + 聚灵泉 / 灵矿事件</text>
+              <text x="480" y="120" fill="#c28bff" font-size="12" text-anchor="middle">16 项四阶功法三选一构筑 Build</text>
+              <text x="480" y="144" fill="#ffd463" font-size="11.5" text-anchor="middle">达等级阈值 → 18s 确定性心魔渡劫(1→4阶)</text>
+              <text x="480" y="168" fill="#ff6e54" font-size="11.5" text-anchor="middle">第 6 波(无尽每5波)斩杀五大秘境专属妖王</text>
+
+              <rect x="658" y="20" width="286" height="176" rx="12" fill="#211a2c" stroke="#c28bff" stroke-width="1.5" />
+              <text x="801" y="46" fill="#c28bff" font-size="14" font-weight="700" text-anchor="middle">局外宏循环（跨局永久成长）</text>
+              <text x="801" y="72" fill="#f0e6cf" font-size="12" text-anchor="middle">带回灵石 + 玄铁 + 赤晶 + 妖王内丹</text>
+              <text x="801" y="96" fill="#ffd463" font-size="12" text-anchor="middle">铁砧台连续敲锤推风险（收宝 / 纳贡）</text>
+              <text x="801" y="120" fill="#f0e6cf" font-size="12" text-anchor="middle">解锁 15 仙器图鉴 + 12 奇变 + 6 天工秘宝</text>
+              <text x="801" y="144" fill="#a59f92" font-size="11.5" text-anchor="middle">升级 6 系灵根 · 冲刺 8 阶境界与双榜</text>
+              <text x="801" y="168" fill="#59d2b0" font-size="11.5" text-anchor="middle">解锁后 4 大秘境与「无尽渡劫」模式</text>
+
+              <path d="M 302 108 L 333 108" stroke="#dfb86c" stroke-width="1.8" fill="none" marker-end="url(#loop-arr)" />
+              <path d="M 624 108 L 655 108" stroke="#dfb86c" stroke-width="1.8" fill="none" marker-end="url(#loop-arr)" />
+            </svg>
+          </div>
+
+          <div class="callout jade">
+            <strong>樱井式设计取舍 · 局内零捡取自动产材（#073 / #236）：</strong>
+            战斗中<strong>不掉落需要分心走位拾取的锻材，也不弹出装备对比窗</strong>。玄铁（过波自动入囊）、赤晶（天人合一 3 连杀 / 破铁甲护甲 / 碎灵矿）、妖王内丹（斩杀魔尊）均自动记入本局收益，保证战斗心流 0 干扰。
+          </div>
+
+          <h3>六大货币与锻造资源流向总表</h3>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>图标</th>
+                  <th>资源名称 / 字段</th>
+                  <th>局内与局外产出途径</th>
+                  <th>核心消耗出口</th>
+                  <th>放大与保底机制</th>
+                </tr>
+              </thead>
+              <tbody id="economy-tbody"></tbody>
+            </table>
+          </div>
+
+          <div class="panel">
+            <strong>单局结算总产出公式（<code>GameEngine.finalizeRun</code>）：</strong>
+            <div class="mono" style="font-size: 12.5px; color: var(--text-muted); margin-top: 6px; line-height: 1.7;">
+              收益倍率 yieldMult = (1 + 灵石磁场×0.25 + 机缘灵根×0.15 + 装备yieldPct + 英雄掉率加成) × 秘境rewardMult<br />
+              总灵石 = max(4, round((局内拾取灵石 + floor((波次×5 + 击杀)×0.35) + 通关奖励40) × yieldMult)) + 秘境首通奖励<br />
+              总玄铁 = max(2, round((过波与矿脉玄铁 + floor(击杀×0.12) + 2) × yieldMult))<br />
+              总赤晶 = round(局内赤晶 × yieldMult) + 秘境首通赤晶 ； 总内丹 = 局内内丹 + 秘境首通内丹<br />
+              结算页观看激励视频（<code>double_stones</code>）可将上述 4 项本局收获全额 <strong>×2</strong>。
+            </div>
+          </div>
+        </section>
+
+        <!-- 3. STATE MACHINE, TUTORIAL & IAA -->
+        <section id="statemachine" tabindex="-1" class="doc-section">
+          <h2>全局 11 态有限状态机、新手 4 拍与克制 IAA</h2>
+          <p class="prose">
+            所有界面与流程由 <code>GameEngine.phase</code>（11 个互斥主状态）与 4 个独立叠层标识（<code>heroModalOpen</code>、<code>guideModalOpen</code>、<code>anvilSession</code>、<code>adSim</code>）严格驱动，<code>stepFixed()</code> 在菜单/暂停/选技/结算状态自动冻结战斗世界时钟，确保逻辑帧确定性。
+          </p>
+
+          <div class="diagram-box">
+            <svg viewBox="0 0 960 360" role="img" aria-label="11态有限状态机流转图">
+              <defs>
+                <marker id="sm-arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+                  <path d="M 0 1 L 10 5 L 0 9 z" fill="#a59f92" />
+                </marker>
+                <marker id="sm-gold" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+                  <path d="M 0 1 L 10 5 L 0 9 z" fill="#ffd463" />
+                </marker>
+              </defs>
+
+              <!-- Top Meta Row -->
+              <rect x="28" y="20" width="168" height="52" rx="8" fill="#1a1e2c" stroke="#c28bff" />
+              <text x="112" y="43" fill="#c28bff" font-size="12.5" font-weight="700" text-anchor="middle">META_SHOP</text>
+              <text x="112" y="61" fill="#a59f92" font-size="11" text-anchor="middle">6 系永久灵根修炼</text>
+
+              <rect x="232" y="20" width="196" height="52" rx="8" fill="#1a1e2c" stroke="#ff964f" />
+              <text x="330" y="43" fill="#ff964f" font-size="12.5" font-weight="700" text-anchor="middle">FORGE (+ Anvil 叠层)</text>
+              <text x="330" y="61" fill="#a59f92" font-size="11" text-anchor="middle">铸器 / 淬炼 / 秘宝 / 全屏铁砧</text>
+
+              <rect x="464" y="20" width="168" height="52" rx="8" fill="#1a1e2c" stroke="#59d2b0" />
+              <text x="548" y="43" fill="#59d2b0" font-size="12.5" font-weight="700" text-anchor="middle">CODEX</text>
+              <text x="548" y="61" fill="#a59f92" font-size="11" text-anchor="middle">15 仙器 + 12 奇变图鉴</text>
+
+              <rect x="668" y="20" width="168" height="52" rx="8" fill="#1a1e2c" stroke="#68d5e8" />
+              <text x="752" y="43" fill="#68d5e8" font-size="12.5" font-weight="700" text-anchor="middle">LEADERBOARD</text>
+              <text x="752" y="61" fill="#a59f92" font-size="11" text-anchor="middle">宗门参照 + 微信双榜</text>
+
+              <!-- Center Playable Title -> Transition -> Playing -->
+              <rect x="28" y="138" width="220" height="82" rx="10" fill="#211b12" stroke="#ffd463" stroke-width="1.8" />
+              <text x="138" y="164" fill="#ffd463" font-size="13.5" font-weight="700" text-anchor="middle">TITLE_PLAYABLE</text>
+              <text x="138" y="184" fill="#f0e6cf" font-size="11" text-anchor="middle">3秒可游玩标题 · 破朱砂封印开战</text>
+              <text x="138" y="202" fill="#a59f92" font-size="10.5" text-anchor="middle">切英雄/切秘境/无尽渡劫/教程弹窗</text>
+
+              <rect x="292" y="150" width="160" height="58" rx="8" fill="#1a1e2c" stroke="#dfb86c" />
+              <text x="372" y="175" fill="#dfb86c" font-size="12" font-weight="700" text-anchor="middle">TRANSITION_TO_PLAY</text>
+              <text x="372" y="194" fill="#a59f92" font-size="10.5" text-anchor="middle">0.45s 过渡动画 (#244)</text>
+
+              <rect x="496" y="134" width="212" height="90" rx="10" fill="#152620" stroke="#59d2b0" stroke-width="1.8" />
+              <text x="602" y="161" fill="#59d2b0" font-size="14" font-weight="700" text-anchor="middle">PLAYING (战斗主循环)</text>
+              <text x="602" y="181" fill="#f0e6cf" font-size="11" text-anchor="middle">60Hz 聚灵 / 消弹 / 连爆 / 渡劫</text>
+              <text x="602" y="199" fill="#a59f92" font-size="10.5" text-anchor="middle">wx.onHide 自动转 PAUSED</text>
+
+              <!-- Right & Bottom Combat Substates -->
+              <rect x="752" y="136" width="180" height="56" rx="8" fill="#1a1e2c" stroke="#a59f92" />
+              <text x="842" y="160" fill="#f0e6cf" font-size="12.5" font-weight="700" text-anchor="middle">PAUSED</text>
+              <text x="842" y="178" fill="#a59f92" font-size="10.5" text-anchor="middle">继续 / 重开 / 返山门</text>
+
+              <rect x="292" y="276" width="188" height="60" rx="8" fill="#1a1e2c" stroke="#c28bff" />
+              <text x="386" y="301" fill="#c28bff" font-size="12.5" font-weight="700" text-anchor="middle">SKILL_DRAFT</text>
+              <text x="386" y="320" fill="#a59f92" font-size="10.5" text-anchor="middle">升级三选一 / 广告重随</text>
+
+              <rect x="520" y="276" width="180" height="60" rx="8" fill="#1a1e2c" stroke="#ff6e54" />
+              <text x="610" y="301" fill="#ff6e54" font-size="12.5" font-weight="700" text-anchor="middle">REVIVE_OFFER</text>
+              <text x="610" y="320" fill="#a59f92" font-size="10.5" text-anchor="middle">HP=0 首死观影续命</text>
+
+              <rect x="744" y="276" width="188" height="60" rx="8" fill="#211b12" stroke="#ffd463" stroke-width="1.5" />
+              <text x="838" y="301" fill="#ffd463" font-size="12.5" font-weight="700" text-anchor="middle">RESULT</text>
+              <text x="838" y="320" fill="#a59f92" font-size="10.5" text-anchor="middle">结算/双倍/下一秘境/秒重开</text>
+
+              <!-- Transitions -->
+              <path d="M 112 138 L 112 75" stroke="#a59f92" stroke-width="1.3" fill="none" marker-end="url(#sm-arr)" />
+              <path d="M 160 138 L 300 75" stroke="#a59f92" stroke-width="1.3" fill="none" marker-end="url(#sm-arr)" />
+              <path d="M 200 138 L 520 75" stroke="#a59f92" stroke-width="1.3" fill="none" marker-end="url(#sm-arr)" />
+              <path d="M 230 138 L 710 75" stroke="#a59f92" stroke-width="1.3" fill="none" marker-end="url(#sm-arr)" />
+              <path d="M 428 46 L 461 46" stroke="#a59f92" stroke-width="1.3" fill="none" marker-end="url(#sm-arr)" />
+
+              <path d="M 248 179 L 289 179" stroke="#ffd463" stroke-width="1.8" fill="none" marker-end="url(#sm-gold)" />
+              <path d="M 452 179 L 493 179" stroke="#ffd463" stroke-width="1.8" fill="none" marker-end="url(#sm-gold)" />
+              <path d="M 180 220 Q 340 258 494 205" stroke="#59d2b0" stroke-width="1.4" stroke-dasharray="4 3" fill="none" marker-end="url(#sm-arr)" />
+              <text x="345" y="250" fill="#59d2b0" font-size="10.5" text-anchor="middle">无尽渡劫直接开局</text>
+
+              <path d="M 708 164 L 749 164" stroke="#a59f92" stroke-width="1.4" fill="none" marker-end="url(#sm-arr)" />
+              <path d="M 540 224 L 415 273" stroke="#a59f92" stroke-width="1.4" fill="none" marker-end="url(#sm-arr)" />
+              <path d="M 602 224 L 602 273" stroke="#a59f92" stroke-width="1.4" fill="none" marker-end="url(#sm-arr)" />
+              <path d="M 676 224 L 790 273" stroke="#ffd463" stroke-width="1.5" fill="none" marker-end="url(#sm-gold)" />
+              <path d="M 700 306 L 741 306" stroke="#a59f92" stroke-width="1.4" fill="none" marker-end="url(#sm-arr)" />
+            </svg>
+            <div class="diagram-caption">叠层弹窗优先级（从高到低）：<code>adSim</code> 模拟广告 → <code>heroModalOpen</code> 英雄台 → <code>guideModalOpen</code> 玩法说明 → <code>anvilSession</code> 全屏铁砧台。</div>
+          </div>
+
+          <div class="cards-grid wide">
+            <div class="panel">
+              <h3 style="margin-top: 0;">4 拍零文本新手引导（<code>TutorialProgress</code>）</h3>
+              <ol style="margin: 8px 0 0; padding-left: 18px; color: var(--text-muted); font-size: 13.5px;">
+                <li><code>moved</code>：在标题或战斗中拖动位移累计 <code>≥ 8px</code>（或按方向键）。</li>
+                <li><code>charged</code>：首次触发聚灵阵扩张。</li>
+                <li><code>goldenReleased</code>：首次打出「天人合一」金爆，弹出赞美浮字并同步完成状态。</li>
+                <li><code>forgeVisited</code>：首次进入炼器坊（与 <code>goldenReleased</code> 齐备后自动标记 <code>tutorial.completed = true</code>）。</li>
+              </ol>
+              <p class="prose" style="margin: 10px 0 0; font-size: 12.5px;">
+                老存档兼容：<code>SaveManager</code> 从 v1~v4 升级至 v5 时，自动初始化 <code>unlockedHeroes</code> / <code>careerStats</code>；若 <code>bestScore &gt; 0</code> 或 <code>bestWave ≥ 2</code>，自动跳过引导；HUD 亦提供 <code>skip_tutorial</code> 按钮与左上角常驻「悟道待选」徽标 <code>(14, safeTop+66)</code>。
+              </p>
+            </div>
+
+            <div class="panel">
+              <h3 style="margin-top: 0;">4 个克制型 IAA 激励视频点位</h3>
+              <ul style="margin: 8px 0 0; padding-left: 18px; color: var(--text-muted); font-size: 13.5px;">
+                <li><code>revive</code>（观影续命）：单局限 1 次；回血 <code>max(2, ceil(maxHp×0.6))</code> + 清屏弹幕与地面危险 + <code>120F(2s)</code> 无敌。</li>
+                <li><code>reroll</code>（天机重演）：选技三选一界面每级限 1 次；重随排除旧卡且<strong>保底含宝品及以上</strong>。</li>
+                <li><code>double_stones</code>（福报翻倍）：结算页限 1 次；本局灵石、玄铁、赤晶、内丹全数 <code>×2</code>。</li>
+                <li><code>forge_charm</code>（天工赐符）：淬炼页直接获赠 <code>1</code> 枚天工护炉符。</li>
+              </ul>
+              <p class="prose" style="margin: 10px 0 0; font-size: 12.5px;">
+                零强制插屏。当 <code>WECHAT_REWARDED_AD_UNIT_ID</code> 为空或浏览器预览时，自动启用 3 秒倒计时模拟广告层。
+              </p>
+            </div>
+          </div>
+        </section>
+
+        <!-- 4. COMBAT & SAKURAI FEEL -->
+        <section id="combat" tabindex="-1" class="doc-section">
+          <h2>Scheme A 自动聚灵战斗与樱井打击感体系</h2>
+          <p class="prose">
+            主线已将手势方案演进并定型为 <strong>Scheme A（自动聚灵流）</strong>：在 <code>PLAYING</code> 阶段只要不在硬直/顿帧中，角色自动进入蓄灵扩环；单指相对拖拽（<code>dragSensitivity = 1.05</code>）全程 <strong>100% 移速</strong>躲弹，大拇指不遮挡角色；蓄满 <code>1.0</code> 自动引爆金阵且<strong>无过载走火惩罚</strong>，抬手或点击右下「提前破阵」可随时瞬爆清弹（同时支持桌面端 <code>WASD + Space</code>）。
+          </p>
+
+          <div class="diagram-box">
+            <svg viewBox="0 0 960 220" role="img" aria-label="三段蓄力曲线与双反挂机机制">
+              <!-- Charge bar -->
+              <text x="20" y="26" fill="#ffd463" font-size="13" font-weight="700">聚灵阵扩张曲线（基准 1.25s · 半径 34px → 108px · 随化形/英雄/流派倍率扩展）</text>
+              <rect x="20" y="42" width="320" height="36" rx="6" fill="#2a2d38" stroke="#c9c4b8" />
+              <text x="180" y="65" fill="#d7ceb8" font-size="12.5" font-weight="700" text-anchor="middle">轻破 (0% ~ 34%) · 0.45×伤 · 13F收招 · 2F顿帧</text>
+
+              <rect x="344" y="42" width="396" height="36" rx="6" fill="#173830" stroke="#59d2b0" />
+              <text x="542" y="65" fill="#6ce6c1" font-size="12.5" font-weight="700" text-anchor="middle">成阵 (35% ~ 阈值前) · 1.0×伤 · 9F收招 · 3F顿帧</text>
+
+              <rect x="744" y="42" width="196" height="36" rx="6" fill="#3b2f13" stroke="#ffd463" stroke-width="1.8" />
+              <text x="842" y="65" fill="#ffd463" font-size="12.5" font-weight="700" text-anchor="middle">天人合一 (≥82%~100%) · 2.00×+</text>
+
+              <text x="720" y="96" fill="#ffd463" font-size="11">临界门槛可被「临界延展」与「朱雀破煞珠/雪糕筒」最低提前至 56%</text>
+
+              <!-- Anti-AFK Twin Systems -->
+              <rect x="20" y="118" width="450" height="86" rx="10" fill="#1a1e2c" stroke="#6ce6c1" />
+              <text x="36" y="142" fill="#6ce6c1" font-size="13" font-weight="700">反挂机 1 · 三档灵脉枯竭与游龙连步（+3×8% 增伤）</text>
+              <text x="36" y="164" fill="#f0e6cf" font-size="11.5">• 72px 内连爆 ≥2 次 → 灵脉枯竭(0.75×/0.70×)；≥3 次 → 彻底枯竭(0.35×/0.40×)</text>
+              <text x="36" y="185" fill="#a59f92" font-size="11.5">• 走位离开 72px 触发 1.5s 游龙聚气(×1.22)；每移 55px 叠 1 层游龙劲(+8%/层)</text>
+
+              <rect x="490" y="118" width="450" height="86" rx="10" fill="#1a1e2c" stroke="#ff6e54" />
+              <text x="506" y="142" fill="#ff6e54" font-size="13" font-weight="700">反挂机 2 · 怠惰猎手追击与红圈天雷</text>
+              <text x="506" y="164" fill="#f0e6cf" font-size="11.5">• 3.5s 内位移 &lt; 60px → 每 1.8s 刷出狂暴「墨煞猎手」（360px 移速 ×1.35）</text>
+              <text x="506" y="185" fill="#a59f92" font-size="11.5">• 第 1 波开局双怪起压(0.78×→0.86×) + 68F 缩圈红雷逼迫持续机动</text>
+            </svg>
+          </div>
+
+          <h3>多米诺连锁公式与四分支操控方案对比</h3>
+          <div class="cards-grid wide">
+            <div class="panel">
+              <h3 style="margin-top: 0;">多米诺连锁爆破公式（<code>onEnemyKilled</code>）</h3>
+              <div class="mono" style="font-size: 12.5px; color: var(--text-muted); line-height: 1.75;">
+                连锁半径 = 72 × (金爆 ? 1.35 : 1.0) × (1 + 雷劫连锁×0.22 + 装备chainRadiusPct + 化形chainRadiusPct)<br />
+                连锁伤害 = (26 + 阵威灵根×3) × (1 + depth×0.14 + 雷劫连锁×0.15 + 装备blastPct×0.5)<br />
+                延迟帧数 = 4F (<code>chainDelayFrames</code>) · 队列上限 = 32 · 击杀分数 = 基础分 × (1 + depth×0.25)<br />
+                对妖王Boss传递 0.75× 连锁伤害，借小妖连爆炸王是最优破局策略。
+              </div>
+            </div>
+            <div class="panel">
+              <h3 style="margin-top: 0;"><code>compare.html</code> 操控分支对照</h3>
+              <ul style="margin: 6px 0 0; padding-left: 18px; font-size: 13px; color: var(--text-muted);">
+                <li><strong>Main &amp; <code>/a/</code>（当前主推 · 强制同步分支）</strong>：Scheme A 自动聚灵流，单指全速走位、自动金爆、抬手/按钮提前破阵。</li>
+                <li><strong><code>/b/</code>（停步走A流）</strong>：按住拖动高速躲弹不蓄力，松手原地 0.72s 急停结印连爆。</li>
+                <li><strong><code>/c/</code>（双指分离流）</strong>：左手浮动八卦摇杆走位，右手拇指独立按住「聚灵破阵」键蓄力。</li>
+              </ul>
+            </div>
+          </div>
+
+          <h3>樱井式打击感与物理参数表（<code>src/config/params.ts</code>）</h3>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>参数组 / 事件</th>
+                  <th>顿帧 (Hit-Stop)</th>
+                  <th>震屏幅度与轴向</th>
+                  <th>硬直 / 无敌 / 缓冲</th>
+                  <th>视觉与音效表现</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>轻破（&lt;35%）</td>
+                  <td class="mono">2F</td>
+                  <td class="mono">3.5px · 纵震</td>
+                  <td class="mono">收招 13F (~0.22s)</td>
+                  <td>清弹光点 + 6 道斩光 + 轻击木鱼声</td>
+                </tr>
+                <tr>
+                  <td>成阵（35%~临界前）</td>
+                  <td class="mono">3F</td>
+                  <td class="mono">6.5px · 混震</td>
+                  <td class="mono">收招 9F</td>
+                  <td>青玉八卦脉冲波 + 10 道斩光 + 中阶和声</td>
+                </tr>
+                <tr>
+                  <td>天人合一（≥80% 金爆）</td>
+                  <td class="mono">5F</td>
+                  <td class="mono">11.5px · 横主震</td>
+                  <td class="mono">收招 7F · 随形拉伸 0.68×1.38</td>
+                  <td>鎏金双波 + 14+阶段斩光 + 天雷柱 + 8 符纸碎片 + 铜磬鼓点</td>
+                </tr>
+                <tr>
+                  <td>妖王破防</td>
+                  <td class="mono">9F</td>
+                  <td class="mono">14px · 横震</td>
+                  <td class="mono">虚弱期 4.2s (1.8× 易伤)</td>
+                  <td>120px 金波 + 4F 闪白 + 重型震动 + 洪亮钟磬</td>
+                </tr>
+                <tr>
+                  <td>妖王伏诛</td>
+                  <td class="mono">14F</td>
+                  <td class="mono">16px · 横震</td>
+                  <td class="mono">全屏清弹清杂兵</td>
+                  <td>2.2× 爆散 + 190px 金波 + 纯白全屏闪 + 胜利五声和弦</td>
+                </tr>
+                <tr>
+                  <td>主角受击</td>
+                  <td class="mono">7F</td>
+                  <td class="mono">12px · 横震</td>
+                  <td class="mono">无敌 105F (~1.75s) · 受击 22F</td>
+                  <td>78px 清弹护身（龙鳞袍135px反震）+ 红闪 + 警音</td>
+                </tr>
+                <tr>
+                  <td>通用手感保护</td>
+                  <td class="mono">标题破封 6F</td>
+                  <td class="mono">标题震 11px</td>
+                  <td class="mono">输入缓冲 6F · 随动 14F · HP上限 6</td>
+                  <td>顿帧期间受击标/粒子继续演进 (#130)，人物 ±微颤 (#047)</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <!-- 5. HEROES & EVOLUTION -->
+        <section id="heroes-evo" tabindex="-1" class="doc-section">
+          <h2>六大可玩角色、四阶进化条与方案 B1 心魔渡劫</h2>
+          <p class="prose">
+            除「灵阵剑修」外，5 位<strong>2.3 头身日常喜剧漫画风</strong>英雄均已实装<strong>独立 4 阶进化精灵条（共 20 张 512×128 Strip）</strong>与零和再平衡数值（基准 <code>playerBaseMaxHp = 4</code>、<code>maxRingRadius = 108</code>、<code>HP 上限 6</code>），并支持<strong>局外里程碑自动解锁 + 灵石/仙贡双路径提前解锁</strong>。浏览器端仅预载当前选中英雄并按需调用 <code>ensureHeroLoaded(heroId)</code>，微信小游戏 Priority 3 全量预载。
+          </p>
+
+          <div class="cards-grid wide" id="heroes-grid"></div>
+
+          <h3>方案 B1 · 18 秒确定性天劫与心魔幻影决战（<code>tribulation.ts</code>）</h3>
+          <p class="prose">
+            全面废除旧版随机掷骰概率判定，改为纯技术驱动的<strong>18 秒（<code>durationSec = 18</code>）确定性心魔试炼</strong>：到达门槛等级后在周围生成「渡劫灵坛」（<code>altarRadius = 92px</code>），入坛驻守 <code>0.6s</code> 即召唤「心魔幻影」（紫焰缠绕的同角色同阶镜像）并迎战 5 轮排程天雷。<strong>击败心魔或扛满 18 秒倒计时即刻破劫飞升（1→4 阶）</strong>：无伤/速杀获 <code>perfect</code>（天道圆满 · <strong>额外 +1 悟道三选一</strong>）；受 1~2 击获 <code>spirit</code>（灵台清明 · <strong>+20 灵石 + 1 护盾</strong>）；若被雷劈或心魔打空则非致命反噬留 1 血，进入 10s 重试冷却（<code>mortal</code> 凡胎险渡）。
+          </p>
+
+          <div class="cards-grid" id="evolution-grid"></div>
+
+          <div class="panel">
+            <strong>按局外战力动态提前化形等级门槛（<code>getStageUnlockLevels</code>）与左上角悟道 HUD：</strong>
+            <div class="stat-tags" style="margin-top: 8px;">
+              <span class="stat-tag">战力 &lt; 380（炼气）→ Lv 3 / 6 / 9</span>
+              <span class="stat-tag">战力 ≥ 380（筑基）→ Lv 2 / 5 / 8</span>
+              <span class="stat-tag">战力 ≥ 900（金丹）→ Lv 2 / 4 / 7</span>
+              <span class="stat-tag">战力 ≥ 2900（化神+）→ Lv 2 / 4 / 6</span>
+              <span class="stat-tag">悟道待选徽标固定左上 (14, safeTop+66) 绝不遮挡血条与右上方胶囊</span>
+            </div>
+          </div>
+        </section>
+
+        <!-- 6. ENEMIES, BOSS & WORLD EVENTS -->
+        <section id="enemies-boss" tabindex="-1" class="doc-section">
+          <h2>五类妖邪、五大秘境妖王与实体地形物理交互</h2>
+          <p class="prose">
+            5 类妖邪在起手血量经数值重构后（墨煞 <code>26</code> / 朱羽 <code>40</code> / 铁甲 <code>98</code> / 奔雷 <code>46</code> / 裂阵 <code>54</code>）既考验聚怪连锁，也与 <code>terrain.ts</code> 的<strong>实体场景摆件碰撞</strong>深度互动：每张地图通过 <code>ensureSafePropLayout</code> 保证 ≥84px 通行走廊与中心 135px 留白，实心石碑/海锚/铜鼎/黑曜石柱/星柱均可<strong>物理阻挡直线敌弹</strong>、令<strong>奔雷精冲锋撞柱眩晕 55F</strong>，并在「幽冥地宫」中与玩家金爆产生<strong>青铜大鼎共振冲击波</strong>。
+          </p>
+
+          <div class="cards-grid" id="enemies-grid"></div>
+
+          <h3>五大秘境专属妖王（章节对应 · 无尽每 5 波轮换）</h3>
+          <div class="cards-grid wide" id="bosses-grid"></div>
+
+          <h3>战场可交互世界事件（<code>world-objects.png</code>）</h3>
+          <div class="cards-grid wide">
+            <div class="entity-card">
+              <div class="entity-head">
+                <div class="sprite-box" style="background-image: url('../public/assets/sprites/world-objects.png'); background-size: 600% 100%; background-position: 20% 0%;"></div>
+                <div>
+                  <div class="entity-title-row">
+                    <span class="entity-name">聚灵泉（<code>spring</code>）</span>
+                    <span class="pill pill-spirit">增益阵眼</span>
+                  </div>
+                  <div class="entity-sub">半径 54px · 存续 30s · 消失后立即于新点位刷新</div>
+                </div>
+              </div>
+              <p class="prose" style="margin: 0; font-size: 13px;">
+                踏入泉眼区域期间，聚灵阵蓄力速率直接提升 <code>+45%</code>（<code>springChargeBonus = 0.45</code>），诱导玩家在弹幕间隙抢占泉眼速刷金爆。
+              </p>
+            </div>
+
+            <div class="entity-card">
+              <div class="entity-head">
+                <div class="sprite-box" style="background-image: url('../public/assets/sprites/world-objects.png'); background-size: 600% 100%; background-position: 40% 0%;"></div>
+                <div>
+                  <div class="entity-title-row">
+                    <span class="entity-name">灵矿脉（<code>ore</code>）</span>
+                    <span class="pill pill-immortal">资源富矿</span>
+                  </div>
+                  <div class="entity-sub">半径 24px · 2 点耐久（金爆直接一击碎裂）· 存续 45s / 22s 再生</div>
+                </div>
+              </div>
+              <p class="prose" style="margin: 0; font-size: 13px;">
+                震碎矿脉即时入囊 <code>赤晶+1</code>、<code>玄铁+2</code>，并喷出 <code>8 XP + 2 灵石</code> 灵球，是零拾取之外可控的矿材追逐目标。
+              </p>
+            </div>
+          </div>
+        </section>
+
+        <!-- 7. BIOMES & WAVES -->
+        <section id="biomes-waves" tabindex="-1" class="doc-section">
+          <h2>五大秘境生态地图与波次节奏导演</h2>
+          <p class="prose">
+            战斗世界从固定单屏扩展为 <code>1280 × 1560</code> 大地图（<code>padding = 36</code>，<code>256px</code> 无缝地砖，镜头缩放 <code>1.24×</code> 居中平滑跟随 <code>0.14</code>）。开局随机铺设 16 个防重叠生态摆件，同时避开中心 <code>175px</code> 八卦主坛以保持起手视野通透。
+          </p>
+
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>地砖</th>
+                  <th>序号与秘境</th>
+                  <th>推荐战力 / 境界</th>
+                  <th>血量 / 移速 / 收益</th>
+                  <th>妖物权重偏向</th>
+                  <th>首通额外奖励</th>
+                </tr>
+              </thead>
+              <tbody id="biomes-tbody"></tbody>
+            </table>
+          </div>
+
+          <h3>第一章 6 波节奏曲线与无尽渡劫（<code>chapters.ts</code>）</h3>
+          <div class="diagram-box">
+            <svg viewBox="0 0 920 220" role="img" aria-label="第一章 6 波节奏参数折线图" id="wave-chart-svg"></svg>
+            <div class="diagram-caption">
+              波次导演内置 <code>WAVE_INTRO_GRACE_SEC = 1.6s</code> 开波缓冲与 <code>ANTI_LULL_COOLDOWN_SEC = 0.45s</code> 防冷场加速（场敌 ≤1 时立刻压低刷怪冷却）；高阶秘境通过 <code>rampFloor</code>（每高一境 <code>+0.22</code>，上限 <code>0.65</code>；无尽固定 <code>0.55</code>）拉高起手强度。章节第 6 波降临对应秘境妖王，无尽模式每 5 波按 <strong>玄冥→海皇→镇墓→熔岩→劫雷</strong> 轮换降临且递增破防抗性（<code>1.35×/次</code>）。
+            </div>
+          </div>
+
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>波次</th>
+                  <th>波次标题</th>
+                  <th>时长 / 刷怪间隔</th>
+                  <th>单批 / 同场上限</th>
+                  <th>移速 / 弹速 / 预警</th>
+                  <th>妖物权重分布</th>
+                </tr>
+              </thead>
+              <tbody id="waves-tbody"></tbody>
+            </table>
+          </div>
+        </section>
+
+        <!-- 8. SKILLS -->
+        <section id="skills" tabindex="-1" class="doc-section">
+          <h2>16 项四阶稀有度功法与四系流派共鸣图谱</h2>
+          <p class="prose">
+            升级三选一涵盖 <strong>16 项四阶稀有度功法</strong>（凡品 4 · 灵品 4 · 宝品 4 · 仙品 4），并按 <strong>剑修(sword) / 雷劫(thunder) / 游龙(stride) / 护道(ward)</strong> 四大流派分组，集齐同系 <strong>2 项 / 3 项</strong>立即激活高阶流派共鸣（如剑修 3 件额外追加 2 道追踪飞剑与 +30% 剑伤；雷劫 3 件 +25% 连锁范围与 +0.25× 暴击；护道 3 件消弹触发太极缓速与每波 +1 盾）。每轮抽取至多 1 张仙品、连续 2 轮无宝品+触发「福缘保底」；全部满级后改为赠送 <code>+12 灵石</code>。
+          </p>
+
+          <div class="panel">
+            <strong>稀有度动态权重表（<code>getSkillRarityWeights(playerLevel, waveNumber, jiyuanLevel)</code>）：</strong>
+            <div class="stat-tags" style="margin-top: 8px;">
+              <span class="stat-tag">前期 (Lv≤3 且 波≤2)：凡 54 / 灵 32 / 宝 12 / 仙 2</span>
+              <span class="stat-tag">中期 (Lv≤6 且 波≤4)：凡 34 / 灵 36 / 宝 23 / 仙 7</span>
+              <span class="stat-tag">后期：凡 18 / 灵 32 / 宝 34 / 仙 16</span>
+              <span class="stat-tag">机缘灵根每级：宝 +2 · 仙 +1.5（从凡品池扣除，凡品保底 8）</span>
+            </div>
+          </div>
+
+          <div class="filter-bar" id="skill-filter-bar" role="group" aria-label="按稀有度筛选功法">
+            <button type="button" class="filter-btn" data-rarity="all" aria-pressed="true">全部 (16)</button>
+            <button type="button" class="filter-btn" data-rarity="common" aria-pressed="false">凡品 (4)</button>
+            <button type="button" class="filter-btn" data-rarity="spirit" aria-pressed="false">灵品 (4)</button>
+            <button type="button" class="filter-btn" data-rarity="treasure" aria-pressed="false">宝品 (4)</button>
+            <button type="button" class="filter-btn" data-rarity="immortal" aria-pressed="false">仙品 (4)</button>
+          </div>
+
+          <div class="cards-grid" id="skills-grid"></div>
+        </section>
+
+        <!-- 9. META & REALM -->
+        <section id="meta-realm" tabindex="-1" class="doc-section">
+          <h2>六系永久灵根、战力公式与八阶修仙境界</h2>
+          <p class="prose">
+            消耗灵石在山门「灵根修炼」中永久强化 6 大基础维度的同时，每点灵根等级稳定贡献 <code>+42</code> 道行战力。战力透明拆解为五大来源，推动玩家攀登 8 阶修仙境界并与 9 位宗门天骄及微信好友双榜（<code>lingzhen_power</code> / <code>lingzhen_score</code>）同台竞技。
+          </p>
+
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>图标</th>
+                  <th>灵根名称</th>
+                  <th>上限</th>
+                  <th>每级效果</th>
+                  <th>费用公式 (base + lv×step)</th>
+                  <th>升满总耗灵石</th>
+                </tr>
+              </thead>
+              <tbody id="meta-tbody"></tbody>
+            </table>
+          </div>
+
+          <div class="panel panel-accent">
+            <strong>透明战力公式（<code>computePowerBreakdown(save)</code>）：</strong>
+            <div class="mono" style="font-size: 12.5px; color: var(--text-muted); margin-top: 8px; line-height: 1.8;">
+              总道行战力 = 基础(100) + 灵根战力(总灵根等级 × 42) + 已穿戴三槽法宝战力 + 图鉴收藏战力 + 战绩战力<br />
+              单件法宝战力 = round(basePower × (1 + lv×0.24) + 觉醒词条powerBonus + 主奇变powerBonus + 副奇变powerBonus)<br />
+              图鉴收藏战力 = Σ已解锁仙器codexPower + 已解锁奇变数×35 + Σ已领取里程碑powerBonus(60/140/260/500)<br />
+              战绩战力 = min(1800, floor(bestScore / 18)) + bestWave × 35
+            </div>
+          </div>
+
+          <div class="cards-grid wide">
+            <div class="table-wrap" style="margin: 0;">
+              <table>
+                <thead>
+                  <tr>
+                    <th>八阶境界</th>
+                    <th>最低战力门槛</th>
+                    <th>对应解锁（化形 / 秘境）</th>
+                  </tr>
+                </thead>
+                <tbody id="realms-tbody"></tbody>
+              </table>
+            </div>
+            <div class="table-wrap" style="margin: 0;">
+              <table>
+                <thead>
+                  <tr>
+                    <th>宗门天骄参照梯队</th>
+                    <th>称号</th>
+                    <th>战力</th>
+                    <th>最高分</th>
+                  </tr>
+                </thead>
+                <tbody id="rivals-tbody"></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- 10. FORGE TAX -->
+        <section id="forge-tax" tabindex="-1" class="doc-section">
+          <h2>「200 级炼器坊 × 定时三昧狂暴铁砧」全景系统</h2>
+          <p class="prose">
+            炼器坊现已升级为<strong>+0 → +200 七重锻造境界（凡铁胚 / 百炼钢 / 灵纹器 / 秘银宝 / 紫霄圣 / 鸿蒙仙 / 太初神器）</strong>双轨体系。新增<strong>「滑锤走火 (<code>slip</code>)」</strong>高张力退阶签与<strong>定时狂暴打铁期（三昧狂热：默认 <code>5.0s</code> / 奔雷神砧 <code>6.5s</code>，冷却压至 <code>0.06s</code>）</strong>——狂热期间 <strong>0% 炸炉</strong>，玩家疯狂连敲冲击 <code>+200</code> 上限并在<strong>狂热期间或结束后随时选择见好收手（封炉收宝 or 宗门纳贡）</strong>！
+          </p>
+
+          <div class="tab-bar" role="tablist" aria-label="炼器坊子系统分页">
+            <button type="button" class="tab-btn" role="tab" aria-selected="true" data-tab="anvil">1. 200级铁砧赔率试算与狂暴机制</button>
+            <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="artifacts">2. 15 仙器、词条与传统淬炼</button>
+            <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="variants">3. 12 天外奇变配件</button>
+            <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="relics">4. 6 天工秘宝与 10 仙界贡单</button>
+          </div>
+
+          <!-- Tab 1: Anvil -->
+          <div class="tab-panel" id="tab-anvil" role="tabpanel">
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>炉具</th>
+                    <th>名称 / 定位</th>
+                    <th>开炉消耗</th>
+                    <th>起手品阶 / 炉温</th>
+                    <th>基础纳贡底价</th>
+                    <th>传统铸器成率 / 觉醒</th>
+                  </tr>
+                </thead>
+                <tbody id="furnaces-tbody"></tbody>
+              </table>
+            </div>
+
+            <div class="panel panel-accent">
+              <h3 style="margin-top: 0;">实时铁砧签板赔率试算器（严格复现 <code>computeTicketBoard</code>）</h3>
+              <div class="calc-grid">
+                <div class="calc-field">
+                  <label for="calc-furnace">选择炉火</label>
+                  <select id="calc-furnace">
+                    <option value="mortal">凡火炉（Common 起手）</option>
+                    <option value="crimson">赤炎炉（Spirit 起手）</option>
+                    <option value="celestial">仙雷炉（Treasure 起手）</option>
+                  </select>
+                </div>
+                <div class="calc-field">
+                  <label for="calc-level">当前胚子强化等级：<span id="calc-level-val" class="mono">+0</span></label>
+                  <input type="range" id="calc-level" min="0" max="200" value="0" />
+                </div>
+                <div class="calc-field">
+                  <label>状态与秘宝加成</label>
+                  <div class="calc-checks">
+                    <label><input type="checkbox" id="calc-frenzy" /> 三昧狂热（0 炸炉）</label>
+                    <label><input type="checkbox" id="calc-ruler" /> 天工戒尺（-45% 炸炉）</label>
+                  </div>
+                </div>
+              </div>
+              <div class="odds-bar" id="calc-odds-bar" aria-label="六签概率分布条"></div>
+              <div class="table-wrap" style="margin-bottom: 0;">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>签位结果</th>
+                      <th>核心效果</th>
+                      <th>当前权重</th>
+                      <th>实时概率</th>
+                    </tr>
+                  </thead>
+                  <tbody id="calc-odds-tbody"></tbody>
+                </table>
+              </div>
+            </div>
+
+            <div class="cards-grid wide">
+              <div class="panel">
+                <strong>200 级锻造境界与定时三昧狂暴规则</strong>
+                <ul style="margin: 8px 0 0; padding-left: 18px; font-size: 13px; color: var(--text-muted);">
+                  <li>胚子达 <code>+20</code> 晋升百炼钢(灵品)、<code>+50</code> 灵纹器(宝品)、<code>+90</code> 秘银宝(仙品)，最高可冲至 <code>+200 太初神器</code>（7.5× 纳贡倍率）。</li>
+                  <li>滑锤走火(<code>slip</code>)按当前阶段扣回 <code>-1/-3/-4/-6</code> 级但绝不碎炉；常规炸炉(<code>shatter</code>)在 +90 后额外升温。</li>
+                  <li>炉温满 <code>100</code> 引爆<strong>定时三昧狂暴</strong>（默认 <code>5.0s</code>，奔雷神砧 <code>6.5s</code>，冷却 <code>0.06s</code>）：期间 <strong>0% 炸炉</strong>，神成跃升 <code>+4/+8/+12</code> 级，狂热期间/结束后随时可收宝或纳贡。</li>
+                </ul>
+              </div>
+              <div class="panel">
+                <strong>双出口变现：封炉收宝 vs 宗门纳贡</strong>
+                <ul style="margin: 8px 0 0; padding-left: 18px; font-size: 13px; color: var(--text-muted);">
+                  <li><strong>封炉收宝（<code>cashOutKeepArtifact</code>）</strong>：保留成品与主/副双奇变及觉醒词条，战力不低于当前槽位则自动穿戴。</li>
+                  <li><strong>宗门纳贡（<code>cashOutTribute</code>）</strong>：按炉型底价 × 品阶倍率 × (1+0.35×Lv) × 主副奇变 × 词条(1.2) × 点金仙印(1.25) 结算灵石与天工贡点；若命中当前悬赏贡单再领额外灵石/贡点/赤晶并刷新下一单。</li>
+                </ul>
+              </div>
+            </div>
+          </div>
+
+          <!-- Tab 2: 15 Artifacts + Temper -->
+          <div class="tab-panel" id="tab-artifacts" role="tabpanel" hidden>
+            <div class="cards-grid" id="artifacts-grid"></div>
+            <div class="cards-grid wide">
+              <div class="panel">
+                <strong>5 种觉醒词条（<code>AWAKENED_AFFIXES</code>）</strong>
+                <div class="table-wrap" style="margin: 8px 0 0;">
+                  <table>
+                    <thead>
+                      <tr><th>词条</th><th>效果</th><th>战力加成</th></tr>
+                    </thead>
+                    <tbody id="affixes-tbody"></tbody>
+                  </table>
+                </div>
+              </div>
+              <div class="panel">
+                <strong>4 档图鉴里程碑与传统淬炼（+0 → +9）</strong>
+                <div class="table-wrap" style="margin: 8px 0 10px;">
+                  <table>
+                    <thead>
+                      <tr><th>收集</th><th>称号</th><th>奖励明细</th></tr>
+                    </thead>
+                    <tbody id="milestones-tbody"></tbody>
+                  </table>
+                </div>
+                <p class="prose" style="margin: 0; font-size: 12.5px;">
+                  传统淬炼基础成率：<code>[100%, 90%, 80%, 68%, 56%, 45%, 36%, 28%, 22%]</code>；<code>+4</code> 起失败未用护炉符则降 1 级；器韵保底（铸器失败 +35，淬炼失败 +25）满 <code>100</code> 下次必成。法宝作战属性随淬炼等级按 <code>1 + lv × 0.14</code> 缩放。
+                </p>
+              </div>
+            </div>
+          </div>
+
+          <!-- Tab 3: 12 Variants -->
+          <div class="tab-panel" id="tab-variants" role="tabpanel" hidden>
+            <div class="cards-grid" id="variants-grid"></div>
+          </div>
+
+          <!-- Tab 4: 6 Relics & 8 Tribute Orders -->
+          <div class="tab-panel" id="tab-relics" role="tabpanel" hidden>
+            <h3>6 大天工秘宝（消耗天工贡点永久解锁，至多同时装配 3 件）</h3>
+            <div class="cards-grid" id="relics-grid"></div>
+            <h3>10 种仙界悬赏贡单（<code>TRIBUTE_ORDER_TEMPLATES</code>）</h3>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>悬赏标题</th>
+                    <th>槽位要求</th>
+                    <th>最低等级</th>
+                    <th>指定奇变</th>
+                    <th>额外奖赏</th>
+                  </tr>
+                </thead>
+                <tbody id="orders-tbody"></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- 11. ARCHITECTURE -->
+        <section id="architecture" tabindex="-1" class="doc-section">
+          <h2>技术架构、渲染管线与完整代码地图</h2>
+          <p class="prose">
+            全项目坚持<strong>零第三方运行时依赖</strong>、<strong>仿真层与渲染层零 DOM 耦合</strong>的净室 TypeScript 架构，确保同一套 <code>GameEngine</code> 代码既能在浏览器 Vite 热更新调试，也能直接 IIFE 打包进微信小游戏无 DOM 沙盒稳定跑满 60 FPS。
+          </p>
+
+          <div class="diagram-box">
+            <svg viewBox="0 0 960 230" role="img" aria-label="四层跨端净室技术架构图">
+              <rect x="20" y="24" width="180" height="180" rx="10" fill="#1a1e2c" stroke="#68d5e8" />
+              <text x="110" y="50" fill="#68d5e8" font-size="13" font-weight="700" text-anchor="middle">Layer 1 · 双端入口</text>
+              <text x="110" y="82" fill="#f0e6cf" font-size="11.5" text-anchor="middle">src/entries/browser.ts</text>
+              <text x="110" y="102" fill="#a59f92" font-size="11" text-anchor="middle">BrowserAdapter (DOM/Pointer)</text>
+              <line x1="40" y1="120" x2="180" y2="120" stroke="rgba(255,255,255,0.1)" />
+              <text x="110" y="146" fill="#f0e6cf" font-size="11.5" text-anchor="middle">src/entries/wechat.ts</text>
+              <text x="110" y="166" fill="#a59f92" font-size="11" text-anchor="middle">WeChatAdapter (wx API)</text>
+              <text x="110" y="186" fill="#59d2b0" font-size="10.5" text-anchor="middle">胶囊安全区 + 开放数据域</text>
+
+              <rect x="234" y="24" width="210" height="180" rx="10" fill="#1a1e2c" stroke="#59d2b0" />
+              <text x="339" y="50" fill="#59d2b0" font-size="13" font-weight="700" text-anchor="middle">Layer 2 · GameApp &amp; 资产</text>
+              <text x="339" y="80" fill="#f0e6cf" font-size="11.5" text-anchor="middle">GameApp.ts (60Hz 累加器)</text>
+              <text x="339" y="100" fill="#a59f92" font-size="11" text-anchor="middle">帧增量上限 0.05s 防跃变</text>
+              <text x="339" y="128" fill="#f0e6cf" font-size="11.5" text-anchor="middle">SpriteBank.ts (4 级队列)</text>
+              <text x="339" y="148" fill="#a59f92" font-size="11" text-anchor="middle">最大 4 并发 · 3 次退避重试</text>
+              <text x="339" y="168" fill="#a59f92" font-size="11" text-anchor="middle">懒构建白色离屏 flashMask</text>
+              <text x="339" y="188" fill="#68d5e8" font-size="10.5" text-anchor="middle">SynthAudio + Hybrid BgmManager</text>
+
+              <rect x="478" y="24" width="224" height="180" rx="10" fill="#172420" stroke="#ffd463" />
+              <text x="590" y="50" fill="#ffd463" font-size="13" font-weight="700" text-anchor="middle">Layer 3 · 纯净仿真内核</text>
+              <text x="590" y="80" fill="#f0e6cf" font-size="11.5" text-anchor="middle">GameEngine.ts (5,431 行)</text>
+              <text x="590" y="100" fill="#a59f92" font-size="11" text-anchor="middle">terrain / bossAi / tribulation / heroCombat</text>
+              <text x="590" y="122" fill="#f0e6cf" font-size="11.5" text-anchor="middle">forge.ts + forgeSession.ts (813 行)</text>
+              <text x="590" y="142" fill="#a59f92" font-size="11" text-anchor="middle">SaveManager.ts (v5 持久化)</text>
+              <text x="590" y="164" fill="#f0e6cf" font-size="11.5" text-anchor="middle">src/config/* (10 份外置数值表)</text>
+              <text x="590" y="186" fill="#59d2b0" font-size="10.5" text-anchor="middle">零 DOM / 零 window 依赖</text>
+
+              <rect x="736" y="24" width="204" height="180" rx="10" fill="#211a2c" stroke="#c28bff" />
+              <text x="838" y="50" fill="#c28bff" font-size="13" font-weight="700" text-anchor="middle">Layer 4 · Canvas 2D 渲染</text>
+              <text x="838" y="80" fill="#f0e6cf" font-size="11.5" text-anchor="middle">WorldRenderer.ts (3,323 行)</text>
+              <text x="838" y="100" fill="#a59f92" font-size="11" text-anchor="middle">八卦环 &amp; 弹幕离屏位图缓存</text>
+              <text x="838" y="122" fill="#f0e6cf" font-size="11.5" text-anchor="middle">UiRenderer.ts (2,022 行)</text>
+              <text x="838" y="142" fill="#f0e6cf" font-size="11.5" text-anchor="middle">ForgeUiRenderer.ts (1,537 行)</text>
+              <text x="838" y="162" fill="#f0e6cf" font-size="11.5" text-anchor="middle">AnvilStageRenderer.ts (885 行)</text>
+              <text x="838" y="186" fill="#ff6e54" font-size="10.5" text-anchor="middle">全链路禁止 shadowBlur · DPR≤2</text>
+
+              <path d="M 200 114 L 231 114" stroke="#dfb86c" stroke-width="1.6" fill="none" marker-end="url(#sm-gold)" />
+              <path d="M 444 114 L 475 114" stroke="#dfb86c" stroke-width="1.6" fill="none" marker-end="url(#sm-gold)" />
+              <path d="M 702 114 L 733 114" stroke="#dfb86c" stroke-width="1.6" fill="none" marker-end="url(#sm-gold)" />
+            </svg>
+          </div>
+
+          <h3>分目录完整文件与模块职责索引（可展开/折叠）</h3>
+          <div class="accordion" id="module-accordion"></div>
+        </section>
+
+        <!-- 12. ASSETS & AUDIO -->
+        <section id="assets-audio" tabindex="-1" class="doc-section">
+          <h2>视听资产管线、图集契约与五声音阶音频</h2>
+          <p class="prose">
+            全部美术资源遵循<code>#0c0c10</code> 粗硬玄墨勾线 + 赛璐璐明暗块面（<code>docs/art-direction-brief.md</code>），真 RGBA 透明通道（经 Pillow 脚本 <code>process-*.py</code> 与 <code>optimize-assets.py</code> PNG-8 量化压缩）。微信构建脚本会自动剔除仅网页使用的 <code>app-icon-512.png</code> 与 <code>favicon-64.png</code>。
+          </p>
+
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>资产目录</th>
+                  <th>文件数</th>
+                  <th>当前磁盘体积</th>
+                  <th>包含内容与加载策略</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td><code>public/assets/sprites/</code></td>
+                  <td class="mono">35</td>
+                  <td class="mono">664.7 KB</td>
+                  <td>4 化形主角条 + 20 英雄四阶条 + 5 妖邪条 + 5 秘境妖王(768×192) + 世界物件条（浏览器按需懒加载英雄/Boss，微信全量入队）</td>
+                </tr>
+                <tr>
+                  <td><code>public/assets/ui/</code></td>
+                  <td class="mono">7</td>
+                  <td class="mono">168.3 KB</td>
+                  <td>3 炉具、5 材料、15 仙器、18 功法灵根、12 奇变、2 锻造工具、6 秘宝图集（P0~P2 队列）</td>
+                </tr>
+                <tr>
+                  <td><code>public/assets/biomes/</code></td>
+                  <td class="mono">15</td>
+                  <td class="mono">80.8 KB</td>
+                  <td>5 秘境 <code>256×256</code> 地砖 JPG + 10 生态摆件 PNG（按选中秘境优先加载）</td>
+                </tr>
+                <tr>
+                  <td><code>public/assets/brand/</code></td>
+                  <td class="mono">3</td>
+                  <td class="mono">480.4 KB</td>
+                  <td><code>share-card.jpg</code> 打入微信包；<code>app-icon-512.png</code> 与 <code>favicon-64.png</code> 仅浏览器构建使用</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+          <h3>美术质检预览图册（点击任意卡片放大检视）</h3>
+          <div class="gallery-grid" id="preview-gallery"></div>
+
+          <h3>Hybrid A3 配乐与程序化国风音频（<code>SynthAudio.ts</code> + <code>BgmManager.ts</code>）</h3>
+          <div class="panel">
+            <p class="prose" style="margin-top: 0;">
+              <strong>双轨混音架构：</strong><code>SynthAudio</code> 提供 14 并发声道、4ms 锐利起音的五声音阶音效（#165/#032）；<code>BgmManager</code> 实现 <strong>MP3（<code>scripts/generate-bgm.mjs</code> Lyria 配乐）与零资产程序化五声音阶序列器无缝降级切换</strong>：支持 <code>hub</code> / <code>combat</code> / <code>boss</code> 三态 450ms 交叉淡入淡出、<code>frenzy</code>（狂暴打铁琵音）与 <code>tribulation</code>（天劫警钟弦律）动态叠加层、SFX 瞬态 0.52× 闪避及微信前后台暂停同步。
+            </p>
+            <div class="stat-tags">
+              <span class="stat-tag">BgmManager 三态 450ms 淡切</span>
+              <span class="stat-tag">frenzy / tribulation 动态叠轨</span>
+              <span class="stat-tag">SFX 瞬态 0.52× 音轨闪避</span>
+              <span class="stat-tag">三档破阵 Light/Mid/Golden</span>
+              <span class="stat-tag">5 尊 Boss 警报 / 破防 / 胜利和弦</span>
+              <span class="stat-tag">心魔渡劫降雷 / 破劫飞升</span>
+              <span class="stat-tag">200级铁砧连击升调 / 奇变 / 狂暴 / 滑锤</span>
+              <span class="stat-tag">仙品功法四音琶音 LegendaryChime</span>
+            </div>
+          </div>
+        </section>
+
+        <!-- 13. SAKURAI & CI/CD -->
+        <section id="sakurai-deploy" tabindex="-1" class="doc-section">
+          <h2>樱井政博原则验收、自动化测试与双端 CI 发布</h2>
+          <p class="prose">
+            项目在每个里程碑强制执行 <code>.agents/skills/sakurai/SKILL.md</code> 三道卡点审校，并通过 13 套 Vitest 单元测试（90 个用例）+ DOM-less 微信沙盒冒烟脚本 + GitHub Actions 双分支 Pages 构建流水线保障线上发布一致性。
+          </p>
+
+          <h3>樱井三道评审卡点与源码实装对照</h3>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>卡点</th>
+                  <th>樱井节目原则编号</th>
+                  <th>核心设计意图</th>
+                  <th>项目实装位置</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td><span class="pill pill-jade">Gate 1 · 设计与直观</span></td>
+                  <td class="mono">#006 #009 #017 #171 #204 #233 #244</td>
+                  <td>风险回报对等、3 秒可游玩开局、0.45s 极速切场、剪影差异化、不打断战斗的自动产材</td>
+                  <td><code>TITLE_PLAYABLE</code> 破封印开战、5 妖剪影色板、波次自动玄铁、<code>params.ts</code></td>
+                </tr>
+                <tr>
+                  <td><span class="pill pill-immortal">Gate 2 · 核心手感</span></td>
+                  <td class="mono">#003 #028 #032 #047 #049 #103 #130 #165 #191</td>
+                  <td>起手压缩预备、顿帧微颤、受击星标、6F 输入缓冲、三段爆散、4ms 锐音与优先级混音</td>
+                  <td><code>engine.ts</code>、<code>WorldRenderer</code>、<code>SynthAudio.ts</code>、<code>AnvilStageRenderer</code></td>
+                </tr>
+                <tr>
+                  <td><span class="pill pill-sky">Gate 3 · 养成与微信</span></td>
+                  <td class="mono">#023 #033 #075 #116 #168 #180 #187</td>
+                  <td>机制差异化仙器、公平保底、&lt;0.3s 秒重开、胶囊安全区避让、双榜阶梯、零 shadowBlur</td>
+                  <td><code>forge.ts</code>、<code>forgeSession.ts</code>、<code>WeChatAdapter</code>、<code>openDataContext</code></td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+          <h3>测试矩阵与工程构建命令</h3>
+          <div class="cards-grid wide">
+            <div class="panel">
+              <strong>13 套 Vitest 仿真测试（90 个测试用例）</strong>
+              <ul style="margin: 8px 0 0; padding-left: 18px; font-size: 13px; color: var(--text-muted);">
+                <li><code>engine.test.ts</code> (13) / <code>balanceV2.test.ts</code> (6)：蓄力、消弹、连锁、三档反挂机、Boss P2、功法流派</li>
+                <li><code>heroes.test.ts</code> (11)：6 英雄再平衡属性、YMCA 声浪、星舰、温泉、麻将推牌、kill -9 终端、双路径解锁</li>
+                <li><code>bosses.test.ts</code> (6) / <code>terrain.test.ts</code> (8)：5 尊秘境 Boss 机制、海锚遮挡、熔岩撞柱、铜鼎共振</li>
+                <li><code>tribulationB1.test.ts</code> (6) / <code>phase2.test.ts</code> (5)：B1 18s 确定性心魔战与三档评级、4 阶化形与存档迁移</li>
+                <li><code>forge.test.ts</code> / <code>forgeTax.test.ts</code> / <code>forge200.test.ts</code> (6+5+5)：铸器淬炼、+200 级、定时狂暴与 slip 赔率</li>
+                <li><code>sprites.test.ts</code> (8) / <code>biomes.test.ts</code> (4) / <code>bgmManager.test.ts</code> (7)：20 英雄条 + 5 Boss 条、秘境倍率与 A3 音频管理</li>
+              </ul>
+            </div>
+
+            <div class="panel">
+              <strong>构建、冒烟与双分支 Pages 同步</strong>
+              <pre class="code-block" style="margin-top: 8px;">npm run dev          # 浏览器热更新 (?debug=1 开调参面板)
+npm run typecheck    # tsc --noEmit 严格类型检查
+npm test             # 运行全部 13 套 90 个 Vitest 用例
+npm run build        # 输出 dist/browser/
+npm run build:wechat # 输出 dist/wechat/ (1,334.55 KB &lt; 4MB)
+npm run smoke:wechat # 无 DOM 沙盒跑 255 帧 + 57 资源校验
+
+# 推送 main 前同步 / 与 /a/：
+git branch -f feat/control-a-auto-ring main
+git push origin feat/control-a-auto-ring &amp;&amp; git push origin main</pre>
+            </div>
+          </div>
+        </section>
+      </main>
+    </div>
+
+    <dialog id="lightbox" aria-labelledby="lightbox-title">
+      <div class="lightbox-head">
+        <strong id="lightbox-title">预览图册</strong>
+        <button type="button" class="btn-util" id="lightbox-close" style="flex: 0 0 auto; padding: 5px 12px;">关闭 (Esc)</button>
+      </div>
+      <div class="lightbox-body">
+        <img id="lightbox-img" src="" alt="" />
+        <p id="lightbox-desc" style="margin: 10px 0 0; font-size: 13px; color: #c9c4b8; text-align: center;"></p>
+      </div>
+    </dialog>
+
+    <script type="module">
+      // ---- Exact Verified Data Snapshots From src/config/* & src/game/* ----
+
+      const ECONOMY_ROWS = [
+        {
+          idx: 0,
+          name: '灵石 (spiritStones)',
+          sources: '击杀 32%+加成掉珠 · 结算公式保底 · 秘境首通(30~180) · 宗门纳贡 · 满级功法(+12)',
+          sinks: '6 系永久灵根升级、开炉铸器(15/30/55)、传统淬炼(12+10×Lv)',
+          note: '开局默认 20；废铁炼金壶炸炉返 35%；点金仙印纳贡估值 +25%',
+        },
+        {
+          idx: 1,
+          name: '玄铁 (iron)',
+          sources: '第 2 波起过波自动入囊(2+⌊wave/2⌋) · 灵矿碎裂(+2) · 杀魔尊(+3) · 结算保底',
+          sinks: '凡/赤/仙炉开炉(4/6/8) · 淬炼耗材(2+⌊1.2×Lv⌋)',
+          note: '零捡取自动入囊；常规炸炉返 1 块，废铁炼金壶返 50%',
+        },
+        {
+          idx: 2,
+          name: '赤晶 (crystal)',
+          sources: '天人合一单次 ≥3 连杀(+1) · 破铁甲妖护甲(+1) · 灵矿(+1) · 杀魔尊(+2) · 贡单/里程碑',
+          sinks: '赤炎炉(2) / 仙雷炉(3) · 淬炼强化辅助(+16%成率 / +8%大成)',
+          note: '收益倍率随秘境与灵石磁场放大',
+        },
+        {
+          idx: 3,
+          name: '妖王内丹 (core)',
+          sources: '斩杀玄冥魔尊(+2) · 秘境首通(1~3) · 图鉴 10/15 里程碑(+2/+4)',
+          sinks: '仙雷炉(1) · 淬炼高阶催化(+12%成率 / +22%大成 / +35%觉醒)',
+          note: '最稀缺高阶材料，驱动宝/仙品养成',
+        },
+        {
+          idx: 4,
+          name: '天工护炉符 (charms)',
+          sources: '开局赠 1 · 图鉴里程碑(+1/+2/+2/+3) · 激励视频(forge_charm +1)',
+          sinks: '+4 以上传统淬炼保护不掉级',
+          note: '防止高阶淬炼挫败掉级',
+        },
+        {
+          idx: -1,
+          name: '天工贡点 (tributePoints)',
+          sources: '铁砧打铁后选择「宗门纳贡」（炉底价 8/15/26 × 阶位 × 奇变倍率 + 悬赏奖励）',
+          sinks: '解锁 6 大永久「天工秘宝」（单件 25~70 贡点）',
+          note: '点金仙印额外放大贡点 +15%',
+        },
+      ];
+
+      const HEROES = [
+        {
+          id: 'cultivator',
+          name: '灵阵剑修',
+          title: '太初古宗',
+          ringStyle: 'bagua',
+          sprite: '../public/assets/sprites/player.png',
+          frames: 5,
+          primaryColor: '#4df3cf',
+          calloutTag: '太初正统',
+          tagline: '八卦正统 · 随阶化形破万煞',
+          stats: ['全属性 1.0× 基准', '4 阶化形随灵阶换装'],
+          signature: '太初八卦：均衡蓄灵与引爆半径，3/4 阶自动喷射 2/3 道追踪飞剑与金阵双震。',
+        },
+        {
+          id: 'teyoupu',
+          name: '特有谱',
+          title: 'MAGA 集会舞王',
+          ringStyle: 'rally_cone',
+          sprite: '../public/assets/sprites/hero-teyoupu.png',
+          frames: 4,
+          primaryColor: '#ffd447',
+          calloutTag: 'BIG! HUGE!',
+          tagline: '红帽金喇叭配 Y-M-C-A 舞步 · 4阶(演讲客→舞王→巡演巨星→宇宙大统领)',
+          stats: ['阵域 +5%', '移速 +4%', '蓄灵 +2%', '伤 -4%', '通关青崖或120灵石解锁'],
+          signature: '集会声浪：走位攒热度(0~100)；引爆喷射75°金喇叭扇形震波晕敌0.75秒，满热度触发+25%聚光强袭。',
+        },
+        {
+          id: 'matela',
+          name: '马特拉',
+          title: '星舰狂人',
+          ringStyle: 'starlink',
+          sprite: '../public/assets/sprites/hero-matela.png',
+          frames: 4,
+          primaryColor: '#48e5ff',
+          calloutTag: '星舰回收!',
+          tagline: '怀抱星舰模型手握红钮遥控盒 · 4阶(模型手→发射总监→火星拓荒王→殖民帝)',
+          stats: ['移速 +10%', '蓄灵 +6%', '阵域 -10%', '伤 -4%', '30金爆或180灵石解锁'],
+          signature: '星舰回收：蓄力锁定前方落点十字标；引爆召星舰垂降重砸清弹，每第3次引爆唤醒天基轨道激光。',
+        },
+        {
+          id: 'kapibula',
+          name: '卡皮不拉',
+          title: '情绪稳定大师',
+          ringStyle: 'onsen',
+          sprite: '../public/assets/sprites/hero-kapibula.png',
+          frames: 4,
+          primaryColor: '#ffa84c',
+          calloutTag: '情绪稳定',
+          tagline: '披白毛巾端搪瓷缸泡木桶 · 4阶(浴盆小豚→顶橘汤客→温泉住持→万佛大橘仙)',
+          stats: ['HP +1', '阵域 +6%', '移速 -10%', '伤 -8%', '锻造+25/15锤或150灵石/40贡解锁'],
+          signature: '禅意汤池：引爆抛橘砸出4.5秒蒸汽温泉池(30%减速+持续灼疗)；每第4次引爆回复1点气血。',
+        },
+        {
+          id: 'facai',
+          name: '發财君',
+          title: '国粹麻将仙',
+          ringStyle: 'mahjong',
+          sprite: '../public/assets/sprites/hero-facai.png',
+          frames: 4,
+          primaryColor: '#44e69b',
+          calloutTag: '推牌胡了!',
+          tagline: '花衬衫大裤衩挂钥匙手搓麻将 · 4阶(巷口雀友→茶馆雀霸→赌城雀圣→天胡财神)',
+          stats: ['暴击 +10%', '灵石掉率 +18%', '伤 -5%', '阵域 -4%', '400灵石记录或220灵石/60贡解锁'],
+          signature: '推牌胡了：走位洗牌蓄势；引爆沿面向推出麻将牌浪清弹扫敌，概率触发「碰/杠/自摸」多倍暴击。',
+        },
+        {
+          id: 'manong',
+          name: '码农君',
+          title: 'Bug召唤师',
+          ringStyle: 'matrix',
+          sprite: '../public/assets/sprites/hero-manong.png',
+          frames: 4,
+          primaryColor: '#3cff7e',
+          calloutTag: 'kill -9 · 404!',
+          tagline: '格子衫配工牌手抱过热笔记本 · 4阶(实习牛马→全栈通宵侠→架构头发仙→赛博造物主)',
+          stats: ['蓄灵 +10%', '移速 +4%', '伤 -6%', 'HP -1', '3次渡劫或240灵石/70贡解锁'],
+          signature: '终端框选：蓄力拖拽绿色矩形终端选框；引爆框内触发 kill -9 切片斩击并附带0.9秒 404 蓝屏降速。',
+        },
+      ];
+
+      const EVOLUTIONS = [
+        {
+          stage: 1,
+          tag: '一阶',
+          name: '太初灵珠',
+          sprite: '../public/assets/sprites/player-orb.png',
+          frames: 3,
+          color: '#6ce6c1',
+          unlockTitlePower: 0,
+          perk: '灵珠轻盈 · 蓄力移速+10% · 受击判定半径 -1.5px',
+        },
+        {
+          stage: 2,
+          tag: '二阶',
+          name: '问道少年',
+          sprite: '../public/assets/sprites/player.png',
+          frames: 5,
+          color: '#e8c373',
+          unlockTitlePower: 380,
+          perk: '八卦成形 · 灵阵半径 +10% · 金阵外延 1.12× 震波',
+        },
+        {
+          stage: 3,
+          tag: '三阶',
+          name: '御剑道君',
+          sprite: '../public/assets/sprites/player-sword.png',
+          frames: 4,
+          color: '#68d5e8',
+          unlockTitlePower: 900,
+          perk: '灵阵 +12% · 聚灵 +6% · 金爆+0.12× · 破阵追击 2 飞剑 · 连爆半径 +15%',
+        },
+        {
+          stage: 4,
+          tag: '四阶',
+          name: '九天仙尊',
+          sprite: '../public/assets/sprites/player-immortal.png',
+          frames: 4,
+          color: '#ffd463',
+          unlockTitlePower: 2900,
+          perk: '灵阵 +16% · 聚灵 +18% · 金爆+0.35× · 金阵双雷爆 · 破阵追击 3 飞剑 · 连爆 +22%',
+        },
+      ];
+
+      const ENEMIES = [
+        {
+          id: 'moth',
+          name: '墨煞',
+          sprite: '../public/assets/sprites/enemy-moth.png',
+          frames: 2,
+          hp: 26,
+          speed: 82,
+          radius: 12,
+          score: 25,
+          xp: 2,
+          tag: '贴脸蜂拥 / 猎手',
+          desc: '成群贴近主角的墨煞飞蛾；3.5s 原地不动还会召出 360px 移速 ×1.35 的狂暴墨煞猎手。',
+        },
+        {
+          id: 'feather',
+          name: '朱羽妖',
+          sprite: '../public/assets/sprites/enemy-feather.png',
+          frames: 3,
+          hp: 40,
+          speed: 58,
+          radius: 13,
+          score: 45,
+          xp: 3,
+          tag: '远程狙击',
+          desc: '保持 195px 距离环绕游走，经红色预警瞄准后发射 215px/s 羽矢（可被实心地形摆件阻挡）。',
+        },
+        {
+          id: 'iron',
+          name: '铁甲妖',
+          sprite: '../public/assets/sprites/enemy-iron.png',
+          frames: 3,
+          hp: 98,
+          speed: 44,
+          radius: 17,
+          score: 85,
+          xp: 5,
+          tag: '72% 重甲',
+          desc: '非金爆/非连锁攻击减伤 72%；被「天人合一」、连锁爆破或 2 重「破甲真伤」击中即碎甲并奖赤晶+1。',
+        },
+        {
+          id: 'bolt',
+          name: '奔雷精',
+          sprite: '../public/assets/sprites/enemy-bolt.png',
+          frames: 3,
+          hp: 46,
+          speed: 74,
+          radius: 13,
+          score: 60,
+          xp: 4,
+          tag: '蓄势冲锋/撞柱眩晕',
+          desc: '进入 240px 后以 320px/s 冲锋；若撞上石碑/海锚/铜鼎/石柱/星柱立即触发 55F 眩晕与撞击伤害！',
+        },
+        {
+          id: 'wisp',
+          name: '裂阵魅',
+          sprite: '../public/assets/sprites/enemy-wisp.png',
+          frames: 3,
+          hp: 54,
+          speed: 50,
+          radius: 14,
+          score: 70,
+          xp: 4,
+          tag: '三向散弹+红圈',
+          desc: '155px 游走施放 3 向扇形弹幕；从第 3 波起在玩家脚下投下 46px 地面红圈预警（冷却 4.6s）。',
+        },
+      ];
+
+      const BOSSES = [
+        {
+          id: 'boss_xuanming',
+          name: '玄冥魔尊',
+          title: '镇狱妖王 · 青崖古坛',
+          sprite: '../public/assets/sprites/boss-xuanming.png',
+          color: '#eb6ad2',
+          hpMult: '1.00×',
+          staggerMult: '1.00×',
+          desc: '聚煞螺旋弹幕 + 54F 预警横扫魔光 + 妖卫召阵；半血 P2 全屏紫闪接红圈天雷（每次破防抗性 ×1.35）。',
+        },
+        {
+          id: 'boss_haihuang',
+          name: '归墟海皇',
+          title: '沉渊龙神 · 归墟沧海',
+          sprite: '../public/assets/sprites/boss-haihuang.png',
+          color: '#6ce6c1',
+          hpMult: '1.12×',
+          staggerMult: '1.05×',
+          desc: '掀海怒涛全屏推击（需躲入沉船海锚背后遮挡）、深渊漩涡牵引与触须重砸。',
+        },
+        {
+          id: 'boss_zhenmu',
+          name: '青铜镇墓尊',
+          title: '幽冥守陵 · 幽冥地宫',
+          sprite: '../public/assets/sprites/boss-zhenmu.png',
+          color: '#d8b366',
+          hpMult: '1.18×',
+          staggerMult: '1.15×',
+          desc: '三面玄铜旋盾护体阻挡正面伤害（需寻隙绕背或破双联咒灯图腾），可借地宫青铜大鼎共振破防。',
+        },
+        {
+          id: 'boss_rongyan',
+          name: '焚天熔岩龙',
+          title: '黑曜炎帝 · 焚天熔窟',
+          sprite: '../public/assets/sprites/boss-rongyan.png',
+          color: '#ff964f',
+          hpMult: '1.24×',
+          staggerMult: '1.20×',
+          desc: '三段蓄力俯冲龙撞与熔岩灼地余烬池——引诱龙冲撞击黑曜石柱可直接晕厥 120F 并重创 100 点破防！',
+        },
+        {
+          id: 'boss_jielei',
+          name: '太虚劫雷尊',
+          title: '九霄天罚 · 九重天阙',
+          sprite: '../public/assets/sprites/boss-jielei.png',
+          color: '#7aa7ff',
+          hpMult: '1.32×',
+          staggerMult: '1.25×',
+          desc: '棋盘天劫雷阵考验跨格闪避，伴随阴阳相克轮转法盾。',
+        },
+      ];
+
+      const BIOMES = [
+        { idx: 1, id: 'land', name: '青崖古坛', tag: '陆', power: 0, realm: '炼气期', hp: '1.00×', spd: '1.00×', rew: '1.00×', bias: '墨煞 1.2 · 裂阵魅 0.9', bonus: '灵石+30 · 赤晶+2 · 内丹+1' },
+        { idx: 2, id: 'sea', name: '归墟沧海', tag: '海', power: 380, realm: '筑基期', hp: '1.22×', spd: '1.04×', rew: '1.25×', bias: '朱羽妖 1.35 · 裂阵魅 1.25', bonus: '灵石+50 · 赤晶+3 · 内丹+1' },
+        { idx: 3, id: 'crypt', name: '幽冥地宫', tag: '地宫', power: 900, realm: '金丹期', hp: '1.48×', spd: '1.08×', rew: '1.55×', bias: '裂阵魅 1.40 · 铁甲妖 1.35', bonus: '灵石+80 · 赤晶+4 · 内丹+2' },
+        { idx: 4, id: 'volcano', name: '焚天熔窟', tag: '火山', power: 1700, realm: '元婴期', hp: '1.78×', spd: '1.13×', rew: '1.90×', bias: '奔雷精 1.45 · 铁甲妖 1.15', bonus: '灵石+120 · 赤晶+5 · 内丹+2' },
+        { idx: 5, id: 'heaven', name: '九重天阙', tag: '天', power: 2900, realm: '化神期', hp: '2.15×', spd: '1.18×', rew: '2.35×', bias: '奔雷 1.30 · 裂阵 1.30 · 铁甲 1.25', bonus: '灵石+180 · 赤晶+6 · 内丹+3' },
+      ];
+
+      const WAVES = [
+        { wave: 1, title: '第一波 · 墨煞初涌', dur: '28s', int: '2.6s → 1.65s', batch: '1 → 2', max: '5 → 10', spd: '0.78× → 0.86×', bul: '0.75× / +12F', weights: '墨煞 100% (起手双怪压迫)' },
+        { wave: 2, title: '第二波 · 朱羽初现', dur: '28s', int: '1.9s → 1.35s', batch: '2 → 3', max: '10 → 15', spd: '0.86× → 0.94×', bul: '0.78× / +10F', weights: '墨煞 78% · 朱羽 22%' },
+        { wave: 3, title: '第三波 · 铁甲压境', dur: '30s', int: '1.5s → 1.15s', batch: '2 → 3', max: '15 → 20', spd: '0.92× → 1.00×', bul: '0.90× / +5F', weights: '墨煞 46 · 朱羽 22 · 铁甲 18 · 奔雷 14' },
+        { wave: 4, title: '第四波 · 奔雷裂阵', dur: '32s', int: '1.24s → 1.05s', batch: '3 → 4', max: '20 → 25', spd: '0.96× → 1.06×', bul: '1.04× / +0F', weights: '墨煞 32 · 朱羽 20 · 铁甲 18 · 奔雷 18 · 裂阵 12' },
+        { wave: 5, title: '第五波 · 万妖合围', dur: '34s', int: '1.12s → 0.96s', batch: '3 → 4', max: '24 → 28', spd: '1.00× → 1.12×', bul: '1.08× / +0F', weights: '墨煞 24 · 朱羽 20 · 铁甲 16 · 奔雷 20 · 裂阵 20' },
+        { wave: 6, title: '劫关 · 秘境妖王降临', dur: 'Boss 决战', int: '4.5s', batch: '2', max: '8 护卫', spd: '0.95× → 1.0×', bul: '1.00× / +0F', weights: '对应秘境专属妖王 (无尽每5波轮换)' },
+      ];
+
+      const SKILLS = [
+        { id: 'swift_step', idx: 5, name: '缩地成寸', tag: '身法灵动', rarity: 'common', maxRank: 3, desc: '常规与蓄力期间移动速度 +14% / +28% / +42%' },
+        { id: 'armor_pierce', idx: 9, name: '破甲真伤', tag: '克制妖王', rarity: 'common', maxRank: 3, desc: '对铁甲护盾与妖王破防条削减 +35% / +70% / +105%（2重直接破甲）' },
+        { id: 'quick_gather', idx: 10, name: '聚灵提速', tag: '快意连发', rarity: 'common', maxRank: 3, desc: '聚灵阵扩张与蓄力速度提升 +14% / +28% / +42%' },
+        { id: 'stone_magnet', idx: 11, name: '灵石磁场', tag: '收益倍增', rarity: 'common', maxRank: 3, desc: '灵气拾取范围 +55%/+110%/+165%，本局灵石收益 +25%/+50%/+75%' },
+        { id: 'spirit_vortex', idx: 1, name: '吸灵漩涡', tag: '聚怪控场', rarity: 'spirit', maxRank: 3, desc: '蓄力时牵引阵外 +75px 妖邪向内聚拢（牵引力 +45% / +90% / +135%）' },
+        { id: 'golden_window', idx: 4, name: '临界延展', tag: '天人合一', rarity: 'spirit', maxRank: 3, desc: '「天人合一」门槛提前 5%/10%/15%，且暴击倍率 +0.25x/+0.5x/+0.75x' },
+        { id: 'blood_tribulation', idx: 6, name: '渡劫回春', tag: '连杀续航', rarity: 'spirit', maxRank: 3, desc: '单次破阵连杀满 5 / 4 / 3 敌时回复 1 点气血（10 秒冷却）' },
+        { id: 'ink_decoy', idx: 8, name: '残影替身', tag: '诱敌脱身', rarity: 'spirit', maxRank: 3, desc: '松手破阵在原地留下 1.8 / 2.4 / 3.0 秒替身吸引敌群仇恨' },
+        { id: 'sword_echo', idx: 0, name: '剑意余波', tag: '双重阵波', rarity: 'treasure', maxRank: 3, desc: '破阵后 0.24 秒(14F) 在原地再震一次 0.82× 内环，造成 45%/65%/85% 伤害' },
+        { id: 'bullet_needle', idx: 2, name: '破弹化刃', tag: '以彼之道', rarity: 'treasure', maxRank: 3, desc: '每消除 1 颗敌弹化为追踪飞剑追刺妖邪（每剑 14 / 19 / 24 伤）' },
+        { id: 'thunder_chain', idx: 3, name: '雷劫连锁', tag: '连爆清屏', rarity: 'treasure', maxRank: 3, desc: '连环爆破半径 +22%/+44%/+66%，连锁伤害额外提升 +15%/+30%/+45%' },
+        { id: 'golden_bell', idx: 7, name: '护体金钟', tag: '免伤保命', rarity: 'treasure', maxRank: 3, desc: '每波开始凝聚 1 / 1 / 2 层金钟护盾抵御一次伤害（选卡时立刻补 1 层）' },
+        { id: 'myriad_swords', idx: 2, name: '万剑归宗', tag: '仙法剑雨', rarity: 'immortal', maxRank: 2, desc: '天人合一唤出 5 / 7 道追踪神剑优先锁刺妖王与精英（0.95× / 1.20× 基伤）' },
+        { id: 'heaven_thunder', idx: 3, name: '九霄神雷', tag: '仙法天劫', rarity: 'immortal', maxRank: 2, desc: '天人合一必降 2 / 3 道九霄神雷重创高危妖邪（1.45×/1.80×）并大幅削减妖王破防' },
+        { id: 'taiji_stasis', idx: 4, name: '太极化煞', tag: '仙法缓弹', rarity: 'immortal', maxRank: 2, desc: '破阵消弹 ≥3 颗时令全场敌弹减速 60% 持续 1.7 / 2.2 秒，且下次阵爆伤害 +25%' },
+        { id: 'dragon_stride', idx: 5, name: '游龙踏虚', tag: '仙法走位', rarity: 'immortal', maxRank: 2, desc: '累计移步 110px 蓄满游龙势，下次破阵半径 +24%/+30%、伤害 +45%/+60%' },
+      ];
+
+      const META_UPGRADES = [
+        { idx: 12, name: '气海灵根', max: 5, eff: '气血上限 +1/级（受 maxHpCap 6 约束）', base: 25, step: 25, total: 375 },
+        { idx: 13, name: '聚灵灵根', max: 5, eff: '蓄力速度 +7%/级', base: 20, step: 22, total: 320 },
+        { idx: 14, name: '阵威灵根', max: 5, eff: '阵爆伤害 +10%/级，连爆底伤 +3/级', base: 25, step: 25, total: 375 },
+        { idx: 15, name: '身法灵根', max: 5, eff: '移动速度 +5%/级', base: 20, step: 20, total: 300 },
+        { idx: 16, name: '灵脉灵根', max: 5, eff: '灵气经验 +12%/级', base: 20, step: 22, total: 320 },
+        { idx: 17, name: '机缘灵根', max: 3, eff: '开局赠 1 重随机功法 · 结算灵石 +15%/级 · 提高宝/仙品与渡劫成功率', base: 45, step: 45, total: 270 },
+      ];
+
+      const REALMS = [
+        { name: '炼气期', min: 0, note: '青崖古坛 · 化形 Lv 3/6/9' },
+        { name: '筑基期', min: 380, note: '归墟沧海 · 化形 Lv 2/5/8' },
+        { name: '金丹期', min: 900, note: '幽冥地宫 · 化形 Lv 2/4/7' },
+        { name: '元婴期', min: 1700, note: '焚天熔窟' },
+        { name: '化神期', min: 2900, note: '九重天阙 · 化形 Lv 2/4/6' },
+        { name: '合体期', min: 4600, note: '高阶道行冲榜' },
+        { name: '大乘期', min: 7000, note: '宗门尊者阶位' },
+        { name: '飞升仙尊', min: 10500, note: '至高仙尊境界' },
+      ];
+
+      const RIVALS = [
+        { name: '太虚散人', title: '大乘尊者', power: 9200, score: 18500 },
+        { name: '剑阁冷月', title: '合体剑首', power: 6100, score: 13200 },
+        { name: '紫霄真君', title: '化神雷修', power: 4100, score: 9400 },
+        { name: '玄灵子', title: '元婴长老', power: 2650, score: 6800 },
+        { name: '青莲居士', title: '元婴散修', power: 1550, score: 4500 },
+        { name: '墨羽真人', title: '金丹执事', power: 980, score: 2900 },
+        { name: '赤阳师兄', title: '筑基真传', power: 620, score: 1850 },
+        { name: '云溪师妹', title: '筑基弟子', power: 410, score: 1100 },
+        { name: '山门守阵人', title: '炼气高阶', power: 260, score: 620 },
+      ];
+
+      const FURNACES = [
+        { idx: 0, id: 'mortal', name: '凡火炉', cost: '15灵石 + 4玄铁', start: '凡铁胚 · 炉温+24/锤', trib: '22灵石 / 8贡点', craft: '78% 成器 · 4% 觉醒', weights: { mega_success: 6, great_success: 15, success: 36, mutate: 14, steady: 14, slip: 8, shatter: 7 }, baseStones: 22, basePts: 8 },
+        { idx: 1, id: 'crimson', name: '赤炎炉', cost: '30灵石 + 6玄铁 + 2赤晶', start: '百炼钢+ · 炉温+28/锤', trib: '45灵石 / 15贡点', craft: '70% 成器 · 14% 觉醒', weights: { mega_success: 10, great_success: 19, success: 31, mutate: 17, steady: 9, slip: 7, shatter: 7 }, baseStones: 45, basePts: 15 },
+        { idx: 2, id: 'celestial', name: '仙雷炉', cost: '55灵石 + 8玄铁 + 3赤晶 + 1内丹', start: '灵纹器+ · 炉温+32/锤', trib: '82灵石 / 26贡点', craft: '65% 成器 · 35% 觉醒', weights: { mega_success: 14, great_success: 22, success: 26, mutate: 19, steady: 5, slip: 7, shatter: 7 }, baseStones: 82, basePts: 26 },
+      ];
+
+      const ARTIFACTS = [
+        { idx: 0, slot: '阵盘', name: '青竹阵盘', rarity: 'common', bp: 80, cp: 25, trait: '阵爆伤害 +10%' },
+        { idx: 1, slot: '阵盘', name: '翠玉八卦盘', rarity: 'spirit', bp: 145, cp: 45, trait: '阵爆伤害 +18%，聚灵速度 +8%' },
+        { idx: 2, slot: '阵盘', name: '七星剑阵盘', rarity: 'treasure', bp: 240, cp: 80, trait: '阵爆 +24%，每次破阵放出 2 道追踪飞剑（+6再+1）' },
+        { idx: 3, slot: '阵盘', name: '紫霄引雷盘', rarity: 'treasure', bp: 250, cp: 85, trait: '阵爆 +22%，连环爆破半径 +25%' },
+        { idx: 4, slot: '阵盘', name: '太虚万象盘', rarity: 'immortal', bp: 420, cp: 150, trait: '阵爆 +38%，临界暴击 +0.45x，破阵放出 3 道飞剑' },
+        { idx: 5, slot: '道袍', name: '玄青道衣', rarity: 'common', bp: 75, cp: 25, trait: '气血上限 +1' },
+        { idx: 6, slot: '道袍', name: '流云鹤氅', rarity: 'spirit', bp: 140, cp: 45, trait: '气血 +1，移速 +12%' },
+        { idx: 7, slot: '道袍', name: '金钟护法袍', rarity: 'treasure', bp: 245, cp: 80, trait: '气血 +2，每波开始额外 +1 层金钟护盾（+7再+1）' },
+        { idx: 8, slot: '道袍', name: '幽影御风衣', rarity: 'treasure', bp: 240, cp: 80, trait: '气血 +1，移速 +18%，蓄力期间移速惩罚减轻' },
+        { idx: 9, slot: '道袍', name: '九霄龙鳞仙袍', rarity: 'immortal', bp: 410, cp: 150, trait: '气血 +3，每波 +1 护盾，受击自动 135px 反震清弹震伤' },
+        { idx: 10, slot: '灵珠', name: '清露灵珠', rarity: 'common', bp: 75, cp: 25, trait: '聚灵速度 +8%' },
+        { idx: 11, slot: '灵珠', name: '赤珀聚灵珠', rarity: 'spirit', bp: 145, cp: 45, trait: '聚灵速度 +15%，灵气拾取范围 +25%' },
+        { idx: 12, slot: '灵珠', name: '朱雀破煞珠', rarity: 'treasure', bp: 255, cp: 85, trait: '临界门槛提前 8%，对妖王破防条伤害 +35%' },
+        { idx: 13, slot: '灵珠', name: '乾坤吸灵珠', rarity: 'treasure', bp: 235, cp: 80, trait: '拾取范围 +60%，灵石与锻材收益 +25%' },
+        { idx: 14, slot: '灵珠', name: '混元太极仙珠', rarity: 'immortal', bp: 430, cp: 155, trait: '聚灵 +24%，阵爆 +20%，临界暴击 +0.3x，收益 +25%' },
+      ];
+
+      const AFFIXES = [
+        { name: '破煞', desc: '阵爆伤害 +12%', power: 120 },
+        { name: '迅捷', desc: '聚灵速度 +10%', power: 110 },
+        { name: '暴鸣', desc: '天人合一暴击 +0.25x', power: 130 },
+        { name: '聚宝', desc: '灵石与材料收益 +20%', power: 100 },
+        { name: '护道', desc: '气血上限 +1', power: 125 },
+      ];
+
+      const MILESTONES = [
+        { target: 3, title: '初窥门径', reward: '灵石+40 赤晶+2 护炉符+1 (战力+60)' },
+        { target: 6, title: '藏器于身', reward: '灵石+80 赤晶+4 护炉符+2 (战力+140)' },
+        { target: 10, title: '百宝宗师', reward: '灵石+140 赤晶+3 内丹+2 护炉符+2 (战力+260)' },
+        { target: 15, title: '万器朝宗', reward: '灵石+260 赤晶+6 内丹+4 护炉符+3 (战力+500)' },
+      ];
+
+      const VARIANTS = [
+        { idx: 0, prefix: '飞碟劫持·', name: '天外飞碟', badge: '星际奇变', effect: '聚灵速度 +16%，连爆扩散半径 +18%', mult: '2.0×', power: 185, anim: 'bob' },
+        { idx: 1, prefix: '章鱼缠身·', name: '深渊巨章', badge: '克系奇变', effect: '拾取磁吸 +65%，妖王破防效率 +25%', mult: '1.9×', power: 175, anim: 'pulse' },
+        { idx: 2, prefix: '防盗铁门·', name: '玄铁防盗门', badge: '硬核奇变', effect: '气血上限 +2，每波开始额外 +1 护盾', mult: '1.8×', power: 165, anim: 'glint' },
+        { idx: 3, prefix: '滋滋烤串·', name: '炭火烤串', badge: '烟火奇变', effect: '阵爆伤害 +18%，临界暴击倍率 +0.20x', mult: '1.6×', power: 135, anim: 'steam' },
+        { idx: 4, prefix: '祖传锅底·', name: '天雷黑锅底', badge: '护身奇变', effect: '气血上限 +1，受击自动反震清弹并震伤近敌', mult: '1.7×', power: 155, anim: 'glint' },
+        { idx: 5, prefix: '超频涡轮·', name: '霓虹灵涡轮', badge: '赛博奇变', effect: '聚灵速度 +22%，移动速度 +12%', mult: '1.8×', power: 168, anim: 'spin' },
+        { idx: 6, prefix: '九宫火锅·', name: '红油九宫锅', badge: '沸腾奇变', effect: '连爆扩散半径 +30%，阵爆伤害 +15%', mult: '1.8×', power: 170, anim: 'steam' },
+        { idx: 7, prefix: '招财仙喵·', name: '金爪招财喵', badge: '福缘奇变', effect: '渡劫成功率 +10%，灵石与锻材收益 +25%', mult: '2.2×', power: 205, anim: 'bob' },
+        { idx: 8, prefix: '纯金暴富·', name: '足金大元宝链', badge: '豪横奇变', effect: '灵石与锻材收益 +38%，拾取范围 +30%', mult: '2.3×', power: 215, anim: 'glint' },
+        { idx: 9, prefix: '剑筒加特林·', name: '六管飞剑筒', badge: '火力奇变', effect: '每次破阵额外放出 2 道追踪飞剑，阵爆 +12%', mult: '2.1×', power: 210, anim: 'glint' },
+        { idx: 10, prefix: '道冠黄鸭·', name: '仙界小黄鸭', badge: '萌道奇变', effect: '移速 +20%，蓄力移速惩罚减轻 +10%，渡劫 +6%', mult: '1.7×', power: 145, anim: 'bob' },
+        { idx: 11, prefix: '渡劫路障·', name: '天道施工雪糕筒', badge: '天机奇变', effect: '临界门槛提前 8%，渡劫 +12%，妖王破防 +20%', mult: '2.5×', power: 240, anim: 'glint' },
+      ];
+
+      const RELICS = [
+        { idx: 0, name: '凤凰余烬', cost: 35, desc: '每炉首次炸炉碎裂时涅槃重燃，保住法宝不碎并保留当前品阶' },
+        { idx: 1, name: '天工戒尺', cost: 30, desc: '缩减 45% 炸炉签位占比，显著提高大成与奇变落签概率' },
+        { idx: 2, name: '聚炎灵炭', cost: 40, desc: '每次落锤额外积攒 +16 点炉温，极速点燃三昧狂热状态' },
+        { idx: 3, name: '点金仙印', cost: 55, desc: '法宝上贡估值 +25%，兑付仙界贡单额外获赠 15% 仙贡点' },
+        { idx: 4, name: '奔雷神砧', cost: 70, desc: '狂暴打铁期持续时间延长至 6.5 秒（默认 5.0 秒），期间 0% 炸炉且极速连敲' },
+        { idx: 5, name: '废铁炼金壶', cost: 25, desc: '不幸炸炉时自动回炉炼金，返还本炉投入 35% 灵石与 50% 玄铁' },
+      ];
+
+      const ORDERS = [
+        { title: '巡天司急购：任意 +15 及以上阵盘', slot: '阵盘', minLv: '+15', variant: '任意', reward: '贡点+20 · 灵石+55 · 赤晶+1' },
+        { title: '南天门安保处：+25 及以上百炼钢道袍', slot: '道袍', minLv: '+25', variant: '任意', reward: '贡点+28 · 灵石+80 · 赤晶+1' },
+        { title: '太上丹房特采：+50 及以上灵纹聚灵珠', slot: '灵珠', minLv: '+50', variant: '任意', reward: '贡点+42 · 灵石+120 · 赤晶+2' },
+        { title: '天庭夜宵摊：带【滋滋烤串】词条 +12 法宝', slot: '任意', minLv: '+12', variant: '炭火烤串', reward: '贡点+30 · 灵石+75 · 赤晶+1' },
+        { title: '雷公私房订制：带【九宫火锅】词条 +30 法宝', slot: '任意', minLv: '+30', variant: '红油九宫锅', reward: '贡点+45 · 灵石+110 · 赤晶+2' },
+        { title: '基建司特批：带【渡劫路障】词条 +50 法宝', slot: '任意', minLv: '+50', variant: '施工雪糕筒', reward: '贡点+60 · 灵石+150 · 赤晶+3' },
+        { title: '剑阁军备令：带【剑筒加特林】词条 +40 阵盘', slot: '阵盘', minLv: '+40', variant: '六管飞剑筒', reward: '贡点+58 · 灵石+145 · 赤晶+2' },
+        { title: '秘银宝库采买：任意 +90 秘银宝及以上法宝', slot: '任意', minLv: '+90', variant: '任意', reward: '贡点+85 · 灵石+220 · 赤晶+4' },
+        { title: '紫霄圣殿大典：任意 +135 紫霄圣及以上法宝', slot: '任意', minLv: '+135', variant: '任意', reward: '贡点+130 · 灵石+340 · 赤晶+5' },
+        { title: '鸿蒙仙宫御诏：任意 +175 鸿蒙仙及以上法宝', slot: '任意', minLv: '+175', variant: '任意', reward: '贡点+200 · 灵石+520 · 赤晶+7' },
+      ];
+
+      const MODULE_GROUPS = [
+        {
+          title: 'src/config/ — 外置数值与内容配置表',
+          meta: '10 个文件 · 3,320 行',
+          open: true,
+          rows: [
+            ['src/config/params.ts', '203', '核心战斗帧数、倍率、3档灵脉参数、反挂机猎手与5妖基础数值'],
+            ['src/config/skills.ts', '543', '16 项四阶稀有度功法、4系流派共鸣与保底抽取 rollWeightedSkillChoices'],
+            ['src/config/heroes.ts', '512', '6 位英雄再平衡属性、4阶段进化标签、双路径解锁条件'],
+            ['src/config/biomes.ts', '147', 'WORLD_CONFIG(1280×1560) 与 5 大秘境倍率、权重偏向及首通奖励'],
+            ['src/config/bosses.ts', '208', '5 尊秘境专属妖王配置、无尽5波轮换映射与战斗数值放大'],
+            ['src/config/chapters.ts', '197', '第 1 章 6 波、无尽波次生成器与 computeWavePacing 曲线插值'],
+            ['src/config/evolution.ts', '173', '4 阶化形属性表、TRIBULATION_CONFIG 渡劫参数与按战力解锁等级阈值'],
+            ['src/config/metaUpgrades.ts', '78', '6 系永久灵根定义及升级费用计算'],
+            ['src/config/artifacts.ts', '597', '15 仙器、3 炉配方、5 觉醒词条、4 里程碑、8 境界与战力公式'],
+            ['src/config/forgeTax.ts', '662', '200级7锻造境界、定时狂暴时长、12奇变、6秘宝、10悬赏贡单'],
+          ],
+        },
+        {
+          title: 'src/game/ — 零 DOM 游戏仿真、专题子系统与四大渲染器',
+          meta: '15 个文件 · 19,832 行',
+          open: false,
+          rows: [
+            ['src/game/engine.ts', '5,431', 'GameEngine 主循环、Scheme A 蓄力、地形/Boss/渡劫/英雄/狂暴铁砧调度'],
+            ['src/game/renderer.ts', '3,323', 'WorldRenderer：实体地形、5 尊 Boss 招式、心魔天雷、英雄技能特效绘制'],
+            ['src/game/uiRenderer.ts', '2,022', 'UiRenderer：可游玩标题、左上悟道HUD、英雄双路径解锁面板、渡劫横幅'],
+            ['src/game/forgeUiRenderer.ts', '1,537', 'ForgeUiRenderer：炼器坊三分页、仙器图鉴、奇变镶嵌贴片合成绘制'],
+            ['src/game/bossAi.ts', '1,184', '5 尊秘境 Boss AI、海皇潮汐遮挡、熔岩撞柱、铜盾咒灯、雷格阴阳盾'],
+            ['src/game/anvilStageRenderer.ts', '885', 'AnvilStageRenderer：200级7境界徽标、滑锤签位、红金狂暴倒计时条'],
+            ['src/game/heroCombat.ts', '817', '5 英雄专属技（YMCA声浪/星舰/温泉/推牌胡了/终端kill -9）纯净物理包'],
+            ['src/game/forgeSession.ts', '813', '200级铁砧状态机：computeTicketBoard、定时狂暴 tickAnvilFrenzy、纳贡'],
+            ['src/game/tribulation.ts', '779', '方案 B1：18s 确定性心魔战斗、三档评级奖励与非致命重试冷却'],
+            ['src/game/sprites.ts', '652', 'SpriteBank：20 英雄条 + 5 Boss 条按需/全量加载队列与白闪遮罩'],
+            ['src/game/types.ts', '565', 'SaveData v5、实体接口、AnvilSessionState 等完整 TypeScript 类型契约'],
+            ['src/game/terrain.ts', '559', '安全间距摆件排布、实体碰撞、挡弹、冲锋撞柱眩晕与铜鼎共振'],
+            ['src/game/storage.ts', '540', 'SaveManager：v1→v5 自动迁移、英雄解锁、生涯里程碑检测与战力同步'],
+            ['src/game/forge.ts', '472', '装备属性汇总 getArtifactCombatStats、传统铸器/淬炼逻辑'],
+            ['src/game/GameApp.ts', '117', '60Hz 固定步长主驱动器，串联 PlatformAdapter、Engine、BgmManager、Renderer'],
+          ],
+        },
+        {
+          title: 'src/platform/ · src/audio/ · src/entries/ — 跨端抽象与音频',
+          meta: '7 个文件 · 1,989 行',
+          open: false,
+          rows: [
+            ['src/audio/BgmManager.ts', '794', 'Hybrid A3 背景音乐管理：MP3 淡切 + 零依赖程序化序列器 + 动态叠轨闪避'],
+            ['src/audio/SynthAudio.ts', '316', '五声音阶程序化音效合成器（4ms 起音、14 声道上限、优先级分级）'],
+            ['src/platform/types.ts', '123', 'PlatformAdapter、AudioContextLike、BgmPlayerLike、ViewportMetrics 统一接口'],
+            ['src/platform/browserAdapter.ts', '418', 'DOM Pointer/WASD+Space、localStorage、BGM 播放适配、3秒模拟广告'],
+            ['src/platform/wechatAdapter.ts', '457', 'wx 触控、胶囊矩形避让、InnerAudioContext 封装、开放数据域排行'],
+            ['src/entries/browser.ts', '11', '浏览器端启动脚本'],
+            ['src/entries/wechat.ts', '6', '微信小游戏无 DOM 启动脚本'],
+          ],
+        },
+        {
+          title: 'src/__tests__/ · scripts/ · wechat-template/ · .github/ — 测试、管线与发布',
+          meta: '24 个文件',
+          open: false,
+          rows: [
+            ['src/__tests__/*.test.ts', '5,743', '13 个 Vitest 测试文件合计 90 个用例（战斗/英雄/5Boss/地形/B1渡劫/200炼器/BGM）'],
+            ['scripts/build-wechat.mjs', '145', '组装 dist/wechat/，校验 57 视觉资源文件并强制断言 < 4MB (实测 1,334.55 KB)'],
+            ['scripts/smoke-wechat.mjs', '330', '在无 window/document 的 Node vm 沙盒执行 game.js 255 帧并校验 57 资源'],
+            ['scripts/generate-bgm.mjs & process-*.py', '2,000+', 'Lyria 音乐生成管线 + Pillow 去背/标准化切图与 PNG-8 体积优化脚本'],
+            ['wechat-template/openDataContext/index.js', '115', '微信开放数据域脚本，渲染好友战力榜与得分榜'],
+            ['.github/workflows/deploy-pages.yml', '297', '构建 main 与 feat/control-a/b/c 多版本并生成 compare.html'],
+          ],
+        },
+      ];
+
+      const PREVIEWS = [
+        { file: 'combat-characters-sheet.png', title: '战斗角色静态核验', sub: '主角与 5 类妖邪 + 魔尊剪影对比' },
+        { file: 'combat-actions-sheet.png', title: '角色关键帧动作条', sub: '待机 / 蓄力 / 释放 / 受击 / 破防帧' },
+        { file: 'heroes-v1-sheet.png', title: '5 位喜剧反差英雄', sub: '2.3 头身日常造型与专属道具' },
+        { file: 'player-evolution-sheet.png', title: '主角四阶化形演化', sub: '太初灵珠 → 问道少年 → 御剑道君 → 九天仙尊' },
+        { file: 'world-objects-sheet.png', title: '战场交互物件条', sub: '开局封印 / 聚灵泉 / 灵矿 / 飞剑 / 残影' },
+        { file: 'biomes-tiles-sheet.png', title: '五大秘境地砖拼铺', sub: '青崖 / 归墟 / 幽冥 / 焚天 / 九重天' },
+        { file: 'biomes-props-sheet.png', title: '五大秘境生态摆件', sub: '10 件防重叠场景装饰物' },
+        { file: 'skills-meta-sheet.png', title: '功法与灵根图标集', sub: '12 基础功法 + 6 永久灵根' },
+        { file: 'forge-artifacts-sheet.png', title: '炼器炉、材料与 15 仙器', sub: '三炉 / 五材 / 三槽十五仙器全集' },
+        { file: 'forge-tax-sheet.png', title: 'Forge Tax 奇变与秘宝', sub: '12 天外奇变 + 6 天工秘宝 + 铁砧神锤' },
+      ];
+
+      // ---- Helper Functions ----
+      function spriteCss(path, cols, rows, index) {
+        const c = index % cols;
+        const r = Math.floor(index / cols);
+        const px = cols > 1 ? (c / (cols - 1)) * 100 : 0;
+        const py = rows > 1 ? (r / (rows - 1)) * 100 : 0;
+        return `background-image: url('${path}'); background-size: ${cols * 100}% ${rows * 100}%; background-position: ${px.toFixed(4)}% ${py.toFixed(4)}%;`;
+      }
+
+      const RARITY_LABEL = { common: '凡品', spirit: '灵品', treasure: '宝品', immortal: '仙品' };
+
+      // ---- Hydrate Sections ----
+
+      // 1. Economy table
+      const ecoTbody = document.getElementById('economy-tbody');
+      ecoTbody.innerHTML = ECONOMY_ROWS.map((r) => `
+        <tr data-search="${r.name} ${r.sources} ${r.sinks}">
+          <td>${r.idx >= 0 ? `<div class="sprite-box sm" style="${spriteCss('../public/assets/ui/materials.png', 5, 1, r.idx)}"></div>` : `<span class="pill pill-immortal">贡点</span>`}</td>
+          <td><strong>${r.name}</strong></td>
+          <td>${r.sources}</td>
+          <td>${r.sinks}</td>
+          <td style="color: var(--text-muted);">${r.note}</td>
+        </tr>
+      `).join('');
+
+      // 2. Heroes Grid
+      document.getElementById('heroes-grid').innerHTML = HEROES.map((h) => `
+        <article class="entity-card" data-search="${h.name} ${h.title} ${h.signature} ${h.calloutTag}">
+          <div class="entity-head">
+            <div class="sprite-box" style="${spriteCss(h.sprite, h.frames, 1, 0)}"></div>
+            <div style="flex: 1; min-width: 0;">
+              <div class="entity-title-row">
+                <span class="entity-name" style="color: ${h.primaryColor};">${h.name} · ${h.title}</span>
+                <span class="pill">${h.calloutTag}</span>
+              </div>
+              <div class="entity-sub">${h.tagline}</div>
+            </div>
+          </div>
+          <div class="stat-tags">${h.stats.map((s) => `<span class="stat-tag">${s}</span>`).join('')}</div>
+          <p style="margin: 0; font-size: 13px; color: var(--text-muted);">${h.signature}</p>
+        </article>
+      `).join('');
+
+      // 3. Evolution Grid
+      document.getElementById('evolution-grid').innerHTML = EVOLUTIONS.map((ev) => `
+        <article class="entity-card" data-search="${ev.tag} ${ev.name} ${ev.perk}">
+          <div class="entity-head">
+            <div class="sprite-box" style="${spriteCss(ev.sprite, ev.frames, 1, 0)}"></div>
+            <div>
+              <div class="entity-title-row">
+                <span class="entity-name" style="color: ${ev.color};">${ev.tag} · ${ev.name}</span>
+              </div>
+              <div class="entity-sub">山门幻化门槛：战力 ≥ ${ev.unlockTitlePower}</div>
+            </div>
+          </div>
+          <p style="margin: 0; font-size: 13px; color: var(--text-muted);">${ev.perk}</p>
+        </article>
+      `).join('');
+
+      // 4. Enemies Grid
+      document.getElementById('enemies-grid').innerHTML = ENEMIES.map((e) => `
+        <article class="entity-card" data-search="${e.name} ${e.tag} ${e.desc}">
+          <div class="entity-head">
+            <div class="sprite-box" style="${spriteCss(e.sprite, e.frames, 1, 0)}"></div>
+            <div style="flex: 1;">
+              <div class="entity-title-row">
+                <span class="entity-name">${e.name}</span>
+                <span class="pill pill-cinnabar">${e.tag}</span>
+              </div>
+              <div class="stat-tags" style="margin-top: 4px;">
+                <span class="stat-tag">HP ${e.hp}</span>
+                <span class="stat-tag">速 ${e.speed}</span>
+                <span class="stat-tag">分 ${e.score}</span>
+                <span class="stat-tag">XP ${e.xp}</span>
+              </div>
+            </div>
+          </div>
+          <p style="margin: 0; font-size: 13px; color: var(--text-muted);">${e.desc}</p>
+        </article>
+      `).join('');
+
+      document.getElementById('bosses-grid').innerHTML = BOSSES.map((b) => `
+        <article class="entity-card" data-search="${b.name} ${b.title} ${b.desc}">
+          <div class="entity-head">
+            <div class="sprite-box lg" style="${spriteCss(b.sprite, 4, 1, 0)}"></div>
+            <div style="flex: 1; min-width: 0;">
+              <div class="entity-title-row">
+                <span class="entity-name" style="color: ${b.color};">${b.name}</span>
+                <span class="pill pill-cinnabar">${b.title}</span>
+              </div>
+              <div class="stat-tags" style="margin-top: 4px;">
+                <span class="stat-tag">血量 ${b.hpMult}</span>
+                <span class="stat-tag">破防 ${b.staggerMult}</span>
+                <span class="stat-tag">破防后1.8×易伤</span>
+              </div>
+            </div>
+          </div>
+          <p style="margin: 0; font-size: 13px; color: var(--text-muted);">${b.desc}</p>
+        </article>
+      `).join('');
+
+      // 5. Biomes Table & Waves Table + Wave SVG Chart
+      document.getElementById('biomes-tbody').innerHTML = BIOMES.map((b) => `
+        <tr data-search="${b.name} ${b.realm} ${b.bias}">
+          <td><img class="biome-swatch" src="../public/assets/biomes/tile-${b.id}.jpg" alt="${b.name}地砖" /></td>
+          <td><strong>#${b.idx} ${b.name}</strong><br /><span class="pill">${b.tag}</span></td>
+          <td class="mono">${b.power} · ${b.realm}</td>
+          <td class="mono">${b.hp} / ${b.spd} / ${b.rew}</td>
+          <td>${b.bias}</td>
+          <td style="color: var(--gold-bright);">${b.bonus}</td>
+        </tr>
+      `).join('');
+
+      document.getElementById('waves-tbody').innerHTML = WAVES.map((w) => `
+        <tr data-search="${w.title} ${w.weights}">
+          <td class="mono"><strong>W${w.wave}</strong></td>
+          <td>${w.title}</td>
+          <td class="mono">${w.dur} · ${w.int}</td>
+          <td class="mono">${w.batch} · ${w.max}</td>
+          <td class="mono">${w.spd} · ${w.bul}</td>
+          <td>${w.weights}</td>
+        </tr>
+      `).join('');
+
+      // Render Wave Chart SVG
+      (() => {
+        const svg = document.getElementById('wave-chart-svg');
+        const pts = [
+          { w: 'W1 墨煞', maxC: 10, spd: 0.76, int: 1.65 },
+          { w: 'W2 朱羽', maxC: 15, spd: 0.88, int: 1.35 },
+          { w: 'W3 铁甲', maxC: 20, spd: 0.96, int: 1.15 },
+          { w: 'W4 奔雷', maxC: 25, spd: 1.06, int: 1.05 },
+          { w: 'W5 合围', maxC: 28, spd: 1.12, int: 0.96 },
+          { w: 'W6 魔尊', maxC: 8, spd: 1.0, int: 4.5 },
+        ];
+        const x0 = 90, dx = 152, baseY = 175, maxH = 125;
+        let out = `
+          <line x1="65" y1="${baseY}" x2="880" y2="${baseY}" stroke="rgba(240,230,207,0.2)" />
+          <text x="24" y="34" fill="#59d2b0" font-size="11.5" font-weight="700">■ 同场上限 (5→28)</text>
+          <text x="175" y="34" fill="#ffd463" font-size="11.5" font-weight="700">● 终段移速倍率 (0.76×→1.12×)</text>
+          <text x="380" y="34" fill="#ff6e54" font-size="11.5" font-weight="700">◆ 刷怪间隔 (1.65s→0.96s)</text>
+        `;
+        const spdCoords = [];
+        pts.forEach((p, i) => {
+          const cx = x0 + i * dx;
+          const bh = (p.maxC / 30) * maxH;
+          out += `<rect x="${cx - 22}" y="${baseY - bh}" width="44" height="${bh}" rx="4" fill="rgba(89,210,176,0.28)" stroke="#59d2b0" />`;
+          out += `<text x="${cx}" y="${baseY - bh - 6}" fill="#59d2b0" font-size="11" font-family="monospace" text-anchor="middle">${p.maxC}</text>`;
+          out += `<text x="${cx}" y="${baseY + 18}" fill="#f0e6cf" font-size="11.5" text-anchor="middle">${p.w}</text>`;
+          const sy = baseY - (p.spd / 1.25) * maxH;
+          spdCoords.push([cx, sy, p.spd]);
+        });
+        out += `<polyline fill="none" stroke="#ffd463" stroke-width="2.2" points="${spdCoords.map((c) => `${c[0]},${c[1]}`).join(' ')}" />`;
+        spdCoords.forEach(([cx, sy, val], i) => {
+          out += `<circle cx="${cx}" cy="${sy}" r="4.5" fill="#ffd463" />`;
+          out += `<text x="${cx}" y="${sy - 10}" fill="#ffd463" font-size="10.5" font-family="monospace" text-anchor="middle">${val.toFixed(2)}× / ${pts[i].int}s</text>`;
+        });
+        svg.innerHTML = out;
+      })();
+
+      // 6. Skills Grid + Filter
+      const skillsGrid = document.getElementById('skills-grid');
+      function renderSkills(filterRarity = 'all') {
+        const list = filterRarity === 'all' ? SKILLS : SKILLS.filter((s) => s.rarity === filterRarity);
+        skillsGrid.innerHTML = list.map((s) => `
+          <article class="entity-card" data-search="${s.name} ${s.tag} ${RARITY_LABEL[s.rarity]} ${s.desc}">
+            <div class="entity-head">
+              <div class="sprite-box" style="${spriteCss('../public/assets/ui/skills-meta.png', 6, 3, s.idx)}"></div>
+              <div style="flex: 1;">
+                <div class="entity-title-row">
+                  <span class="entity-name">${s.name}</span>
+                  <span class="pill pill-${s.rarity}">${RARITY_LABEL[s.rarity]} · 最高 ${s.maxRank} 重</span>
+                </div>
+                <div class="entity-sub">${s.tag}</div>
+              </div>
+            </div>
+            <p style="margin: 0; font-size: 13px; color: var(--text-muted);">${s.desc}</p>
+          </article>
+        `).join('');
+      }
+      renderSkills('all');
+
+      document.getElementById('skill-filter-bar').addEventListener('click', (ev) => {
+        const btn = ev.target.closest('.filter-btn');
+        if (!btn) return;
+        document.querySelectorAll('#skill-filter-bar .filter-btn').forEach((b) => {
+          b.setAttribute('aria-pressed', b === btn ? 'true' : 'false');
+        });
+        renderSkills(btn.dataset.rarity);
+      });
+
+      // 7. Meta Upgrades, Realms, Rivals
+      document.getElementById('meta-tbody').innerHTML = META_UPGRADES.map((m) => `
+        <tr data-search="${m.name} ${m.eff}">
+          <td><div class="sprite-box sm" style="${spriteCss('../public/assets/ui/skills-meta.png', 6, 3, m.idx)}"></div></td>
+          <td><strong>${m.name}</strong></td>
+          <td class="mono">Lv.${m.max}</td>
+          <td>${m.eff}</td>
+          <td class="mono">${m.base} + lv×${m.step}</td>
+          <td class="mono" style="color: var(--gold-bright);">${m.total} 灵石</td>
+        </tr>
+      `).join('');
+
+      document.getElementById('realms-tbody').innerHTML = REALMS.map((r) => `
+        <tr data-search="${r.name} ${r.note}">
+          <td><strong>${r.name}</strong></td>
+          <td class="mono">${r.min}</td>
+          <td style="color: var(--text-muted);">${r.note}</td>
+        </tr>
+      `).join('');
+
+      document.getElementById('rivals-tbody').innerHTML = RIVALS.map((r) => `
+        <tr data-search="${r.name} ${r.title}">
+          <td><strong>${r.name}</strong></td>
+          <td>${r.title}</td>
+          <td class="mono">${r.power}</td>
+          <td class="mono">${r.score}</td>
+        </tr>
+      `).join('');
+
+      // 8. Forge Tax Tabs & Live Calculator
+      document.getElementById('furnaces-tbody').innerHTML = FURNACES.map((f) => `
+        <tr data-search="${f.name} ${f.cost} ${f.start}">
+          <td><div class="sprite-box sm" style="${spriteCss('../public/assets/ui/forge-furnaces.png', 3, 1, f.idx)}"></div></td>
+          <td><strong>${f.name}</strong></td>
+          <td>${f.cost}</td>
+          <td>${f.start}</td>
+          <td class="mono">${f.trib}</td>
+          <td>${f.craft}</td>
+        </tr>
+      `).join('');
+
+      const OUTCOME_META = [
+        { id: 'mega_success', label: '鸿蒙神成', color: '#ffd463', desc: '等级跃升 (+3 / 狂暴 +4~+12) · 连击 +2 · 炉温 +12 · 醒词条' },
+        { id: 'great_success', label: '紫金大成', color: '#c28bff', desc: '等级 +2 · 连击 +1 · 炉温 +6 · 40% 醒词条' },
+        { id: 'success', label: '成器淬锋', color: '#59d2b0', desc: '等级 +1 · 连击 +1' },
+        { id: 'mutate', label: '天外奇变', color: '#68f0ff', desc: '等级 +1 · 焊上主/副奇变配件并解锁图鉴 · 炉温 +4' },
+        { id: 'steady', label: '稳火养气', color: '#9fb0c4', desc: '等级不变 · 炉温缓慢增长(0.65×)' },
+        { id: 'slip', label: '滑锤走火', color: '#ff964f', desc: '等级小幅回落(-1/-3/-4/-6)绝不炸炉，维持心流搏杀' },
+        { id: 'shatter', label: '轰隆炸炉', color: '#ff5d47', desc: '有凤凰余烬则免碎挡劫；否则当场报废返铁/炼金（狂暴期归 0）' },
+      ];
+
+      function computeBoard(furnaceId, level, inFrenzy, hasSkyRuler) {
+        const f = FURNACES.find((x) => x.id === furnaceId) || FURNACES[0];
+        const lv = Math.max(0, Math.min(200, level));
+        const p = lv / 200;
+        const w = {
+          mega_success: f.weights.mega_success * Math.max(0.28, 1 - p * 0.72),
+          great_success: f.weights.great_success * Math.max(0.25, 1 - p * 0.75),
+          success: f.weights.success * Math.max(0.22, 1 - p * 0.78),
+          mutate: f.weights.mutate * (0.88 + Math.sin(p * Math.PI) * 0.35),
+          steady: f.weights.steady * Math.max(0.3, 1 - p * 0.7),
+          slip: f.weights.slip + lv * 0.16,
+          shatter: f.weights.shatter + lv * 0.24 + Math.max(0, lv - 90) * 0.14,
+        };
+        if (hasSkyRuler) {
+          w.shatter *= 0.55;
+          w.slip *= 0.8;
+          w.great_success *= 1.25;
+          w.mutate *= 1.2;
+        }
+        if (inFrenzy) {
+          w.shatter = 0;
+          w.mega_success = Math.max(4.5, w.mega_success * 2.2);
+          w.great_success = Math.max(7.0, w.great_success * 1.45);
+          w.success = Math.max(12.0, w.success * 1.15);
+          w.mutate = Math.max(8.0, w.mutate * 1.4);
+          w.steady = 0;
+          w.slip = 20 + p * 14;
+        }
+        const total = Object.values(w).reduce((a, b) => a + Math.max(0, b), 0) || 1;
+        return OUTCOME_META.map((m) => ({
+          ...m,
+          weight: Math.max(0, w[m.id]),
+          prob: Math.max(0, w[m.id]) / total,
+        }));
+      }
+
+      function updateCalc() {
+        const fid = document.getElementById('calc-furnace').value;
+        const lv = Number(document.getElementById('calc-level').value);
+        const frenzy = document.getElementById('calc-frenzy').checked;
+        const ruler = document.getElementById('calc-ruler').checked;
+        document.getElementById('calc-level-val').textContent = `+${lv}`;
+        const board = computeBoard(fid, lv, frenzy, ruler);
+        document.getElementById('calc-odds-bar').innerHTML = board
+          .filter((b) => b.prob > 0)
+          .map((b) => `<div class="odds-seg" style="width: ${(b.prob * 100).toFixed(2)}%; background: ${b.color};" title="${b.label} ${(b.prob * 100).toFixed(1)}%"></div>`)
+          .join('');
+        document.getElementById('calc-odds-tbody').innerHTML = board.map((b) => `
+          <tr>
+            <td><span class="pill" style="color: ${b.color}; border-color: ${b.color}66;">${b.label}</span></td>
+            <td>${b.desc}</td>
+            <td class="mono">${b.weight.toFixed(2)}</td>
+            <td class="mono"><strong>${(b.prob * 100).toFixed(1)}%</strong></td>
+          </tr>
+        `).join('');
+      }
+      ['calc-furnace', 'calc-level', 'calc-frenzy', 'calc-ruler'].forEach((id) => {
+        document.getElementById(id).addEventListener('input', updateCalc);
+        document.getElementById(id).addEventListener('change', updateCalc);
+      });
+      updateCalc();
+
+      // Hydrate Artifacts, Affixes, Milestones, Variants, Relics, Orders
+      document.getElementById('artifacts-grid').innerHTML = ARTIFACTS.map((a) => `
+        <article class="entity-card" data-search="${a.name} ${a.slot} ${RARITY_LABEL[a.rarity]} ${a.trait}">
+          <div class="entity-head">
+            <div class="sprite-box" style="${spriteCss('../public/assets/ui/artifacts.png', 5, 3, a.idx)}"></div>
+            <div style="flex: 1;">
+              <div class="entity-title-row">
+                <span class="entity-name">${a.name}</span>
+                <span class="pill pill-${a.rarity}">${a.slot} · ${RARITY_LABEL[a.rarity]}</span>
+              </div>
+              <div class="entity-sub mono">基础战力 ${a.bp} · 图鉴 +${a.cp}</div>
+            </div>
+          </div>
+          <p style="margin: 0; font-size: 13px; color: var(--text-muted);">${a.trait}</p>
+        </article>
+      `).join('');
+
+      document.getElementById('affixes-tbody').innerHTML = AFFIXES.map((a) => `
+        <tr><td><strong>${a.name}</strong></td><td>${a.desc}</td><td class="mono">+${a.power}</td></tr>
+      `).join('');
+
+      document.getElementById('milestones-tbody').innerHTML = MILESTONES.map((m) => `
+        <tr><td class="mono">${m.target}/15</td><td><strong>${m.title}</strong></td><td>${m.reward}</td></tr>
+      `).join('');
+
+      document.getElementById('variants-grid').innerHTML = VARIANTS.map((v) => `
+        <article class="entity-card" data-search="${v.name} ${v.prefix} ${v.badge} ${v.effect}">
+          <div class="entity-head">
+            <div class="sprite-box" style="${spriteCss('../public/assets/ui/variant-inlays.png', 4, 3, v.idx)}"></div>
+            <div style="flex: 1;">
+              <div class="entity-title-row">
+                <span class="entity-name">${v.prefix}${v.name}</span>
+                <span class="pill pill-sky">${v.badge}</span>
+              </div>
+              <div class="stat-tags" style="margin-top: 4px;">
+                <span class="stat-tag">纳贡 ${v.mult}</span>
+                <span class="stat-tag">战力 +${v.power}</span>
+                <span class="stat-tag">动效 ${v.anim}</span>
+              </div>
+            </div>
+          </div>
+          <p style="margin: 0; font-size: 13px; color: var(--text-muted);">${v.effect}</p>
+        </article>
+      `).join('');
+
+      document.getElementById('relics-grid').innerHTML = RELICS.map((r) => `
+        <article class="entity-card" data-search="${r.name} ${r.desc}">
+          <div class="entity-head">
+            <div class="sprite-box" style="${spriteCss('../public/assets/ui/forge-relics.png', 3, 2, r.idx)}"></div>
+            <div style="flex: 1;">
+              <div class="entity-title-row">
+                <span class="entity-name">${r.name}</span>
+                <span class="pill pill-immortal">${r.cost} 贡点</span>
+              </div>
+            </div>
+          </div>
+          <p style="margin: 0; font-size: 13px; color: var(--text-muted);">${r.desc}</p>
+        </article>
+      `).join('');
+
+      document.getElementById('orders-tbody').innerHTML = ORDERS.map((o) => `
+        <tr data-search="${o.title} ${o.slot} ${o.variant}">
+          <td><strong>${o.title}</strong></td>
+          <td>${o.slot}</td>
+          <td class="mono">${o.minLv}</td>
+          <td>${o.variant}</td>
+          <td style="color: var(--gold-bright);">${o.reward}</td>
+        </tr>
+      `).join('');
+
+      // Forge Tabs Switching
+      document.querySelectorAll('.tab-bar .tab-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          document.querySelectorAll('.tab-bar .tab-btn').forEach((b) => {
+            b.setAttribute('aria-selected', b === btn ? 'true' : 'false');
+          });
+          document.querySelectorAll('.tab-panel').forEach((p) => {
+            p.hidden = p.id !== `tab-${btn.dataset.tab}`;
+          });
+        });
+      });
+
+      // 9. Module Accordion
+      document.getElementById('module-accordion').innerHTML = MODULE_GROUPS.map((g) => `
+        <details ${g.open ? 'open' : ''}>
+          <summary><span>${g.title}</span><span class="accordion-meta">${g.meta}</span></summary>
+          <div class="accordion-body">
+            <div class="table-wrap" style="margin-bottom: 0;">
+              <table>
+                <thead><tr><th>文件路径</th><th>行数</th><th>核心职责</th></tr></thead>
+                <tbody>
+                  ${g.rows.map(([path, lines, desc]) => `
+                    <tr data-search="${path} ${desc}">
+                      <td><code>${path}</code></td>
+                      <td class="mono">${lines}</td>
+                      <td>${desc}</td>
+                    </tr>
+                  `).join('')}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </details>
+      `).join('');
+
+      // 10. Preview Gallery + Native <dialog> Lightbox
+      document.getElementById('preview-gallery').innerHTML = PREVIEWS.map((p) => `
+        <button type="button" class="preview-card" data-src="./previews/${p.file}" data-title="${p.title}" data-desc="${p.sub}" data-search="${p.title} ${p.sub}">
+          <img class="preview-thumb" src="./previews/${p.file}" alt="${p.title}" loading="lazy" />
+          <div class="preview-info">
+            <div class="preview-title">${p.title}</div>
+            <div class="preview-sub">${p.sub}</div>
+          </div>
+        </button>
+      `).join('');
+
+      const lightbox = document.getElementById('lightbox');
+      const lbImg = document.getElementById('lightbox-img');
+      const lbTitle = document.getElementById('lightbox-title');
+      const lbDesc = document.getElementById('lightbox-desc');
+
+      document.getElementById('preview-gallery').addEventListener('click', (ev) => {
+        const card = ev.target.closest('.preview-card');
+        if (!card) return;
+        lbImg.src = card.dataset.src;
+        lbImg.alt = card.dataset.title;
+        lbTitle.textContent = card.dataset.title;
+        lbDesc.textContent = card.dataset.desc;
+        lightbox.showModal();
+      });
+
+      document.getElementById('lightbox-close').addEventListener('click', () => lightbox.close());
+      lightbox.addEventListener('click', (ev) => {
+        if (ev.target === lightbox) lightbox.close();
+      });
+
+      // ---- Navigation, Scrollspy, Drawer, Theme, Expand-All & Search ----
+
+      // SVG jump nodes
+      document.querySelectorAll('.svg-jump').forEach((node) => {
+        node.addEventListener('click', () => {
+          const target = document.querySelector(node.dataset.jump);
+          if (target) {
+            target.focus({ preventScroll: true });
+            target.scrollIntoView({ behavior: 'smooth' });
+          }
+        });
+      });
+
+      // Scrollspy: native CSS scroll-target-group + IntersectionObserver fallback
+      const navLinks = Array.from(document.querySelectorAll('#sidebar-nav a'));
+      const sections = Array.from(document.querySelectorAll('main > section[id]'));
+
+      if (CSS.supports('scroll-target-group: auto')) {
+        const syncAriaCurrent = () => {
+          const current = document.querySelector('#sidebar-nav a:target-current');
+          navLinks.forEach((link) => {
+            link.setAttribute('aria-current', link === current ? 'true' : 'false');
+          });
+        };
+        syncAriaCurrent();
+        document.addEventListener('scrollend', syncAriaCurrent);
+      } else {
+        const observer = new IntersectionObserver(
+          (entries) => {
+            entries.forEach((entry) => {
+              if (entry.isIntersecting) {
+                const id = entry.target.getAttribute('id');
+                navLinks.forEach((link) => {
+                  const active = link.getAttribute('href') === `#${id}`;
+                  link.classList.toggle('target-current', active);
+                  link.setAttribute('aria-current', active ? 'true' : 'false');
+                });
+              }
+            });
+          },
+          { rootMargin: '-35% 0px -55% 0px', threshold: 0 },
+        );
+        sections.forEach((s) => observer.observe(s));
+      }
+
+      // Theme Toggle
+      const toggleTheme = () => {
+        const root = document.documentElement;
+        const next = root.dataset.theme === 'parchment' ? 'obsidian' : 'parchment';
+        root.dataset.theme = next;
+      };
+      document.getElementById('theme-toggle').addEventListener('click', toggleTheme);
+      document.getElementById('theme-toggle-mobile').addEventListener('click', toggleTheme);
+
+      // Expand / Collapse All Accordions
+      const toggleAllBtn = document.getElementById('toggle-all-btn');
+      const syncToggleBtn = () => {
+        const all = Array.from(document.querySelectorAll('.accordion details'));
+        const allOpen = all.length > 0 && all.every((d) => d.open);
+        toggleAllBtn.setAttribute('aria-expanded', String(allOpen));
+        toggleAllBtn.textContent = allOpen ? '折叠全部目录' : '展开全部折叠';
+      };
+      toggleAllBtn.addEventListener('click', () => {
+        const expand = toggleAllBtn.getAttribute('aria-expanded') !== 'true';
+        document.querySelectorAll('.accordion details').forEach((d) => {
+          d.open = expand;
+        });
+        syncToggleBtn();
+      });
+      document.addEventListener('toggle', (ev) => {
+        if (ev.target.matches('.accordion details')) syncToggleBtn();
+      }, { capture: true });
+      syncToggleBtn();
+
+      // Mobile Drawer
+      const sidebar = document.getElementById('sidebar');
+      const backdrop = document.getElementById('drawer-backdrop');
+      const setDrawer = (open) => {
+        sidebar.classList.toggle('open', open);
+        backdrop.classList.toggle('open', open);
+      };
+      document.getElementById('drawer-open-btn').addEventListener('click', () => setDrawer(true));
+      backdrop.addEventListener('click', () => setDrawer(false));
+      navLinks.forEach((a) => a.addEventListener('click', () => setDrawer(false)));
+      document.addEventListener('keydown', (ev) => {
+        if (ev.key === 'Escape') setDrawer(false);
+        if (ev.key === '/' && document.activeElement?.tagName !== 'INPUT') {
+          ev.preventDefault();
+          document.getElementById('global-search').focus();
+        }
+      });
+
+      // Global Search & Jump
+      const searchInput = document.getElementById('global-search');
+      const searchClear = document.getElementById('search-clear');
+      const searchResults = document.getElementById('search-results');
+
+      function runSearch() {
+        const q = searchInput.value.trim().toLowerCase();
+        searchClear.classList.toggle('visible', q.length > 0);
+        document.getElementById('search-kbd').style.display = q.length > 0 ? 'none' : 'inline-block';
+
+        if (!q) {
+          searchResults.classList.remove('open');
+          searchResults.innerHTML = '';
+          return;
+        }
+
+        const hits = [];
+        document.querySelectorAll('[data-search]').forEach((el) => {
+          const text = (el.getAttribute('data-search') || '').toLowerCase();
+          if (text.includes(q)) {
+            const sec = el.closest('section[id]');
+            const tabPanel = el.closest('.tab-panel');
+            const tabKey = tabPanel ? tabPanel.id.replace('tab-', '') : '';
+            const secTitle = sec?.querySelector('h2, h1')?.textContent || '总览';
+            const titleEl = el.querySelector('.entity-name, strong, code, .preview-title');
+            const label = titleEl?.textContent || el.textContent.trim().slice(0, 32);
+            if (sec && hits.length < 18) {
+              hits.push({ secId: sec.id, tabKey, secTitle, label });
+            }
+          }
+        });
+
+        if (hits.length === 0) {
+          searchResults.innerHTML = `<div style="padding: 8px 10px; font-size: 12px; color: var(--text-muted);">未找到与「${q}」匹配的词条</div>`;
+        } else {
+          searchResults.innerHTML = hits.map((h) => `
+            <button type="button" class="search-hit" data-jump="#${h.secId}" data-tab="${h.tabKey}">
+              <strong>${h.label}</strong>
+              <small>${h.secTitle}</small>
+            </button>
+          `).join('');
+        }
+        searchResults.classList.add('open');
+      }
+
+      searchInput.addEventListener('input', runSearch);
+      searchClear.addEventListener('click', () => {
+        searchInput.value = '';
+        runSearch();
+        searchInput.focus();
+      });
+      searchResults.addEventListener('click', (ev) => {
+        const hit = ev.target.closest('.search-hit');
+        if (!hit) return;
+        if (hit.dataset.tab) {
+          document.querySelector(`.tab-btn[data-tab="${hit.dataset.tab}"]`)?.click();
+        }
+        const target = document.querySelector(hit.dataset.jump);
+        if (target) {
+          target.focus({ preventScroll: true });
+          target.scrollIntoView({ behavior: 'smooth' });
+          setDrawer(false);
+        }
+      });
+    </script>
+  </body>
+</html>

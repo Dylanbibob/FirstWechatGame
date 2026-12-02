@@ -90,11 +90,7 @@ const mockWx = {
         } else if (
           String(val).includes('player-sword.png') ||
           String(val).includes('player-immortal.png') ||
-          String(val).includes('hero-teyoupu.png') ||
-          String(val).includes('hero-matela.png') ||
-          String(val).includes('hero-kapibula.png') ||
-          String(val).includes('hero-facai.png') ||
-          String(val).includes('hero-manong.png')
+          String(val).includes('hero-')
         ) {
           this.width = 512;
           this.height = 128;
@@ -128,7 +124,7 @@ const mockWx = {
         } else if (String(val).includes('enemy-moth.png')) {
           this.width = 256;
           this.height = 128;
-        } else if (String(val).includes('boss-xuanming.png')) {
+        } else if (String(val).includes('boss-')) {
           this.width = 768;
           this.height = 192;
         } else if (String(val).includes('enemy-')) {
@@ -166,6 +162,22 @@ const mockWx = {
   getStorageSync: (k) => storage.get(k) || '',
   setStorageSync: (k, v) => storage.set(k, v),
   createWebAudioContext: () => null,
+  createInnerAudioContext: () => ({
+    src: '',
+    loop: false,
+    obeyMuteSwitch: true,
+    volume: 1,
+    play() {},
+    pause() {},
+    stop() {},
+    destroy() {},
+    onCanPlay() {},
+    offCanPlay() {},
+    onEnded() {},
+    onError() {},
+    offEnded() {},
+    offError() {},
+  }),
   vibrateShort: () => undefined,
   showShareMenu: () => undefined,
   onShareAppMessage: () => undefined,
@@ -281,8 +293,8 @@ for (let i = 0; i < 180; i++) {
 if (drawCalls < 500) {
   throw new Error(`Expected rich Canvas 2D draw calls, got only ${drawCalls}`);
 }
-if (imagesLoaded < 38) {
-  throw new Error(`Expected 38 visual assets (15 sprite sheets + 8 atlases + 5 biome tiles + 10 props) to load via wx.createImage, got ${imagesLoaded}`);
+if (imagesLoaded < 57) {
+  throw new Error(`Expected 57 visual assets (34 sprite sheets + 8 atlases + 5 biome tiles + 10 props) to load via wx.createImage, got ${imagesLoaded}`);
 }
 
 console.log(

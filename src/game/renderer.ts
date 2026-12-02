@@ -1,8 +1,11 @@
 import { BIOME_MAP, WORLD_CONFIG } from '../config/biomes';
+import { BOSS_MAP } from '../config/bosses';
 import { EVOLUTION_MAP, TRIBULATION_CONFIG } from '../config/evolution';
 import { ARTIFACT_VARIANT_MAP, type ArtifactVariantId } from '../config/forgeTax';
+import { HERO_MAP } from '../config/heroes';
 import { BOSS_CONFIG, ENEMY_ARCHETYPES, TUNING } from '../config/params';
 import type { PlatformCanvas } from '../platform/types';
+import { isCellSafeInLightningGrid } from './bossAi';
 import type { GameEngine } from './engine';
 import {
   ARCHETYPE_TO_SPRITE,
@@ -15,7 +18,10 @@ import {
   resolvePlayerFrame,
   type SpriteBank,
   type SpriteEntry,
+  type SpriteKey,
 } from './sprites';
+import { resolvePropCollider } from './terrain';
+import type { HeartDemonState } from './tribulation';
 import type { Enemy, GroundHazard } from './types';
 
 type EngineWorldExt = GameEngine & {
@@ -218,8 +224,11 @@ export class WorldRenderer {
     }
     if (!isTitle) {
       this.drawGroundHazards(ctx, engine, camX, camY, viewW, viewH, nowSec);
-      this.drawGoldWalls(ctx, engine);
-      this.drawPendingRockets(ctx, engine);
+      this.drawResonantCauldronPulses(ctx, engine);
+      if (engine.boss.active && engine.bossRuntime) {
+        this.drawBossArenaEffects(ctx, engine, nowSec);
+      }
+      this.drawHeroCombatEffects(ctx, engine, nowSec);
     }
 
     // 5. Shockwaves, slash beams, heaven strikes, chain arcs & ink smoke (behind characters)
@@ -229,11 +238,14 @@ export class WorldRenderer {
     this.drawChainArcs(ctx, engine);
     this.drawParticles(ctx, engine, 'smoke', camX, camY, viewW, viewH);
 
-    // 6. Enemies & Boss
+    // 6. Enemies, Heart Demon & Boss
     for (const e of engine.enemies) {
       if (this.isInView(e.x, e.y, e.radius + 45, camX, camY, viewW, viewH)) {
         this.drawEnemy(ctx, engine, e, nowSec);
       }
+    }
+    if (!isTitle && engine.tribulation.active && engine.tribulation.heartDemon) {
+      this.drawHeartDemon(ctx, engine, engine.tribulation.heartDemon, nowSec);
     }
     if (engine.boss.active) {
       this.drawBoss(ctx, engine, nowSec);
@@ -635,7 +647,7 @@ export class WorldRenderer {
     // Outer primary ring
     ctx.strokeStyle = ringColor;
     ctx.lineWidth = isGolden ? 3.2 : 2.2;
-    if (hero.ringStyle === 'gold_wall') {
+    if (hero.ringStyle === 'rally_cone') {
       ctx.setLineDash([12, 5]);
     } else if (hero.ringStyle === 'matrix') {
       ctx.setLineDash([7, 4]);
@@ -644,6 +656,26 @@ export class WorldRenderer {
     ctx.arc(0, 0, r, 0, Math.PI * 2);
     ctx.stroke();
     ctx.setLineDash([]);
+
+    // Te Youpu 75-degree golden megaphone cone preview along heading
+    if (hero.ringStyle === 'rally_cone' && engine.phase === 'PLAYING') {
+      const hc = engine.heroCombat;
+      const surge = hc.rallyHype >= 100;
+      const reach = Math.max(96, r * 1.55) * (surge ? 1.25 : 1);
+      const halfSpread = (75 * Math.PI) / 360;
+      ctx.save();
+      ctx.rotate(hc.headingAngle);
+      ctx.fillStyle = surge ? 'rgba(255, 212, 71, 0.16)' : 'rgba(255, 212, 71, 0.09)';
+      ctx.strokeStyle = surge ? '#ffd447' : 'rgba(255, 212, 71, 0.55)';
+      ctx.lineWidth = surge ? 2 : 1.4;
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.arc(0, 0, reach, -halfSpread, halfSpread);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+    }
 
     // Sweet-spot inner reference dashed ring while charging up
     if (!isGolden) {
@@ -709,7 +741,7 @@ export class WorldRenderer {
         ctx.stroke();
       }
     } else {
-      const tickCount = hero.ringStyle === 'gold_wall' ? 6 : 8;
+      const tickCount = hero.ringStyle === 'rally_cone' ? 6 : 8;
       for (let i = 0; i < tickCount; i++) {
         const a = (i / tickCount) * Math.PI * 2;
         ctx.beginPath();
@@ -916,10 +948,14 @@ export class WorldRenderer {
     }
 
     const hero = engine.getSelectedHero();
+    this.sprites?.ensureHeroLoaded(hero.id);
+    const stageSpriteKey = hero.stageSpriteKeys[p.evolutionStage] as SpriteKey;
     let heroSprite: SpriteEntry | null = null;
-    if (hero.spriteKey) {
-      this.sprites?.ensureHeroLoaded(hero.spriteKey);
-      heroSprite = this.sprites?.get(hero.spriteKey) ?? null;
+    if (hero.id !== 'cultivator') {
+      heroSprite =
+        this.sprites?.get(stageSpriteKey) ??
+        (hero.spriteKey ? this.sprites?.get(hero.spriteKey) : null) ??
+        null;
     }
     const playerSprite =
       heroSprite ?? this.sprites?.get(stageCfg.spriteKey) ?? this.sprites?.get('player');
@@ -1015,6 +1051,24 @@ export class WorldRenderer {
         ctx.stroke();
         drawAtlasIcon(ctx, inlayAtlas, vIdx, ox, oy, 22);
       }
+    }
+
+    // Te Youpu YMCA dance cadence & Rally Hype meter
+    if (hero.id === 'teyoupu' && engine.phase === 'PLAYING') {
+      const hc = engine.heroCombat;
+      const hypeRatio = Math.max(0, Math.min(1, hc.rallyHype / 100));
+      if (hypeRatio > 0) {
+        ctx.strokeStyle = hc.rallyHype >= 100 ? '#ff5252' : '#ffd447';
+        ctx.lineWidth = 2.4;
+        ctx.beginPath();
+        ctx.arc(0, 0, p.radius + 9, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * hypeRatio);
+        ctx.stroke();
+      }
+      ctx.fillStyle = hc.rallyHype >= 100 ? '#ff5252' : '#ffd447';
+      ctx.font = 'bold 12px "PingFang SC", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(hc.ymcaLetter, 0, -p.radius - 16);
     }
 
     ctx.restore();
@@ -1141,8 +1195,8 @@ export class WorldRenderer {
     // Floating status tag above altar
     const tagText =
       t.mode === 'altar_wait'
-        ? '⚡ 渡劫灵坛 · 站入引雷'
-        : `渡劫成功率 ${Math.round(t.successChance * 100)}%`;
+        ? '⚡ 心魔劫坛 · 站入引雷'
+        : `⚡ 心魔试炼 · ${Math.max(0, t.remainingSec).toFixed(1)}s`;
     ctx.font = 'bold 13px "PingFang SC", "Microsoft YaHei", sans-serif';
     const textW = ctx.measureText(tagText).width;
     const pillW = textW + 18;
@@ -1160,10 +1214,10 @@ export class WorldRenderer {
     ctx.textBaseline = 'middle';
     ctx.fillText(tagText, 0, pillY);
 
-    if (t.mode === 'active' && !playerInside) {
-      ctx.fillStyle = '#ff964f';
-      ctx.font = 'bold 13px "PingFang SC", sans-serif';
-      ctx.fillText('快入坛中稳固道心!', 0, r + 18);
+    if (t.mode === 'active') {
+      ctx.fillStyle = '#d9b8ff';
+      ctx.font = 'bold 12px "PingFang SC", sans-serif';
+      ctx.fillText('18s内斩灭心魔即稳渡!', 0, r + 18);
     }
 
     ctx.restore();
@@ -1550,6 +1604,9 @@ export class WorldRenderer {
 
   private drawBoss(ctx: CanvasRenderingContext2D, engine: GameEngine, nowSec: number): void {
     const b = engine.boss;
+    const bossId = b.bossId ?? 'boss_xuanming';
+    const bossDef = BOSS_MAP[bossId];
+    const rt = engine.bossRuntime;
     const jitterX =
       engine.hitStopFrames > 0 && b.hitFlashFrames > 0
         ? (Math.sin(engine.hitStopFrames * 53) >= 0 ? 4.5 : -4.5)
@@ -1558,7 +1615,7 @@ export class WorldRenderer {
     ctx.save();
     ctx.translate(b.x + jitterX, b.y);
 
-    // Beam telegraph or active beam
+    // Beam telegraph or active beam (玄冥魔尊)
     if (b.beamTelegraphFrames > 0) {
       ctx.strokeStyle = 'rgba(255, 88, 74, 0.75)';
       ctx.lineWidth = 2;
@@ -1584,10 +1641,10 @@ export class WorldRenderer {
       ctx.stroke();
     }
 
-    // Rotating demonic halo
+    // Rotating Boss halo
     ctx.save();
     ctx.rotate(nowSec * (b.weakFrames > 0 ? 0.3 : 1.3));
-    ctx.strokeStyle = b.weakFrames > 0 ? '#ffd463' : '#b84cd9';
+    ctx.strokeStyle = b.weakFrames > 0 ? '#ffd463' : bossDef.accentColor;
     ctx.lineWidth = 2.5;
     for (let i = 0; i < 6; i++) {
       const a = (i / 6) * Math.PI * 2;
@@ -1620,7 +1677,8 @@ export class WorldRenderer {
       ctx.restore();
     }
 
-    const bossSprite = this.sprites?.get('boss_xuanming');
+    this.sprites?.ensureBossLoaded(bossDef.spriteKey);
+    const bossSprite = this.sprites?.get(bossDef.spriteKey) ?? this.sprites?.get('boss_xuanming');
     if (bossSprite) {
       const sz = b.radius * 3.55;
       const hoverPulse = 1 + Math.sin(nowSec * 3.6) * 0.025;
@@ -1643,9 +1701,10 @@ export class WorldRenderer {
         ctx.stroke();
       }
     } else {
-      // Boss procedural fallback
-      ctx.fillStyle = b.hitFlashFrames > 0 ? '#ffffff' : b.weakFrames > 0 ? '#4d3a1a' : '#2a1536';
-      ctx.strokeStyle = b.weakFrames > 0 ? '#ffd463' : b.phase2 ? '#ff5c8a' : '#eb6ad2';
+      ctx.fillStyle =
+        b.hitFlashFrames > 0 ? '#ffffff' : b.weakFrames > 0 ? '#4d3a1a' : bossDef.primaryColor;
+      ctx.strokeStyle =
+        b.weakFrames > 0 ? '#ffd463' : b.phase2 ? '#ff5c8a' : bossDef.accentColor;
       ctx.lineWidth = 3;
       ctx.beginPath();
       for (let i = 0; i < 8; i++) {
@@ -1664,7 +1723,40 @@ export class WorldRenderer {
       ctx.font = 'bold 14px serif';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillText(b.weakFrames > 0 ? '破' : '魔', 0, 1);
+      ctx.fillText(b.weakFrames > 0 ? '破' : bossDef.name.slice(0, 1), 0, 1);
+    }
+
+    // 青铜镇墓尊: 3 orbiting curved bronze shield arcs
+    if (rt && rt.bossId === 'boss_zhenmu' && b.weakFrames <= 0 && rt.shieldAngles.length > 0) {
+      const shieldR = b.radius + 14;
+      for (const ang of rt.shieldAngles) {
+        ctx.strokeStyle = '#d8b366';
+        ctx.lineWidth = 5;
+        ctx.beginPath();
+        ctx.arc(0, 0, shieldR, ang - rt.shieldArcHalfRad, ang + rt.shieldArcHalfRad);
+        ctx.stroke();
+        ctx.strokeStyle = '#3b2c12';
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        ctx.arc(0, 0, shieldR + 2.5, ang - rt.shieldArcHalfRad, ang + rt.shieldArcHalfRad);
+        ctx.stroke();
+      }
+    }
+
+    // 太虚劫雷尊: Yin / Yang polarity barrier ring
+    if (rt && rt.bossId === 'boss_jielei' && rt.polarity.active && !rt.polarity.broken && b.weakFrames <= 0) {
+      const isYin = rt.polarity.phase === 'yin';
+      const polColor = isYin ? '#9a7bff' : '#ffd463';
+      ctx.strokeStyle = polColor;
+      ctx.lineWidth = 3.2;
+      ctx.beginPath();
+      ctx.arc(0, 0, b.radius + 11, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.fillStyle = polColor;
+      ctx.font = 'bold 13px "PingFang SC", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(isYin ? '阴极护盾' : '阳极护盾', 0, -b.radius - 20);
     }
 
     if (b.phase2) {
@@ -1681,6 +1773,241 @@ export class WorldRenderer {
       ctx.strokeRect(-b.radius - 8, -b.radius - 8, (b.radius + 8) * 2, (b.radius + 8) * 2);
     }
 
+    ctx.restore();
+  }
+
+  private drawBossArenaEffects(
+    ctx: CanvasRenderingContext2D,
+    engine: GameEngine,
+    nowSec: number,
+  ): void {
+    const rt = engine.bossRuntime;
+    const b = engine.boss;
+    if (!rt || !b.active) return;
+
+    // 1. 归墟海皇: tidal push + abyssal vortex + tentacle cone
+    if (rt.tidalPush.active) {
+      const warn = rt.tidalPush.warnFrames > 0;
+      ctx.save();
+      ctx.translate(b.x, b.y);
+      ctx.rotate(Math.atan2(rt.tidalPush.dirY, rt.tidalPush.dirX));
+      ctx.strokeStyle = warn ? 'rgba(108, 230, 193, 0.45)' : 'rgba(92, 184, 230, 0.75)';
+      ctx.lineWidth = warn ? 2.2 : 5;
+      for (let k = -2; k <= 2; k++) {
+        const yOff = k * 42;
+        ctx.beginPath();
+        ctx.moveTo(40, yOff);
+        ctx.lineTo(360, yOff);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    if (rt.vortex.active) {
+      ctx.save();
+      ctx.translate(rt.vortex.x, rt.vortex.y);
+      ctx.rotate(nowSec * 3.5);
+      ctx.strokeStyle = 'rgba(108, 230, 193, 0.45)';
+      ctx.lineWidth = 2.2;
+      for (let ring = 1; ring <= 3; ring++) {
+        const rr = (rt.vortex.radius * ring) / 3;
+        ctx.beginPath();
+        ctx.arc(0, 0, rr, ring * 0.7, ring * 0.7 + Math.PI * 1.4);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    if (rt.tentacleCone.active) {
+      ctx.save();
+      ctx.translate(b.x, b.y);
+      ctx.fillStyle =
+        rt.tentacleCone.warnFrames < 14
+          ? 'rgba(108, 230, 193, 0.28)'
+          : 'rgba(92, 184, 230, 0.14)';
+      ctx.strokeStyle = '#6ce6c1';
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.arc(
+        0,
+        0,
+        rt.tentacleCone.range,
+        rt.tentacleCone.angle - rt.tentacleCone.halfArcRad,
+        rt.tentacleCone.angle + rt.tentacleCone.halfArcRad,
+      );
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // 2. 青铜镇墓尊: linked curse-lantern totems
+    for (const totem of rt.totems) {
+      ctx.save();
+      ctx.strokeStyle = 'rgba(216, 179, 102, 0.42)';
+      ctx.lineWidth = 1.8;
+      ctx.setLineDash([6, 6]);
+      ctx.beginPath();
+      ctx.moveTo(b.x, b.y);
+      ctx.lineTo(totem.x, totem.y);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      ctx.translate(totem.x, totem.y);
+      ctx.fillStyle = totem.hitFlashFrames > 0 ? '#ffffff' : '#3a2c1a';
+      ctx.strokeStyle = '#d8b366';
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      ctx.arc(0, 0, totem.radius, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = '#c28bff';
+      ctx.beginPath();
+      ctx.arc(0, 0, totem.radius * 0.45 + Math.sin(nowSec * 7) * 1.5, 0, Math.PI * 2);
+      ctx.fill();
+
+      const bw = totem.radius * 2.1;
+      ctx.fillStyle = 'rgba(0,0,0,0.75)';
+      ctx.fillRect(-bw / 2, totem.radius + 6, bw, 4);
+      ctx.fillStyle = '#d8b366';
+      ctx.fillRect(-bw / 2, totem.radius + 6, bw * Math.max(0, totem.hp / totem.maxHp), 4);
+      ctx.restore();
+    }
+
+    // 3. 焚天熔岩龙: dive lane telegraph & lingering lava pools
+    for (const pool of rt.lavaPools) {
+      const fade = Math.min(1, pool.lifeFrames / 30);
+      ctx.save();
+      ctx.globalAlpha = fade;
+      ctx.translate(pool.x, pool.y);
+      ctx.fillStyle = 'rgba(255, 92, 46, 0.28)';
+      ctx.strokeStyle = '#ff964f';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(0, 0, pool.radius, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    if (rt.dive.phase === 'telegraph' || rt.dive.phase === 'dashing') {
+      ctx.save();
+      ctx.translate(b.x, b.y);
+      ctx.rotate(Math.atan2(rt.dive.dirY, rt.dive.dirX));
+      ctx.fillStyle =
+        rt.dive.phase === 'dashing'
+          ? 'rgba(255, 110, 64, 0.28)'
+          : 'rgba(255, 150, 79, 0.14)';
+      ctx.strokeStyle = '#ff964f';
+      ctx.lineWidth = 2;
+      ctx.fillRect(0, -b.radius, 420, b.radius * 2);
+      ctx.strokeRect(0, -b.radius, 420, b.radius * 2);
+      ctx.restore();
+    }
+
+    // 4. 太虚劫雷尊: checkerboard lightning grid
+    if (rt.lightningGrid.active) {
+      const grid = rt.lightningGrid;
+      const flashing = grid.flashFrames > 0;
+      const urgent = !flashing && grid.warnFrames < 18;
+      ctx.save();
+      for (let r = 0; r < grid.rows; r++) {
+        for (let c = 0; c < grid.cols; c++) {
+          const cx = (c + 0.5) * grid.cellWidth;
+          const cy = (r + 0.5) * grid.cellHeight;
+          if (isCellSafeInLightningGrid(grid, cx, cy)) continue;
+          const rx = c * grid.cellWidth;
+          const ry = r * grid.cellHeight;
+          ctx.fillStyle = flashing
+            ? 'rgba(255, 212, 99, 0.38)'
+            : urgent
+              ? 'rgba(255, 92, 71, 0.22)'
+              : 'rgba(154, 123, 255, 0.14)';
+          ctx.strokeStyle = flashing ? '#ffffff' : urgent ? '#ff5c47' : 'rgba(255, 212, 99, 0.45)';
+          ctx.lineWidth = flashing ? 2.5 : 1.2;
+          ctx.fillRect(rx + 2, ry + 2, grid.cellWidth - 4, grid.cellHeight - 4);
+          ctx.strokeRect(rx + 2, ry + 2, grid.cellWidth - 4, grid.cellHeight - 4);
+        }
+      }
+      ctx.restore();
+    }
+  }
+
+  private drawHeartDemon(
+    ctx: CanvasRenderingContext2D,
+    _engine: GameEngine,
+    demon: HeartDemonState,
+    nowSec: number,
+  ): void {
+    ctx.save();
+    ctx.translate(demon.x, demon.y);
+
+    // Purple flame aura (zero shadowBlur)
+    const auraPulse = 1 + Math.sin(nowSec * 9) * 0.08;
+    ctx.fillStyle = 'rgba(180, 76, 255, 0.22)';
+    ctx.beginPath();
+    ctx.arc(0, 0, (demon.radius + 10) * auraPulse, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = demon.auraColor;
+    ctx.lineWidth = 2.2;
+    ctx.beginPath();
+    ctx.arc(0, 0, demon.radius + 5, 0, Math.PI * 2);
+    ctx.stroke();
+
+    if (demon.telegraphFrames > 0) {
+      ctx.strokeStyle = '#d488ff';
+      ctx.lineWidth = 2;
+      ctx.setLineDash([6, 4]);
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.lineTo(Math.cos(demon.telegraphAngle) * 150, Math.sin(demon.telegraphAngle) * 150);
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
+
+    const heroDef = HERO_MAP[demon.heroId];
+    const spriteKey = heroDef.stageSpriteKeys[demon.stage] as SpriteKey;
+    const demonSprite =
+      this.sprites?.get(spriteKey) ??
+      this.sprites?.get(EVOLUTION_MAP[demon.stage].spriteKey) ??
+      this.sprites?.get('player');
+    if (demonSprite) {
+      this.drawSpriteFrame(
+        ctx,
+        demonSprite,
+        resolvePlayerFrame(
+          { hurtFrames: 0, recoilFrames: 0, charging: demon.telegraphFrames > 0 },
+          nowSec,
+          demonSprite.frames,
+        ),
+        demon.radius * 3.6,
+        demon.hitFlashFrames > 0,
+        demon.facing,
+      );
+    } else {
+      ctx.fillStyle = demon.hitFlashFrames > 0 ? '#ffffff' : demon.auraSecondaryColor;
+      ctx.strokeStyle = demon.auraColor;
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      ctx.arc(0, 0, demon.radius, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    }
+
+    // HP bar + tag
+    const bw = demon.radius * 2.4;
+    ctx.fillStyle = 'rgba(0,0,0,0.75)';
+    ctx.fillRect(-bw / 2, demon.radius + 6, bw, 4);
+    ctx.fillStyle = demon.auraColor;
+    ctx.fillRect(-bw / 2, demon.radius + 6, bw * Math.max(0, demon.hp / demon.maxHp), 4);
+
+    ctx.fillStyle = '#e5b8ff';
+    ctx.font = 'bold 12px "PingFang SC", sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(demon.name, 0, -demon.radius - 14);
     ctx.restore();
   }
 
@@ -1702,6 +2029,22 @@ export class WorldRenderer {
       ctx.ellipse(prop.x, prop.y + drawSz * 0.32, drawSz * 0.34, drawSz * 0.14, 0, 0, Math.PI * 2);
       ctx.fill();
 
+      const col = prop.solid !== undefined ? prop : resolvePropCollider(prop);
+      if (col.solid && (col.colliderRadius ?? 0) > 0) {
+        const cr = col.colliderRadius!;
+        ctx.save();
+        ctx.strokeStyle =
+          prop.biomeId === 'crypt'
+            ? 'rgba(89, 210, 176, 0.42)'
+            : prop.biomeId === 'volcano'
+              ? 'rgba(255, 150, 79, 0.42)'
+              : 'rgba(216, 179, 102, 0.36)';
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.arc(prop.x, prop.y, cr, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      }
       const img = assets?.props[prop.variant] ?? null;
       if (img) {
         ctx.save();
@@ -1903,6 +2246,7 @@ export class WorldRenderer {
 
   private drawBossHudBar(ctx: CanvasRenderingContext2D, engine: GameEngine): void {
     const b = engine.boss;
+    const bossDef = BOSS_MAP[b.bossId ?? 'boss_xuanming'];
     const barW = Math.min(260, engine.viewport.width - 70);
     const barX = (engine.viewport.width - barW) / 2;
     const barY = engine.viewport.safeTop + 58;
@@ -1913,8 +2257,8 @@ export class WorldRenderer {
     ctx.textAlign = 'center';
     ctx.fillText(
       b.weakFrames > 0
-        ? `${BOSS_CONFIG.name}${phaseTag} · 破防虚弱!`
-        : `${BOSS_CONFIG.title} · ${BOSS_CONFIG.name}${phaseTag}`,
+        ? `${bossDef.name}${phaseTag} · 破防虚弱!`
+        : `${bossDef.title} · ${bossDef.name}${phaseTag}`,
       engine.viewport.width / 2,
       barY - 6,
     );
@@ -2210,65 +2554,198 @@ export class WorldRenderer {
     }
   }
 
-  private drawGoldWalls(ctx: CanvasRenderingContext2D, engine: GameEngine): void {
-    for (const wall of engine.goldWalls) {
-      const alpha = Math.min(1, wall.lifeFrames / 30);
+  private drawResonantCauldronPulses(
+    ctx: CanvasRenderingContext2D,
+    engine: GameEngine,
+  ): void {
+    for (const pulse of engine.resonantCauldronPulses) {
+      const alpha = Math.max(0, pulse.life / Math.max(1, pulse.maxLife));
+      const prog = 1 - alpha;
+      const r = pulse.radius * (0.35 + prog * 0.65);
       ctx.save();
-      ctx.translate(wall.x, wall.y);
-      ctx.rotate(wall.angle);
-      ctx.globalAlpha = alpha;
-      const hw = wall.width / 2;
-      const ht = wall.thickness / 2;
-      ctx.fillStyle = wall.hitFlashFrames > 0 ? '#ffffff' : '#f2b938';
-      ctx.strokeStyle = '#6b3e06';
-      ctx.lineWidth = 2;
-      ctx.fillRect(-hw, -ht, wall.width, wall.thickness);
-      ctx.strokeRect(-hw, -ht, wall.width, wall.thickness);
-      // Brick joints
-      ctx.strokeStyle = '#995c0f';
-      ctx.lineWidth = 1.2;
-      for (let bx = -hw + 14; bx < hw; bx += 14) {
-        ctx.beginPath();
-        ctx.moveTo(bx, -ht);
-        ctx.lineTo(bx, ht);
-        ctx.stroke();
-      }
+      ctx.globalAlpha = alpha * 0.85;
+      ctx.strokeStyle = '#59d2b0';
+      ctx.lineWidth = 3 * alpha;
+      ctx.beginPath();
+      ctx.arc(pulse.x, pulse.y, r, 0, Math.PI * 2);
+      ctx.stroke();
       ctx.restore();
     }
   }
 
-  private drawPendingRockets(ctx: CanvasRenderingContext2D, engine: GameEngine): void {
-    for (const r of engine.pendingRockets) {
-      const progress = 1 - Math.max(0, r.delayFrames) / Math.max(1, r.maxDelayFrames);
+  private drawHeroCombatEffects(
+    ctx: CanvasRenderingContext2D,
+    engine: GameEngine,
+    nowSec: number,
+  ): void {
+    const hc = engine.heroCombat;
+
+    // 1. 卡皮不拉: steaming onsen puddles
+    for (const puddle of hc.onsenPuddles) {
+      const alpha = Math.min(1, puddle.lifeSec / 0.8);
       ctx.save();
-      ctx.translate(r.x, r.y);
-      ctx.strokeStyle = r.isLaser ? '#48e5ff' : '#8bf0ff';
-      ctx.fillStyle = r.isLaser ? 'rgba(72, 229, 255, 0.16)' : 'rgba(139, 240, 255, 0.12)';
-      ctx.lineWidth = 1.8;
+      ctx.globalAlpha = alpha;
+      ctx.translate(puddle.x, puddle.y);
+      ctx.fillStyle = 'rgba(255, 168, 76, 0.18)';
+      ctx.strokeStyle = 'rgba(255, 241, 208, 0.65)';
+      ctx.lineWidth = 2;
       ctx.beginPath();
-      ctx.arc(0, 0, r.radius, 0, Math.PI * 2);
+      ctx.arc(0, 0, puddle.radius, 0, Math.PI * 2);
       ctx.fill();
       ctx.stroke();
 
-      // Shrinking lock ring
-      const innerR = Math.max(4, r.radius * (1 - progress * 0.85));
-      ctx.lineWidth = 2.2;
+      // Rising steam bubbles + tangerine bobbing in center
+      for (let s = 0; s < 3; s++) {
+        const sy = -((nowSec * 22 + s * 14) % 24);
+        const sx = Math.sin(nowSec * 3 + s * 2) * 18;
+        ctx.fillStyle = 'rgba(255, 245, 224, 0.45)';
+        ctx.beginPath();
+        ctx.arc(sx, sy, 3.5, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.fillStyle = '#ff9824';
+      ctx.beginPath();
+      ctx.arc(0, Math.sin(nowSec * 4) * 2, 6.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#49b859';
+      ctx.fillRect(-2, -9 + Math.sin(nowSec * 4) * 2, 4, 3);
+      ctx.restore();
+    }
+
+    // 2. 特有谱: 75-degree golden megaphone cone waves
+    for (const wave of hc.activeConeWaves) {
+      const alpha = wave.lifeFrames / Math.max(1, wave.maxLifeFrames);
+      const halfSpread = wave.spreadRad * 0.5;
+      ctx.save();
+      ctx.translate(wave.x, wave.y);
+      ctx.rotate(wave.angle);
+      ctx.globalAlpha = alpha;
+      ctx.fillStyle = wave.spotlightSurge
+        ? 'rgba(255, 212, 71, 0.28)'
+        : 'rgba(255, 212, 71, 0.18)';
+      ctx.strokeStyle = wave.spotlightSurge ? '#ff5252' : '#ffd447';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.arc(0, 0, wave.reach, -halfSpread, halfSpread);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // 3. 马特拉: landing pad crosshair & pending Starship slams / orbital lasers
+    if (engine.player.charging && hc.landingCrosshair.active) {
+      const pad = hc.landingCrosshair;
+      ctx.save();
+      ctx.translate(pad.x, pad.y);
+      ctx.strokeStyle = '#48e5ff';
+      ctx.lineWidth = 1.6;
+      ctx.setLineDash([6, 5]);
+      ctx.beginPath();
+      ctx.arc(0, 0, pad.radius, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.beginPath();
+      ctx.moveTo(-12, 0);
+      ctx.lineTo(12, 0);
+      ctx.moveTo(0, -12);
+      ctx.lineTo(0, 12);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    for (const slam of hc.pendingSlams) {
+      const progress = 1 - Math.max(0, slam.delayFrames) / Math.max(1, slam.maxDelayFrames);
+      ctx.save();
+      ctx.translate(slam.x, slam.y);
+      ctx.strokeStyle = slam.isOrbitalLaser ? '#48e5ff' : '#8bf0ff';
+      ctx.fillStyle = slam.isOrbitalLaser
+        ? 'rgba(72, 229, 255, 0.18)'
+        : 'rgba(139, 240, 255, 0.12)';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(0, 0, slam.radius, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      const innerR = Math.max(4, slam.radius * (1 - progress * 0.85));
       ctx.beginPath();
       ctx.arc(0, 0, innerR, 0, Math.PI * 2);
       ctx.stroke();
 
-      // Descending rocket/beam silhouette above target
       const dropY = -Math.max(0, 1 - progress) * 120;
-      ctx.fillStyle = r.isLaser ? '#48e5ff' : '#e6f7ff';
+      ctx.fillStyle = slam.isOrbitalLaser ? '#48e5ff' : '#e6f7ff';
       ctx.strokeStyle = '#0b1c26';
       ctx.lineWidth = 1.5;
       ctx.beginPath();
       ctx.moveTo(0, dropY - 12);
-      ctx.lineTo(5, dropY + 2);
-      ctx.lineTo(-5, dropY + 2);
+      ctx.lineTo(6, dropY + 4);
+      ctx.lineTo(-6, dropY + 4);
       ctx.closePath();
       ctx.fill();
       ctx.stroke();
+      ctx.restore();
+    }
+
+    // 4. 發财君: sliding Mahjong tile tsunami wave
+    for (const wave of hc.tileTsunamis) {
+      const alpha = Math.min(1, wave.lifeFrames / 10);
+      ctx.save();
+      ctx.translate(wave.x, wave.y);
+      ctx.rotate(wave.angle);
+      ctx.globalAlpha = alpha;
+      const glyphs = ['中', '發', '白'];
+      for (let k = -1; k <= 1; k++) {
+        const ty = k * 24;
+        ctx.fillStyle = '#f8f3e3';
+        ctx.strokeStyle = '#1f7a4c';
+        ctx.lineWidth = 2;
+        ctx.fillRect(-10, ty - 11, 20, 22);
+        ctx.strokeRect(-10, ty - 11, 20, 22);
+        ctx.fillStyle = k === 0 ? '#1b7a4a' : k === -1 ? '#c92a2a' : '#2c5b8c';
+        ctx.font = 'bold 13px "PingFang SC", sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(glyphs[k + 1], 0, ty + 1);
+      }
+      ctx.restore();
+    }
+
+    // 5. 码农君: green AABB terminal selection marquee & kill -9 glitch slices
+    if (engine.player.charging && hc.marqueeBox.active) {
+      const box = hc.marqueeBox;
+      ctx.save();
+      ctx.fillStyle = 'rgba(60, 255, 126, 0.08)';
+      ctx.strokeStyle = '#3cff7e';
+      ctx.lineWidth = 1.8;
+      ctx.setLineDash([7, 4]);
+      ctx.fillRect(box.x - box.halfW, box.y - box.halfH, box.halfW * 2, box.halfH * 2);
+      ctx.strokeRect(box.x - box.halfW, box.y - box.halfH, box.halfW * 2, box.halfH * 2);
+      ctx.setLineDash([]);
+      ctx.fillStyle = '#3cff7e';
+      ctx.font = 'bold 11px monospace';
+      ctx.textAlign = 'left';
+      ctx.fillText('kill -9', box.x - box.halfW + 4, box.y - box.halfH - 6);
+      ctx.restore();
+    }
+
+    for (const slice of hc.glitchSlices) {
+      const alpha = slice.lifeFrames / Math.max(1, slice.maxLifeFrames);
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      ctx.fillStyle = 'rgba(60, 255, 126, 0.22)';
+      ctx.strokeStyle = '#7af7ff';
+      ctx.lineWidth = 2;
+      ctx.fillRect(slice.x - slice.halfW, slice.y - slice.halfH, slice.halfW * 2, slice.halfH * 2);
+      ctx.strokeRect(slice.x - slice.halfW, slice.y - slice.halfH, slice.halfW * 2, slice.halfH * 2);
+      for (let line = -2; line <= 2; line++) {
+        const ly = slice.y + (line / 3) * slice.halfH;
+        ctx.beginPath();
+        ctx.moveTo(slice.x - slice.halfW, ly);
+        ctx.lineTo(slice.x + slice.halfW, ly);
+        ctx.stroke();
+      }
       ctx.restore();
     }
   }

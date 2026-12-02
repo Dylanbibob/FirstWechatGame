@@ -1,7 +1,7 @@
 import { SECT_RIVALS, computePowerBreakdown } from '../config/artifacts';
 import { BIOME_MAP } from '../config/biomes';
 import { EVOLUTION_MAP } from '../config/evolution';
-import { HERO_DEFS, type HeroDef } from '../config/heroes';
+import { HERO_DEFS, getHeroDef, type HeroDef } from '../config/heroes';
 import { META_UPGRADES, getMetaUpgradeCost } from '../config/metaUpgrades';
 import { TUNING } from '../config/params';
 import { SKILL_MAP, SKILL_RARITY_META, SYNERGY_MAP, computeSkillSynergies } from '../config/skills';
@@ -16,6 +16,7 @@ import {
   WORLD_OBJECT_INDEX,
   drawAtlasIcon,
   type SpriteBank,
+  type SpriteKey,
 } from './sprites';
 import type { AnvilSessionState, GroundHazard, Rect, UiButtonHitbox } from './types';
 
@@ -118,7 +119,7 @@ export class UiRenderer {
       this.drawAdSimulationOverlay(ctx, engine);
     }
 
-    const toast = engine.platform.getToast();
+    const toast = engine.platform.getToast() ?? engine.toastNoticeText;
     if (toast) {
       this.drawToast(ctx, engine, toast);
     }
@@ -613,14 +614,20 @@ export class UiRenderer {
         ctx.fillStyle = '#ffd463';
         ctx.font = 'bold 13px "PingFang SC", sans-serif';
         ctx.fillText(
-          `⚡ 渡劫灵坛已现 · 循金箭入坛 (基础成功率${Math.round(t.successChance * 100)}%)`,
+          '⚡ 心魔劫坛已现 · 循金箭站入引雷 (斩心魔即稳渡)',
           width / 2,
           bannerY + 18,
         );
         topBannerBottom = bannerY + 42;
       } else if (t.mode === 'active') {
-        const inAltar =
-          t.altarX > 0 && Math.hypot(p.x - t.altarX, p.y - t.altarY) <= t.altarRadius;
+        const demon = t.heartDemon;
+        const demonHpPct = demon ? Math.max(0, Math.round((demon.hp / Math.max(1, demon.maxHp)) * 100)) : 0;
+        const gradeTip =
+          t.hitsTaken === 0 && t.elapsedSec < 10
+            ? '无伤<10s可拿完美渡劫(+1悟道)'
+            : t.hitsTaken <= 1
+              ? '当前灵阶评定(胜即晋升)'
+              : '斩灭心魔即成(100%稳渡)';
         const bannerW = Math.min(312, width - 28);
         const bannerX = (width - bannerW) / 2;
         const bannerY = bannerBaseY;
@@ -628,8 +635,8 @@ export class UiRenderer {
           ctx,
           { x: bannerX, y: bannerY, w: bannerW, h: 52 },
           10,
-          'rgba(30, 19, 13, 0.92)',
-          inAltar ? '#6ce6c1' : '#ff964f',
+          'rgba(30, 16, 36, 0.92)',
+          '#b44cff',
           1.6,
         );
         ctx.textAlign = 'center';
@@ -637,24 +644,20 @@ export class UiRenderer {
         ctx.fillStyle = '#ffd463';
         ctx.font = 'bold 15px "PingFang SC", sans-serif';
         ctx.fillText(
-          `⚡ 渡劫成功率 ${Math.round(t.successChance * 100)}% · 剩余${Math.max(0, t.timerSec).toFixed(1)}s`,
+          `⚡ 心魔试炼 · 剩余${Math.max(0, t.remainingSec).toFixed(1)}s · 心魔${demonHpPct}%`,
           width / 2,
           bannerY + 15,
         );
-        ctx.fillStyle = inAltar ? '#6ce6c1' : '#ff964f';
+        ctx.fillStyle = '#e5b8ff';
         ctx.font = 'bold 13px "PingFang SC", sans-serif';
-        ctx.fillText(
-          inAltar ? '坛内金圈+14% · 道心稳固中' : '快回灵坛! 坛外无法蓄道心',
-          width / 2,
-          bannerY + 34,
-        );
+        ctx.fillText(gradeTip, width / 2, bannerY + 34);
         ctx.fillStyle = 'rgba(255, 255, 255, 0.14)';
         ctx.fillRect(bannerX + 12, bannerY + 44, bannerW - 24, 4);
-        ctx.fillStyle = inAltar ? '#6ce6c1' : '#ff964f';
+        ctx.fillStyle = '#b44cff';
         ctx.fillRect(
           bannerX + 12,
           bannerY + 44,
-          (bannerW - 24) * Math.max(0, Math.min(1, t.timerSec / Math.max(1, t.maxTimerSec))),
+          (bannerW - 24) * Math.max(0, Math.min(1, t.remainingSec / Math.max(1, t.durationSec))),
           4,
         );
         topBannerBottom = bannerY + 58;
@@ -1719,41 +1722,62 @@ export class UiRenderer {
     );
   }
 
+  private formatHeroMilestoneProgress(hero: HeroDef, engine: GameEngine): string {
+    const save = engine.saveManager.getData();
+    const stats = save.careerStats;
+    const m = hero.unlockCondition.milestone;
+    switch (m.kind) {
+      case 'default':
+        return '初始已解锁';
+      case 'clear_biome':
+        return `${hero.unlockCondition.milestoneText} (${save.clearedBiomes[m.biomeId] ? '1/1' : '0/1'})`;
+      case 'golden_bursts':
+        return `金阵数 ${Math.min(m.count, stats?.cumulativeGoldenBursts ?? 0)}/${m.count}`;
+      case 'forge_mastery':
+        return `锻造 +${stats?.highestForgeLevel ?? 0}/+${m.minForgeLevel} 或 锤${stats?.cumulativeForgeStrikes ?? 0}/${m.minForgeStrikes}`;
+      case 'spirit_stones_earned':
+        return `累计灵石 ${Math.min(m.count, stats?.cumulativeSpiritStonesEarned ?? 0)}/${m.count}`;
+      case 'tribulations_cleared':
+        return `渡劫成功 ${Math.min(m.count, stats?.cumulativeTribulationsCleared ?? 0)}/${m.count}`;
+    }
+  }
+
   private drawHeroSelectModal(ctx: CanvasRenderingContext2D, engine: GameEngine): void {
     const { width, height, safeTop, safeBottom } = engine.viewport;
     const activeHero = engine.getSelectedHero();
+    const inspectedHero = getHeroDef(engine.previewHeroId ?? activeHero.id);
+    const save = engine.saveManager.getData();
 
     for (const h of HERO_DEFS) {
-      if (h.spriteKey) {
-        this.sprites?.ensureHeroLoaded(h.spriteKey);
-      }
+      this.sprites?.ensureHeroLoaded(h.id);
     }
 
     ctx.fillStyle = 'rgba(6, 7, 11, 0.88)';
     ctx.fillRect(0, 0, width, height);
 
     const cardW = Math.min(368, width - 24);
-    const maxCardH = Math.max(430, height - safeTop - safeBottom - 20);
-    const cardH = Math.min(568, maxCardH);
+    const maxCardH = Math.max(460, height - safeTop - safeBottom - 16);
+    const cardH = Math.min(608, maxCardH);
     const cardX = (width - cardW) / 2;
-    const cardY = Math.max(safeTop + 10, (height - cardH) / 2);
+    const cardY = Math.max(safeTop + 8, (height - cardH) / 2);
     const card: Rect = { x: cardX, y: cardY, w: cardW, h: cardH };
     drawRoundRect(ctx, card, 16, '#15171c', '#ffd463', 2);
 
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillStyle = '#ffd463';
-    ctx.font = 'bold 21px serif';
-    ctx.fillText('灵阵角色 · 择将破煞', width / 2, card.y + 28);
+    ctx.font = 'bold 20px serif';
+    ctx.fillText('灵阵角色 · 四阶化形择将', width / 2, card.y + 24);
 
     const pad = 12;
     const gap = 8;
     const cols = 2;
     const rows = 3;
-    const gridTop = card.y + 50;
-    const detailH = 92;
-    const footerH = 62;
-    const gridH = card.h - 50 - detailH - footerH - 12;
+    const gridTop = card.y + 44;
+    const inspectedUnlocked = engine.saveManager.isHeroUnlocked(inspectedHero.id);
+    const detailH = inspectedUnlocked ? 108 : 138;
+    const footerH = 56;
+    const gridH = Math.max(180, card.h - 44 - detailH - footerH - 12);
     const cellW = Math.floor((card.w - pad * 2 - gap) / cols);
     const cellH = Math.floor((gridH - gap * (rows - 1)) / rows);
 
@@ -1764,20 +1788,27 @@ export class UiRenderer {
       const ry = gridTop + row * (cellH + gap);
       const rect: Rect = { x: rx, y: ry, w: cellW, h: cellH };
       const selected = hero.id === activeHero.id;
+      const inspected = hero.id === inspectedHero.id;
+      const unlocked = engine.saveManager.isHeroUnlocked(hero.id);
 
       this.addButton(ctx, engine, `select_hero_${hero.id}`, rect, '', {
-        fill: selected ? 'rgba(34, 42, 46, 0.96)' : '#1c1f27',
-        stroke: selected ? hero.primaryColor : 'rgba(216, 179, 102, 0.3)',
+        fill: selected
+          ? 'rgba(34, 48, 46, 0.96)'
+          : inspected
+            ? 'rgba(34, 34, 44, 0.96)'
+            : '#1c1f27',
+        stroke: selected || inspected ? hero.primaryColor : unlocked ? 'rgba(216, 179, 102, 0.35)' : 'rgba(130, 136, 150, 0.25)',
       });
 
-      const spriteKey = hero.spriteKey ?? 'player';
+      const spriteKey = (hero.spriteKey ?? 'player') as SpriteKey;
       const entry = this.sprites?.get(spriteKey) ?? null;
-      const thumbSize = Math.min(52, cellH - 12);
+      const thumbSize = Math.min(48, cellH - 12);
       const thumbX = rx + 6 + thumbSize / 2;
       const thumbY = ry + cellH / 2;
 
       if (entry) {
         ctx.save();
+        if (!unlocked) ctx.globalAlpha = 0.45;
         ctx.drawImage(
           entry.image as unknown as CanvasImageSource,
           0,
@@ -1791,56 +1822,142 @@ export class UiRenderer {
         );
         ctx.restore();
       } else {
-        ctx.fillStyle = hero.primaryColor;
+        ctx.fillStyle = unlocked ? hero.primaryColor : '#666c7a';
         ctx.beginPath();
-        ctx.arc(thumbX, thumbY, 16, 0, Math.PI * 2);
+        ctx.arc(thumbX, thumbY, 15, 0, Math.PI * 2);
         ctx.fill();
       }
 
       const tx = rx + thumbSize + 10;
       ctx.textAlign = 'left';
       ctx.textBaseline = 'middle';
-      ctx.fillStyle = selected ? hero.primaryColor : '#f7f1e3';
+      ctx.fillStyle = selected ? hero.primaryColor : unlocked ? '#f7f1e3' : '#9ca3b4';
       ctx.font = 'bold 14px "PingFang SC", "Microsoft YaHei", sans-serif';
-      ctx.fillText(hero.name, tx, ry + cellH * 0.36, cellW - thumbSize - 14);
+      ctx.fillText(hero.name, tx, ry + cellH * 0.32, cellW - thumbSize - 14);
 
-      ctx.fillStyle = selected ? '#ffd463' : '#a9b4c4';
-      ctx.font = '13px "PingFang SC", "Microsoft YaHei", sans-serif';
-      ctx.fillText(hero.title, tx, ry + cellH * 0.68, cellW - thumbSize - 14);
+      ctx.fillStyle = selected ? '#ffd463' : unlocked ? '#6ce6c1' : '#ff964f';
+      ctx.font = '11.5px "PingFang SC", "Microsoft YaHei", sans-serif';
+      ctx.fillText(
+        selected ? '出战中' : unlocked ? '已解锁' : '未解锁',
+        tx,
+        ry + cellH * 0.7,
+        cellW - thumbSize - 14,
+      );
     });
 
     const detailY = gridTop + gridH + 6;
     const detailRect: Rect = { x: card.x + pad, y: detailY, w: card.w - pad * 2, h: detailH };
-    drawRoundRect(ctx, detailRect, 10, '#1c1f27', activeHero.primaryColor, 1.4);
+    drawRoundRect(
+      ctx,
+      detailRect,
+      10,
+      '#1c1f27',
+      inspectedUnlocked ? inspectedHero.primaryColor : '#ff964f',
+      1.4,
+    );
 
     ctx.textAlign = 'left';
     ctx.textBaseline = 'middle';
-    ctx.fillStyle = activeHero.primaryColor;
-    ctx.font = 'bold 14px "PingFang SC", "Microsoft YaHei", sans-serif';
+    ctx.fillStyle = inspectedHero.primaryColor;
+    ctx.font = 'bold 13.5px "PingFang SC", "Microsoft YaHei", sans-serif';
     ctx.fillText(
-      `${activeHero.name} · ${activeHero.title}  [${activeHero.passiveSummary}]`,
+      `${inspectedHero.name} · ${inspectedHero.title} [${inspectedHero.passiveSummary}]`,
       detailRect.x + 10,
-      detailRect.y + 20,
+      detailRect.y + 18,
       detailRect.w - 20,
     );
 
-    ctx.fillStyle = '#efe5d0';
-    ctx.font = '13px "PingFang SC", "Microsoft YaHei", sans-serif';
-    this.drawWrappedText(
-      ctx,
-      activeHero.signatureSummary,
-      detailRect.x + 10,
-      detailRect.y + 44,
-      detailRect.w - 20,
-      17,
-      2,
-    );
+    const formsLine = `四阶: 1.${inspectedHero.stageForms[1].shortName} → 2.${inspectedHero.stageForms[2].shortName} → 3.${inspectedHero.stageForms[3].shortName} → 4.${inspectedHero.stageForms[4].shortName}`;
+    ctx.fillStyle = '#ffd463';
+    ctx.font = '12px "PingFang SC", sans-serif';
+    ctx.fillText(formsLine, detailRect.x + 10, detailRect.y + 37, detailRect.w - 20);
+
+    if (inspectedUnlocked) {
+      ctx.fillStyle = '#efe5d0';
+      ctx.font = '12.5px "PingFang SC", "Microsoft YaHei", sans-serif';
+      this.drawWrappedText(
+        ctx,
+        inspectedHero.signatureSummary,
+        detailRect.x + 10,
+        detailRect.y + 58,
+        detailRect.w - 20,
+        16,
+        3,
+      );
+    } else {
+      ctx.fillStyle = '#ff964f';
+      ctx.font = 'bold 12px "PingFang SC", sans-serif';
+      ctx.fillText(
+        `解锁条件: ${this.formatHeroMilestoneProgress(inspectedHero, engine)}`,
+        detailRect.x + 10,
+        detailRect.y + 57,
+        detailRect.w - 20,
+      );
+      ctx.fillStyle = '#d7d0be';
+      ctx.font = '12px "PingFang SC", sans-serif';
+      ctx.fillText(
+        inspectedHero.signatureSummary,
+        detailRect.x + 10,
+        detailRect.y + 76,
+        detailRect.w - 20,
+      );
+
+      const cond = inspectedHero.unlockCondition;
+      const ctaY = detailRect.y + 92;
+      const ctaH = 38;
+      if (cond.stoneCost !== null && cond.tributeCost !== null) {
+        const halfW = (detailRect.w - 26) / 2;
+        const canStones = save.spiritStones >= cond.stoneCost;
+        const canTribute = save.tributePoints >= cond.tributeCost;
+        this.addButton(
+          ctx,
+          engine,
+          `unlock_hero_stones_${inspectedHero.id}`,
+          { x: detailRect.x + 8, y: ctaY, w: halfW, h: ctaH },
+          `${cond.stoneCost}灵石解锁`,
+          {
+            fontSize: 13,
+            fill: canStones ? '#473615' : '#262320',
+            stroke: canStones ? '#ffd463' : 'rgba(255,255,255,0.2)',
+            textColor: canStones ? '#ffd463' : '#9c927d',
+          },
+        );
+        this.addButton(
+          ctx,
+          engine,
+          `unlock_hero_tribute_${inspectedHero.id}`,
+          { x: detailRect.x + 18 + halfW, y: ctaY, w: halfW, h: ctaH },
+          `${cond.tributeCost}仙贡解锁`,
+          {
+            fontSize: 13,
+            fill: canTribute ? '#283e36' : '#262320',
+            stroke: canTribute ? '#6ce6c1' : 'rgba(255,255,255,0.2)',
+            textColor: canTribute ? '#6ce6c1' : '#9c927d',
+          },
+        );
+      } else if (cond.stoneCost !== null) {
+        const canStones = save.spiritStones >= cond.stoneCost;
+        this.addButton(
+          ctx,
+          engine,
+          `unlock_hero_stones_${inspectedHero.id}`,
+          { x: detailRect.x + 8, y: ctaY, w: detailRect.w - 16, h: ctaH },
+          `立即解锁（${cond.stoneCost}灵石 / 当前${save.spiritStones}）`,
+          {
+            fontSize: 13,
+            fill: canStones ? '#473615' : '#262320',
+            stroke: canStones ? '#ffd463' : 'rgba(255,255,255,0.2)',
+            textColor: canStones ? '#ffd463' : '#9c927d',
+          },
+        );
+      }
+    }
 
     this.addButton(
       ctx,
       engine,
       'close_heroes',
-      { x: card.x + 28, y: card.y + card.h - 54, w: card.w - 56, h: 44 },
+      { x: card.x + 28, y: card.y + card.h - 50, w: card.w - 56, h: 42 },
       '确定出战',
       {
         fontSize: 16,

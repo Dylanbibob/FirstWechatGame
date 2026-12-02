@@ -71,7 +71,7 @@ describe('大地图秘境、数值平衡与存档迁移测试', () => {
     }
   });
 
-  it('SaveData v2 向 v4 兼容迁移：保留原记录、回填 clearedBiomes.land 与教程状态', () => {
+  it('SaveData v2 向 v5 兼容迁移：保留原记录、回填 clearedBiomes.land 与教程状态', () => {
     const v2Json = JSON.stringify({
       version: 2,
       spiritStones: 88,
@@ -85,7 +85,7 @@ describe('大地图秘境、数值平衡与存档迁移测试', () => {
     const save = new SaveManager(adapter);
     const data = save.getData();
 
-    expect(data.version).toBe(4);
+    expect(data.version).toBe(5);
     expect(data.selectedBiome).toBe('land');
     expect(data.clearedBiomes.land).toBe(true);
     expect(data.spiritStones).toBe(88);
@@ -133,7 +133,7 @@ describe('大地图秘境、数值平衡与存档迁移测试', () => {
     expect(engine.worldEvents.some((ev) => ev.id === ore.id)).toBe(false);
     expect(engine.crystalEarnedThisRun).toBe(prevCrystal + 1);
     expect(engine.ironEarnedThisRun).toBe(prevIron + 2);
-    expect(TUNING.maxRingRadius).toBe(134);
+    expect(TUNING.maxRingRadius).toBe(108);
   });
 
   it('通关特定秘境仅首通触发一次首破重赏', () => {

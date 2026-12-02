@@ -30,9 +30,7 @@ export type HeroRingStyle =
   | 'starlink'
   | 'onsen'
   | 'mahjong'
-  | 'matrix'
-  /** @deprecated Legacy style removed in Phase 3; replaced by 'rally_cone'. Kept until Wave 3 renderer cleanup. */
-  | 'gold_wall';
+  | 'matrix';
 
 export interface HeroStageForm {
   stage: EvolutionStage;
