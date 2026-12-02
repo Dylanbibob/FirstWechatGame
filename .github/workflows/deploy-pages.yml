@@ -4,7 +4,6 @@ on:
   push:
     branches:
       - main
-      - 'feat/control-*'
   workflow_dispatch:
 
 permissions:
@@ -74,7 +73,8 @@ jobs:
                 if (!html.includes("name=\"asset-base\"")) throw new Error("Failed to inject asset-base");
                 fs.writeFileSync(htmlPath, html, "utf8");
               '
-              rm -rf "pages-dist/$slug/assets"
+              rm -rf "pages-dist/$slug/assets/sprites" "pages-dist/$slug/assets/ui" "pages-dist/$slug/assets/biomes" "pages-dist/$slug/assets/brand"
+              ls "pages-dist/$slug/assets"/index-*.js >/dev/null
               git worktree remove --force "/tmp/wt-$slug"
               echo "::endgroup::"
             else
