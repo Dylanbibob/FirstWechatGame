@@ -73,7 +73,7 @@ function createTestEngine(): { engine: GameEngine; haptics: HapticTier[] } {
 }
 
 describe('《灵阵破煞》核心引擎与樱井机制测试', () => {
-  it('可游玩标题画面：蓄力并套住封印松手后碎裂进入第1波', () => {
+  it('可游玩标题画面：套住封印松手或蓄满1.0自动碎裂进入第1波', () => {
     const { engine } = createTestEngine();
     expect(engine.phase).toBe('TITLE_PLAYABLE');
 
@@ -90,44 +90,68 @@ describe('《灵阵破煞》核心引擎与樱井机制测试', () => {
     expect(engine.phase).toBe('PLAYING');
     expect(engine.waveNumber).toBe(1);
     expect(engine.enemies.length).toBeGreaterThan(0);
+
+    // Also verify auto-shatter at 1.0 when overlapping title seal without releasing pointer
+    engine.resetToTitle();
+    engine.onPointerStart(195, 540);
+    engine.onPointerMove(195, 450);
+    for (let i = 0; i < 75; i++) engine.stepFixed();
+    expect(engine.titleSeal.shattering).toBe(true);
+    expect(engine.phase).toBe('TRANSITION_TO_PLAY');
   });
 
-  it('蓄力分段（轻破 / 成阵 / 天人合一）与过载走火惩罚生效', () => {
+  it('试玩A自动聚灵：自动扩阵蓄满1.0自动金爆、零走火、松手>=0.35瞬爆/<0.35保阵、manual_burst_now与满速走位', () => {
     const { engine } = createTestEngine();
     engine.startNewRun('chapter1');
     engine.enemies = [];
     engine.spawnCooldown = 999;
 
-    // Light burst (< 35%)
+    // 1. Auto-charge starts cleanly on first step in PLAYING with 100% full move speed
+    const baseSpeed = engine.getPlayerMoveSpeed();
+    expect(baseSpeed).toBe(TUNING.playerBaseSpeed);
+    engine.stepFixed();
+    expect(engine.player.charging).toBe(true);
+    expect(engine.player.chargeRatio).toBeGreaterThan(0.04);
+    expect(engine.getPlayerMoveSpeed()).toBe(baseSpeed);
+
+    // 2. Lifting pointer while < 0.35 preserves active charge cycle (does NOT interrupt or waste!)
+    for (let i = 0; i < 10; i++) engine.stepFixed();
+    expect(engine.player.chargeRatio).toBeLessThan(TUNING.lightThreshold);
+    const ratioBeforeLift = engine.player.chargeRatio;
     engine.onPointerStart(100, 400);
-    for (let i = 0; i < 8; i++) engine.stepFixed();
-    expect(engine.releaseBurst()).toBe('light');
-    expect(engine.player.recoveryFrames).toBe(TUNING.lightRecoveryFrames);
+    engine.onPointerEnd(100, 400);
+    expect(engine.player.charging).toBe(true);
+    expect(engine.player.chargeRatio).toBeCloseTo(ratioBeforeLift, 4);
 
-    // Clear recovery
-    for (let i = 0; i < 15; i++) engine.stepFixed();
-
-    // Mid burst (35%..79%)
+    // 3. Lifting pointer when >= 0.35 triggers immediate defensive burst
+    for (let i = 0; i < 25; i++) engine.stepFixed();
+    expect(engine.player.chargeRatio).toBeGreaterThanOrEqual(TUNING.lightThreshold);
     engine.onPointerStart(100, 400);
-    for (let i = 0; i < 36; i++) engine.stepFixed();
-    expect(engine.releaseBurst()).toBe('mid');
-
-    for (let i = 0; i < 12; i++) engine.stepFixed();
-
-    // Golden sweet-spot (80%..100%)
-    engine.onPointerStart(100, 400);
-    for (let i = 0; i < 66; i++) engine.stepFixed();
-    expect(engine.player.sweetSpotAnnounced).toBe(true);
-    expect(engine.releaseBurst()).toBe('golden');
-    expect(engine.goldenBursts).toBe(1);
-
-    for (let i = 0; i < 12; i++) engine.stepFixed();
-
-    // Overcharge misfire (> 100% + 0.55s = ~105 frames)
-    engine.onPointerStart(100, 400);
-    for (let i = 0; i < 107; i++) engine.stepFixed();
+    engine.onPointerEnd(100, 400);
     expect(engine.player.charging).toBe(false);
-    expect(engine.player.recoveryFrames).toBeGreaterThan(20);
+    expect(engine.player.recoveryFrames).toBe(TUNING.midRecoveryFrames);
+
+    // Clear recovery -> auto-charge resumes cleanly
+    for (let i = 0; i < TUNING.midRecoveryFrames + 1; i++) engine.stepFixed();
+    expect(engine.player.charging).toBe(true);
+
+    // 4. Reaching 1.0 automatically triggers golden burst with zero overcharge misfire!
+    const goldenBefore = engine.goldenBursts;
+    for (let i = 0; i < 74; i++) engine.stepFixed();
+    expect(engine.goldenBursts).toBe(goldenBefore + 1);
+    expect(engine.player.recoveryFrames).toBeLessThanOrEqual(TUNING.goldenRecoveryFrames);
+    expect(engine.player.hurtFrames).toBe(0);
+
+    // 5. Dedicated HUD button 'manual_burst_now' triggers immediate burst on tap
+    for (let i = 0; i < 20; i++) engine.stepFixed();
+    expect(engine.player.charging).toBe(true);
+    engine.uiButtons = [
+      { id: 'manual_burst_now', rect: { x: 298, y: 732, w: 74, h: 74 } },
+    ];
+    engine.onPointerStart(335, 769);
+    engine.onPointerEnd(335, 769);
+    expect(engine.player.charging).toBe(false);
+    expect(engine.player.recoveryFrames).toBeGreaterThan(0);
   });
 
   it('命中顿帧冻结实体并在 6 帧输入缓冲期内保留松手操作', () => {
@@ -410,13 +434,13 @@ describe('《灵阵破煞》核心引擎与樱井机制测试', () => {
     expect(engine.camera.zoom).toBe(1.0);
     expect(engine.titleSeal.radius).toBe(48);
 
-    // Drag on title (zoom = 1)
+    // Drag on title (zoom = 1, 100% full speed while charging)
     const titleStartX = engine.player.x;
     engine.onPointerStart(100, 500);
     engine.onPointerMove(162, 500);
     const titleMoved = engine.player.x - titleStartX;
     engine.onPointerEnd(162, 500);
-    expect(titleMoved).toBeCloseTo(62 * TUNING.dragSensitivity * 0.78, 3);
+    expect(titleMoved).toBeCloseTo(62 * TUNING.dragSensitivity, 3);
 
     // Start combat run -> zoom = 1.24
     engine.startNewRun('chapter1');
@@ -429,13 +453,13 @@ describe('《灵阵破煞》核心引擎与樱井机制测试', () => {
     expect(engine.camera.x).toBeLessThanOrEqual(engine.camera.worldWidth - viewW + 0.01);
     expect(engine.camera.y).toBeLessThanOrEqual(engine.camera.worldHeight - viewH + 0.01);
 
-    // Drag on combat (zoom = 1.24) -> world delta divided by zoom
+    // Drag on combat (zoom = 1.24, 100% full speed while charging) -> world delta divided by zoom
     const combatStartX = engine.player.x;
     engine.onPointerStart(100, 400);
     engine.onPointerMove(162, 400);
     const combatMoved = engine.player.x - combatStartX;
     engine.onPointerEnd(162, 400);
-    expect(combatMoved).toBeCloseTo((62 / WORLD_CONFIG.combatCameraZoom) * TUNING.dragSensitivity * 0.78, 3);
+    expect(combatMoved).toBeCloseTo((62 / WORLD_CONFIG.combatCameraZoom) * TUNING.dragSensitivity, 3);
     expect(combatMoved).toBeLessThan(titleMoved);
   });
 

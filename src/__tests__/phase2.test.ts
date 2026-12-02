@@ -158,12 +158,13 @@ describe('第二阶段：初期渐进出怪curves与四阶角色渡劫蜕变测�
     expect(engine.isTribulationPendingAltar()).toBe(false);
     const chanceAtStart = engine.tribulation.successChance;
 
-    // Standing inside altar ticks up steady-mind successChance smoothly
+    // Standing inside altar ticks up steady-mind successChance smoothly (and Scheme A auto-bursts golden!)
     engine.tribulation.strikes = [];
     for (let i = 0; i < 60; i++) {
       engine.stepFixed();
     }
     expect(engine.tribulation.successChance).toBeGreaterThan(chanceAtStart);
+    expect(engine.tribulation.goldenBurstsLanded).toBeGreaterThanOrEqual(1);
 
     // Spawn an enemy bullet on screen to verify perfect breakthrough clears bullets
     engine.bullets.push({
@@ -177,13 +178,7 @@ describe('第二阶段：初期渐进出怪curves与四阶角色渡劫蜕变测�
       lifeFrames: 120,
     });
 
-    // Release 2 golden bursts inside altar (+14% each -> pushes >= 100% -> instant perfect breakthrough!)
-    engine.player.charging = true;
-    engine.player.chargeRatio = 0.88;
-    engine.releaseBurst();
-    expect(engine.tribulation.goldenBurstsLanded).toBe(1);
-    expect(engine.tribulation.active).toBe(true);
-
+    // Release 1 more golden burst inside altar -> pushes >= 100% -> instant perfect breakthrough!
     engine.player.charging = true;
     engine.player.chargeRatio = 0.9;
     engine.releaseBurst();
@@ -261,17 +256,19 @@ describe('第二阶段：初期渐进出怪curves与四阶角色渡劫蜕变测�
     expect(TRIBULATION_CONFIG.durationSec).toBe(12);
   });
 
-  it('四阶形态实际加成：灵珠高蓄力移速、御剑追击飞剑、仙尊高聚灵速与最大阵半径', () => {
+  it('四阶形态实际加成：蓄力无减速满速走位、御剑追击飞剑、仙尊高聚灵速与最大阵半径', () => {
     const engine = createPhase2Engine();
     engine.startNewRun('chapter1', 'land');
     engine.enemies = [];
     engine.spawnCooldown = 999;
 
-    // Stage 1: faster charge mobility & smaller hitbox
+    // Stage 1: full movement speed even while charging!
+    const orbIdleMove = engine.getPlayerMoveSpeed();
     engine.player.charging = true;
     engine.player.chargeRatio = 0.5;
     const orbChargeMove = engine.getPlayerMoveSpeed();
     const orbChargeSec = engine.getChargeDurationSec();
+    expect(orbChargeMove).toBe(orbIdleMove);
 
     // Advance to Stage 3 Sword Lord
     engine.player.evolutionStage = 3;
@@ -289,7 +286,7 @@ describe('第二阶段：初期渐进出怪curves与四阶角色渡劫蜕变测�
 
     expect(immortalMaxRing).toBeGreaterThan(150); // 134 * 1.16 = 155.44
     expect(immortalChargeSec).toBeLessThan(orbChargeSec);
-    expect(orbChargeMove).toBeGreaterThan(immortalChargeMove);
+    expect(immortalChargeMove).toBe(orbIdleMove);
 
     engine.finalizeRun(true);
     expect(engine.runSummary?.peakStage).toBeDefined();
