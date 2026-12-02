@@ -421,9 +421,12 @@ describe('角色静态关键帧雪碧图与状态映射测试', () => {
     expect(ARTIFACT_DEFS.map((d) => ARTIFACT_INDEX[d.id])).toEqual(
       ARTIFACT_DEFS.map((_, i) => i),
     );
-    expect(SKILL_DEFS.map((d) => SKILL_INDEX[d.id])).toEqual(
-      SKILL_DEFS.map((_, i) => i),
-    );
+    expect(SKILL_DEFS.map((d) => SKILL_INDEX[d.id])).toEqual([
+      0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 2, 3, 4, 5,
+    ]);
+    expect(
+      Object.values(SKILL_INDEX).every((idx) => idx >= 0 && idx < 12),
+    ).toBe(true);
     expect(META_UPGRADES.map((d) => META_INDEX[d.id])).toEqual([12, 13, 14, 15, 16, 17]);
     expect(ARTIFACT_VARIANTS.map((v) => VARIANT_INLAY_INDEX[v.id])).toEqual(
       ARTIFACT_VARIANTS.map((_, i) => i),

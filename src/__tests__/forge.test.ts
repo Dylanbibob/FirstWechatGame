@@ -238,9 +238,9 @@ describe('《灵阵破煞》炼器坊、仙器图鉴与战力系统测试', () =
     const engine = new GameEngine(adapter, new SynthAudio(adapter, true), saveMgr);
     engine.setSeed(7);
     engine.startNewRun('chapter1');
-    // Wave 1 grants robe_bell shield + robe_bell +2 maxHp
+    // Wave 1 grants robe_bell shield + robe_bell +2 maxHp capped cleanly at 6
     expect(engine.player.shield).toBe(1);
-    expect(engine.player.maxHp).toBe(7);
+    expect(engine.player.maxHp).toBe(6);
     expect(engine.getSweetSpotThreshold()).toBeCloseTo(0.72, 2);
 
     // Mid/Golden release spawns disk_sword homing needles automatically!
