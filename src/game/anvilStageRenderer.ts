@@ -9,9 +9,15 @@ import {
   ARTIFACT_VARIANT_MAP,
   FORGE_CALLOUTS,
   FORGE_RELIC_MAP,
+  MAX_ANVIL_LEVEL,
+  getForgeRealmForLevel,
 } from '../config/forgeTax';
 import type { GameEngine } from './engine';
-import { computeSessionValuation, computeTicketBoard } from './forgeSession';
+import {
+  computeSessionValuation,
+  computeTicketBoard,
+  getAnvilFrenzyState,
+} from './forgeSession';
 import {
   drawArtifactWithInlays,
   drawRoundRect,
@@ -35,7 +41,8 @@ function formatSessionArtifactTitle(session: AnvilSessionState): string {
       : '';
   const prefix = p1 && p2 ? `${p1}×${p2}·` : p1 ? `${p1}·` : p2 ? `${p2}·` : '';
   const rarityLabel = RARITY_META[def.rarity].label;
-  return `${prefix}${def.name} +${session.level} [${rarityLabel}]`;
+  const realm = getForgeRealmForLevel(session.level);
+  return `${prefix}${def.name} +${session.level}/${MAX_ANVIL_LEVEL} [${realm.label}·${rarityLabel}]`;
 }
 
 export class AnvilStageRenderer {
@@ -61,7 +68,9 @@ export class AnvilStageRenderer {
     const nowSec = engine.platform.now() * 0.001;
     const recipe = FURNACE_RECIPES.find((f) => f.id === session.furnaceId) || FURNACE_RECIPES[0];
     const def = ARTIFACT_MAP[session.artifactId] || ARTIFACT_DEFS[0];
-    const inFrenzy = session.frenzyStrikesLeft > 0;
+    const frenzy = getAnvilFrenzyState(session);
+    const inFrenzy = frenzy.inFrenzy;
+    const realm = getForgeRealmForLevel(session.level);
     const frenzyPulse = 0.5 + 0.5 * Math.sin(nowSec * 14 + (vfx?.frenzyPulsePhase ?? 0));
 
     // 1. Fullscreen dark backdrop + layered vignette border (zero shadowBlur)
@@ -106,11 +115,16 @@ export class AnvilStageRenderer {
       : session.cashedOut
         ? '封炉已毕'
         : inFrenzy
-          ? '三昧狂热'
+          ? '狂暴打铁'
           : session.heat >= 70
             ? '炉火纯青'
             : '开炉锻打';
-    ctx.fillText(`${recipe.name} · +${session.level} · ${stateTag}`, 18, safeTop + 20, headerMaxW);
+    ctx.fillText(
+      `${recipe.name} · +${session.level}/${MAX_ANVIL_LEVEL} · ${stateTag}`,
+      18,
+      safeTop + 20,
+      headerMaxW,
+    );
 
     // Heat meter + equipped forge relics row below capsule
     const meterY = Math.max(safeTop + 40, capsuleBottom + 6);
@@ -125,40 +139,73 @@ export class AnvilStageRenderer {
     const meterW = width - 36 - relicStripW;
     const meterRect: Rect = { x: 18, y: meterY, w: meterW, h: 28 };
 
+    if (inFrenzy) {
+      // Pulsing crimson-gold outer frame (zero shadowBlur)
+      drawRoundRect(
+        ctx,
+        { x: meterRect.x - 2, y: meterRect.y - 2, w: meterRect.w + 4, h: meterRect.h + 4 },
+        16,
+        'rgba(255, 59, 48, 0.14)',
+        frenzyPulse > 0.5 ? '#ff3b30' : '#ffd463',
+        1.4,
+      );
+    }
+
     drawRoundRect(
       ctx,
       meterRect,
       14,
-      '#1a1614',
-      inFrenzy ? (frenzyPulse > 0.5 ? '#ffd463' : '#ff5d47') : 'rgba(255, 150, 79, 0.55)',
-      inFrenzy ? 2 : 1.4,
+      inFrenzy ? '#230d10' : '#1a1614',
+      inFrenzy ? (frenzyPulse > 0.5 ? '#ffd463' : '#ff3b30') : 'rgba(255, 150, 79, 0.55)',
+      inFrenzy ? 2.2 : 1.4,
     );
 
-    const heatPct = inFrenzy ? 1 : Math.max(0, Math.min(1, session.heat / 100));
-    if (heatPct > 0) {
-      const fillW = Math.max(20, (meterRect.w - 4) * heatPct);
-      drawRoundRect(
-        ctx,
-        { x: meterRect.x + 2, y: meterRect.y + 2, w: fillW, h: meterRect.h - 4 },
-        12,
-        inFrenzy
-          ? frenzyPulse > 0.5
-            ? 'rgba(255, 195, 72, 0.42)'
-            : 'rgba(255, 93, 71, 0.44)'
-          : 'rgba(255, 134, 62, 0.36)',
-      );
+    const frenzyDuration = Math.max(0.01, frenzy.frenzyDurationSec || 5.0);
+    const barPct = inFrenzy
+      ? Math.max(0, Math.min(1, frenzy.frenzyTimeLeftSec / frenzyDuration))
+      : Math.max(0, Math.min(1, session.heat / 100));
+
+    if (barPct > 0) {
+      const fillW = Math.max(16, (meterRect.w - 4) * barPct);
+      if (inFrenzy) {
+        drawRoundRect(
+          ctx,
+          { x: meterRect.x + 2, y: meterRect.y + 2, w: fillW, h: meterRect.h - 4 },
+          12,
+          frenzyPulse > 0.5 ? 'rgba(220, 44, 38, 0.78)' : 'rgba(255, 93, 52, 0.72)',
+        );
+        drawRoundRect(
+          ctx,
+          {
+            x: meterRect.x + 3,
+            y: meterRect.y + 3,
+            w: Math.max(12, fillW - 2),
+            h: Math.max(6, (meterRect.h - 6) * 0.48),
+          },
+          8,
+          `rgba(255, 212, 99, ${(0.28 + frenzyPulse * 0.28).toFixed(2)})`,
+        );
+      } else {
+        drawRoundRect(
+          ctx,
+          { x: meterRect.x + 2, y: meterRect.y + 2, w: fillW, h: meterRect.h - 4 },
+          12,
+          'rgba(255, 134, 62, 0.36)',
+        );
+      }
     }
 
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillStyle = inFrenzy ? '#fff2b2' : '#ffd463';
-    ctx.font = 'bold 13px "PingFang SC", "Microsoft YaHei", sans-serif';
+    ctx.fillStyle = inFrenzy ? '#fff4c2' : '#ffd463';
+    ctx.font = 'bold 12.5px "PingFang SC", "Microsoft YaHei", sans-serif';
     ctx.fillText(
       inFrenzy
-        ? `🔥 炉火纯青·免碎狂热 剩${session.frenzyStrikesLeft}锤!`
-        : `炉温 ${Math.round(session.heat)}/100 · 满百免碎狂热`,
+        ? `🔥 狂暴打铁 ${frenzy.frenzyTimeLeftSec.toFixed(1)}s · 免碎连敲 · 峰值+${frenzy.frenzyPeakLevel}`
+        : `炉温 ${Math.round(session.heat)}/100 · 满百开启狂暴免碎期`,
       meterRect.x + meterRect.w / 2,
       meterRect.y + meterRect.h / 2,
+      meterRect.w - 14,
     );
 
     if (equippedRelics.length > 0) {
@@ -192,43 +239,57 @@ export class AnvilStageRenderer {
       });
     }
 
-    // 3. Live Ticket Board (天机签盘, 6 crisp probability chips)
+    // 3. Live Ticket Board (天机签盘, 7 crisp probability chips including slip)
     const boardY = meterY + 34;
     const board = computeTicketBoard(session, save);
-    const chipCols = 3;
-    const chipGap = 6;
-    const chipW = (width - 36 - chipGap * (chipCols - 1)) / chipCols;
     const chipH = 28;
+    const rowGap = 6;
     const shortLabels: Record<string, string> = {
       mega_success: '神成',
       great_success: '大成',
       success: '成器',
       mutate: '奇变',
       steady: '稳火',
+      slip: '滑锤',
       shatter: '炸炉',
     };
 
     board.forEach((entry, idx) => {
-      const col = idx % chipCols;
-      const row = Math.floor(idx / chipCols);
+      const row = idx < 4 ? 0 : 1;
+      const colsInRow = row === 0 ? 4 : 3;
+      const col = row === 0 ? idx : idx - 4;
+      const chipGap = row === 0 ? 5 : 6;
+      const chipW = (width - 36 - chipGap * (colsInRow - 1)) / colsInRow;
       const cx = 18 + col * (chipW + chipGap);
-      const cy = boardY + row * (chipH + chipGap);
+      const cy = boardY + row * (chipH + rowGap);
       const pct = Math.round(entry.probability * 100);
       const isFrenzyZeroShatter = inFrenzy && entry.outcome === 'shatter';
 
       const chipFill = isFrenzyZeroShatter ? 'rgba(42, 74, 58, 0.85)' : 'rgba(22, 20, 25, 0.9)';
       const chipStroke = isFrenzyZeroShatter ? '#6ce6c1' : entry.color;
-      drawRoundRect(ctx, { x: cx, y: cy, w: chipW, h: chipH }, 8, chipFill, chipStroke, isFrenzyZeroShatter ? 1.8 : 1.2);
+      drawRoundRect(
+        ctx,
+        { x: cx, y: cy, w: chipW, h: chipH },
+        8,
+        chipFill,
+        chipStroke,
+        isFrenzyZeroShatter ? 1.8 : 1.2,
+      );
 
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.fillStyle = isFrenzyZeroShatter ? '#6ce6c1' : entry.color;
-      ctx.font = 'bold 13px "PingFang SC", "Microsoft YaHei", sans-serif';
+      ctx.font = 'bold 12px "PingFang SC", "Microsoft YaHei", sans-serif';
       const label = shortLabels[entry.outcome] ?? entry.label.slice(0, 2);
-      ctx.fillText(isFrenzyZeroShatter ? '炸炉 0%!' : `${label}${pct}%`, cx + chipW / 2, cy + chipH / 2);
+      ctx.fillText(
+        isFrenzyZeroShatter ? '炸炉 0%!' : `${label}${pct}%`,
+        cx + chipW / 2,
+        cy + chipH / 2,
+        chipW - 6,
+      );
     });
 
-    const boardBottom = boardY + chipH * 2 + chipGap;
+    const boardBottom = boardY + chipH * 2 + rowGap;
 
     // 4. Bottom zones layout calculations
     const actionZoneY = height - safeBottom - 122;
@@ -298,12 +359,30 @@ export class AnvilStageRenderer {
       this.drawStageParticles(ctx, artifactX, artifactY, fx);
     }
 
-    // Giant Earthy/Chuunibyou Calligraphy Stamp & Combo Badge
+    // Forge Realm badge (top-right of stage) & Combo Badge (top-left of stage)
+    const realmBadgeText = `${realm.label} +${session.level}/${MAX_ANVIL_LEVEL}`;
+    const realmBadgeW = Math.min(168, Math.max(122, realmBadgeText.length * 10.5 + 20));
+    const realmBadgeX = width - 18 - realmBadgeW;
+    drawRoundRect(
+      ctx,
+      { x: realmBadgeX, y: stageTop + 4, w: realmBadgeW, h: 28 },
+      14,
+      'rgba(20, 17, 24, 0.9)',
+      realm.color,
+      1.6,
+    );
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = realm.color;
+    ctx.font = 'bold 12.5px "PingFang SC", sans-serif';
+    ctx.fillText(realmBadgeText, realmBadgeX + realmBadgeW / 2, stageTop + 18, realmBadgeW - 12);
+
     if (session.combo >= 2 && !session.shattered) {
       const praise = FORGE_CALLOUTS.comboPraise.find((p) => session.combo >= p.minCombo);
       const comboText = praise ? `连成 x${session.combo} · ${praise.label}` : `连成 x${session.combo}!`;
       const comboColor = praise?.color || '#59d2b0';
-      const badgeW = Math.min(width - 40, comboText.length * 13 + 26);
+      const maxComboW = Math.max(96, realmBadgeX - 24);
+      const badgeW = Math.min(maxComboW, comboText.length * 12 + 22);
       drawRoundRect(
         ctx,
         { x: 18, y: stageTop + 4, w: badgeW, h: 28 },
@@ -315,8 +394,8 @@ export class AnvilStageRenderer {
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.fillStyle = comboColor;
-      ctx.font = 'bold 13px "PingFang SC", sans-serif';
-      ctx.fillText(comboText, 18 + badgeW / 2, stageTop + 18);
+      ctx.font = 'bold 12px "PingFang SC", sans-serif';
+      ctx.fillText(comboText, 18 + badgeW / 2, stageTop + 18, badgeW - 10);
     }
 
     if ((vfx?.calloutTimer ?? 0) > 0 && vfx && vfx.calloutHeadline) {
@@ -422,7 +501,7 @@ export class AnvilStageRenderer {
     }
 
     // 7. Bottom Anti-Misclick Action Zone (y >= height - safeBottom - 122)
-    this.drawBottomActionZone(ctx, width, actionZoneY, session, val, fx?.cashOutNotice || '', addButton);
+    this.drawBottomActionZone(ctx, width, actionZoneY, session, inFrenzy, val, fx?.cashOutNotice || '', addButton);
   }
 
   private drawEmberHearth(
@@ -643,6 +722,7 @@ export class AnvilStageRenderer {
     width: number,
     zoneY: number,
     session: AnvilSessionState,
+    inFrenzy: boolean,
     val: ReturnType<typeof computeSessionValuation>,
     cashOutNotice: string,
     addButton: ButtonAddFn,
@@ -746,15 +826,22 @@ export class AnvilStageRenderer {
       ctx,
       { x: 18, y: zoneY, w: width - 36, h: 38 },
       19,
-      'rgba(46, 33, 18, 0.88)',
-      '#ffd463',
-      1.4,
+      inFrenzy ? 'rgba(72, 22, 18, 0.92)' : 'rgba(46, 33, 18, 0.88)',
+      inFrenzy ? '#ff5d47' : '#ffd463',
+      inFrenzy ? 1.8 : 1.4,
     );
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillStyle = '#ffd463';
-    ctx.font = 'bold 14px "PingFang SC", "Microsoft YaHei", sans-serif';
-    ctx.fillText('👆 点击上方打铁台任意处 · 哐哐抡锤！', width / 2, zoneY + 19);
+    ctx.fillStyle = inFrenzy ? '#fff2b2' : '#ffd463';
+    ctx.font = 'bold 13.5px "PingFang SC", "Microsoft YaHei", sans-serif';
+    ctx.fillText(
+      inFrenzy
+        ? '⚡ 狂暴打铁期！狂点上方极速连敲 · 随时可点下方收手！'
+        : '👆 点击上方打铁台任意处 · 哐哐抡锤！',
+      width / 2,
+      zoneY + 19,
+      width - 52,
+    );
 
     if (session.strikesCount === 0) {
       addButton(
@@ -774,7 +861,7 @@ export class AnvilStageRenderer {
       addButton(
         'anvil_keep',
         { x: 18, y: zoneY + 46, w: keepW, h: 54 },
-        '封炉收宝',
+        inFrenzy ? '见好收手·封炉' : '封炉收宝',
         {
           fontSize: 15,
           fill: '#1f352e',

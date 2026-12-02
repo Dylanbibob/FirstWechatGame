@@ -137,7 +137,7 @@ export interface ArtifactDef {
 
 export interface OwnedArtifact {
   id: string;
-  level: number; // 0..12
+  level: number; // 0..200
   affix: AwakenedAffixId | null;
   variant?: ArtifactVariantId | null;
   secondaryVariant?: ArtifactVariantId | null;
@@ -507,8 +507,8 @@ export interface PowerBreakdown {
 export function getArtifactPower(owned: OwnedArtifact): number {
   const def = ARTIFACT_MAP[owned.id];
   if (!def) return 0;
-  const clampedLv = Math.max(0, Math.min(12, owned.level));
-  const levelMult = 1 + clampedLv * 0.24;
+  const clampedLv = Math.max(0, Math.min(200, owned.level));
+  const levelMult = 1 + Math.log2(1 + clampedLv / 4) * 1.15;
   const affixBonus = owned.affix ? AWAKENED_AFFIXES[owned.affix].powerBonus : 0;
   const primaryVariantBonus =
     owned.variant && ARTIFACT_VARIANT_MAP[owned.variant]

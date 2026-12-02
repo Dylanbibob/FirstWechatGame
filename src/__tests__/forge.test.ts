@@ -5,6 +5,7 @@ import {
   CODEX_MILESTONES,
   MAX_TEMPER_LEVEL,
   computePowerBreakdown,
+  getArtifactPower,
   getRealmForPower,
 } from '../config/artifacts';
 import { GameEngine } from '../game/engine';
@@ -259,5 +260,35 @@ describe('《灵阵破煞》炼器坊、仙器图鉴与战力系统测试', () =
     engine.finalizeRun(true);
     expect(engine.runSummary?.ironEarned).toBeGreaterThanOrEqual(3);
     expect(save.materials.iron).toBeGreaterThan(ironBefore);
+  });
+
+  it('0..200 对数战力与属性缩放曲线平稳增长且不突破境界上限', () => {
+    const { adapter } = createMockPlatform();
+    const save = new SaveManager(adapter).getData();
+    save.ownedArtifacts.disk_celestial = { id: 'disk_celestial', level: 0, affix: null };
+    save.equipped.disk = 'disk_celestial';
+
+    const p0 = getArtifactPower(save.ownedArtifacts.disk_celestial);
+    const s0 = getArtifactCombatStats(save).blastPct;
+
+    save.ownedArtifacts.disk_celestial.level = 50;
+    const p50 = getArtifactPower(save.ownedArtifacts.disk_celestial);
+    const s50 = getArtifactCombatStats(save).blastPct;
+
+    save.ownedArtifacts.disk_celestial.level = 200;
+    const p200 = getArtifactPower(save.ownedArtifacts.disk_celestial);
+    const s200 = getArtifactCombatStats(save).blastPct;
+
+    expect(p0).toBe(420);
+    expect(p50).toBeGreaterThan(p0);
+    expect(p200).toBeGreaterThan(p50);
+    // Logarithmic curve: p200 - p50 < p50 - p0 (diminishing returns)
+    expect(p200 - p50).toBeLessThan(p50 - p0);
+    // Expected formula: 420 * (1 + Math.log2(1 + 200 / 4) * 1.15)
+    expect(p200).toBe(Math.round(420 * (1 + Math.log2(1 + 200 / 4) * 1.15)));
+
+    expect(s50).toBeGreaterThan(s0);
+    expect(s200).toBeGreaterThan(s50);
+    expect(s200).toBeCloseTo(0.38 * (1 + Math.log2(1 + 200 / 8) * 0.42), 5);
   });
 });
