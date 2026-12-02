@@ -1,11 +1,25 @@
 import { describe, expect, it } from 'vitest';
-import { SynthAudio } from '../audio/SynthAudio';
-import { HERO_DEFS, HERO_MAP, getHeroDef, type HeroId } from '../config/heroes';
-import { TUNING } from '../config/params';
-import { GameEngine } from '../game/engine';
+import {
+  HERO_DEFS,
+  HERO_MAP,
+  getHeroDef,
+  getHeroStageForm,
+  type HeroId,
+} from '../config/heroes';
+import {
+  KAPIBULA_PUDDLE_DURATION_SEC,
+  MANONG_BSOD_SLOW_FRAMES,
+  TEYOUPU_BOOGIE_STUN_FRAMES,
+  TEYOUPU_CONE_SPREAD_DEG,
+  createHeroCombatState,
+  onHeroBurst,
+  onHeroMoveStep,
+  resolveHeroChargeGeometry,
+  tickHeroCombatEffects,
+} from '../game/heroCombat';
 import { SPRITE_META, SpriteBank } from '../game/sprites';
-import { SaveManager } from '../game/storage';
-import type { Enemy } from '../game/types';
+import { SaveManager, createDefaultSave } from '../game/storage';
+import type { Enemy, EnemyBullet } from '../game/types';
 import type {
   AudioContextLike,
   PlatformAdapter,
@@ -17,7 +31,7 @@ import type {
 
 const TEST_STORAGE_KEY = 'lingzhen_posha_save_v1';
 
-function createHeroTestEnv(options?: {
+function createTestPlatform(options?: {
   kind?: PlatformAdapter['kind'];
   loadedPaths?: string[];
   initialRawSave?: string | null;
@@ -74,56 +88,135 @@ function createHeroTestEnv(options?: {
     getToast: () => null,
   };
   const save = new SaveManager(adapter);
-  const audio = new SynthAudio(adapter, true);
-  const engine = new GameEngine(adapter, audio, save);
-  engine.setSeed(424242);
-  return { adapter, save, audio, engine, storage, loadedPaths };
+  return { adapter, save, storage, loadedPaths };
 }
 
-function selectHero(engine: GameEngine, heroId: HeroId): void {
-  engine.uiButtons = [
-    { id: `select_hero_${heroId}`, rect: { x: 10, y: 10, w: 100, h: 40 } },
-  ];
-  engine.onPointerStart(20, 20);
-  engine.onPointerEnd(20, 20);
+function makeEnemy(id: number, x: number, y: number, hp = 200): Enemy {
+  return {
+    id,
+    archetype: 'moth',
+    x,
+    y,
+    vx: 0,
+    vy: 0,
+    radius: 14,
+    hp,
+    maxHp: hp,
+    speed: 60,
+    armorBroken: false,
+    hitFlashFrames: 0,
+    aiTimer: 1,
+    telegraphFrames: 18,
+    telegraphAngle: 0,
+    dashingFrames: 0,
+    dashVx: 0,
+    dashVy: 0,
+    lockedByRing: false,
+  };
 }
 
-describe('Hero Roster & Skins', () => {
-  it('defines all 6 heroes cleanly and falls back safely', () => {
+function makeBullet(id: number, x: number, y: number): EnemyBullet {
+  return {
+    id,
+    x,
+    y,
+    vx: 0,
+    vy: 0,
+    radius: 5,
+    color: '#ff6e54',
+    lifeFrames: 90,
+  };
+}
+
+describe('Hero Roster, Zero-Sum Rebalance & 4-Stage Forms', () => {
+  it('defines 6 zero-sum balanced heroes with pip-scale hp/shield and clean YMCA theme for Te Youpu', () => {
     expect(HERO_DEFS).toHaveLength(6);
-    const ids = HERO_DEFS.map((h) => h.id);
-    expect(ids).toEqual(['cultivator', 'teyoupu', 'matela', 'kapibula', 'facai', 'manong']);
+    expect(HERO_DEFS.map((h) => h.id)).toEqual([
+      'cultivator',
+      'teyoupu',
+      'matela',
+      'kapibula',
+      'facai',
+      'manong',
+    ]);
+
     for (const hero of HERO_DEFS) {
       expect(HERO_MAP[hero.id]).toBe(hero);
+      expect(hero.hpBonus).toBeGreaterThanOrEqual(-1);
+      expect(hero.hpBonus).toBeLessThanOrEqual(1);
+      expect(hero.shieldBonus).toBeGreaterThanOrEqual(0);
+      expect(hero.shieldBonus).toBeLessThanOrEqual(1);
       if (hero.spriteKey) {
         expect(SPRITE_META[hero.spriteKey]).toBeDefined();
         expect(SPRITE_META[hero.spriteKey].frames).toBe(4);
       }
     }
+
+    const teyoupu = HERO_MAP.teyoupu;
+    expect(teyoupu.ringStyle).toBe('rally_cone');
+    expect(teyoupu.ringRadiusMult).toBe(1.05);
+    expect(teyoupu.damageMult).toBe(0.96);
+    expect(teyoupu.chargeSpeedMult).toBe(1.02);
+    expect(teyoupu.moveSpeedMult).toBe(1.04);
+    expect(teyoupu.hpBonus).toBe(0);
+    expect(teyoupu.shieldBonus).toBe(0);
+    const teyoupuCopy = `${teyoupu.title} ${teyoupu.tagline} ${teyoupu.passiveSummary} ${teyoupu.signatureSummary} ${teyoupu.calloutTag}`;
+    expect(teyoupuCopy).not.toMatch(/砖|墙|砌/);
+
+    expect(HERO_MAP.matela.moveSpeedMult).toBe(1.1);
+    expect(HERO_MAP.matela.chargeSpeedMult).toBe(1.06);
+    expect(HERO_MAP.matela.ringRadiusMult).toBe(0.9);
+    expect(HERO_MAP.matela.damageMult).toBe(0.96);
+    expect(HERO_MAP.matela.hpBonus).toBe(0);
+
+    expect(HERO_MAP.kapibula.hpBonus).toBe(1);
+    expect(HERO_MAP.kapibula.ringRadiusMult).toBe(1.06);
+    expect(HERO_MAP.kapibula.moveSpeedMult).toBe(0.9);
+    expect(HERO_MAP.kapibula.damageMult).toBe(0.92);
+    expect(HERO_MAP.kapibula.chargeSpeedMult).toBe(0.96);
+
+    expect(HERO_MAP.facai.critChanceBonus).toBe(0.1);
+    expect(HERO_MAP.facai.stoneDropBonus).toBe(0.18);
+    expect(HERO_MAP.facai.damageMult).toBe(0.95);
+    expect(HERO_MAP.facai.ringRadiusMult).toBe(0.96);
+
+    expect(HERO_MAP.manong.chargeSpeedMult).toBe(1.1);
+    expect(HERO_MAP.manong.moveSpeedMult).toBe(1.04);
+    expect(HERO_MAP.manong.damageMult).toBe(0.94);
+    expect(HERO_MAP.manong.hpBonus).toBe(-1);
+
     expect(getHeroDef('invalid_hero_id').id).toBe('cultivator');
     expect(getHeroDef(null).id).toBe('cultivator');
   });
 
-  it('persists selectedHero via SaveManager and sanitizes unknown values', () => {
-    const { save, engine, storage } = createHeroTestEnv();
-    expect(save.getData().selectedHero).toBe('cultivator');
+  it('provides 4-stage sprite keys and approved form names for every hero', () => {
+    const expectedNames: Record<HeroId, [string, string, string, string]> = {
+      cultivator: ['太初灵珠', '问道少年', '御剑道君', '九天仙尊'],
+      teyoupu: ['街角演讲客', '迪斯科舞王', '巡演巨星', '宇宙大统领'],
+      matela: ['车库模型手', '发射总监', '火星拓荒王', '星际殖民帝'],
+      kapibula: ['浴盆小豚', '顶橘汤客', '温泉住持', '万佛大橘仙'],
+      facai: ['巷口雀友', '茶馆雀霸', '赌城雀圣', '天胡财神'],
+      manong: ['实习牛马', '全栈通宵侠', '架构头发仙', '赛博造物主'],
+    };
 
-    selectHero(engine, 'facai');
-    expect(save.getData().selectedHero).toBe('facai');
+    for (const hero of HERO_DEFS) {
+      const names = [1, 2, 3, 4].map((s) => getHeroStageForm(hero.id, s as 1 | 2 | 3 | 4).name);
+      expect(names).toEqual(expectedNames[hero.id]);
 
-    const rawSaved = storage.get(TEST_STORAGE_KEY) ?? '';
-    const reloaded = createHeroTestEnv({ initialRawSave: rawSaved });
-    expect(reloaded.save.getData().selectedHero).toBe('facai');
-
-    const corrupted = createHeroTestEnv({
-      initialRawSave: JSON.stringify({ selectedHero: 'not_a_real_hero' }),
-    });
-    expect(corrupted.save.getData().selectedHero).toBe('cultivator');
+      if (hero.id !== 'cultivator') {
+        expect(hero.stageSpriteKeys).toEqual({
+          1: `hero_${hero.id}`,
+          2: `hero_${hero.id}_s2`,
+          3: `hero_${hero.id}_s3`,
+          4: `hero_${hero.id}_s4`,
+        });
+      }
+    }
   });
 
   it('loads meme hero sprites lazily on browser and preloads all 5 on WeChat', async () => {
     const browserPaths: string[] = [];
-    const browserEnv = createHeroTestEnv({ kind: 'browser', loadedPaths: browserPaths });
+    const browserEnv = createTestPlatform({ kind: 'browser', loadedPaths: browserPaths });
     const browserBank = new SpriteBank();
     browserBank.preload(browserEnv.adapter, 'land', 'hero_teyoupu');
     for (let i = 0; i < 8; i++) {
@@ -141,7 +234,7 @@ describe('Hero Roster & Skins', () => {
     expect(browserPaths).toContain('assets/sprites/hero-manong.png');
 
     const wechatPaths: string[] = [];
-    const wechatEnv = createHeroTestEnv({ kind: 'wechat', loadedPaths: wechatPaths });
+    const wechatEnv = createTestPlatform({ kind: 'wechat', loadedPaths: wechatPaths });
     const wechatBank = new SpriteBank();
     wechatBank.preload(wechatEnv.adapter, 'land', null);
     for (let i = 0; i < 60; i++) {
@@ -153,220 +246,301 @@ describe('Hero Roster & Skins', () => {
       }
     }
   });
+});
 
-  it('Te Youpu gains +1 shield, spawns 3 gold walls, and blocks enemy bullets', () => {
-    const { engine } = createHeroTestEnv();
-    selectHero(engine, 'teyoupu');
-    engine.startNewRun('chapter1');
+describe('SaveData v5 Hero Unlocks & Migration', () => {
+  it('defaults to version 5 with only cultivator unlocked and blocks locked hero selection', () => {
+    const fresh = createDefaultSave();
+    expect(fresh.version).toBe(5);
+    expect(fresh.unlockedHeroes).toEqual(['cultivator']);
+    expect(fresh.selectedHero).toBe('cultivator');
 
-    expect(engine.player.shield).toBe(1);
-
-    engine.player.charging = true;
-    engine.player.chargeRatio = 0.88;
-    engine.releaseBurst();
-
-    expect(engine.goldWalls).toHaveLength(3);
-    const wall = engine.goldWalls[0];
-    const hpBefore = wall.hp;
-    engine.bullets.push({
-      id: 999,
-      x: wall.x,
-      y: wall.y,
-      vx: 0,
-      vy: 0,
-      radius: 5,
-      color: '#ff6e54',
-      lifeFrames: 60,
-    });
-    engine.stepFixed();
-    expect(engine.bullets).toHaveLength(0);
-    expect(wall.hp).toBe(hpBefore - 1);
+    const { save } = createTestPlatform();
+    expect(save.isHeroUnlocked('cultivator')).toBe(true);
+    expect(save.isHeroUnlocked('teyoupu')).toBe(false);
+    expect(save.selectHero('teyoupu')).toBe(false);
+    expect(save.getData().selectedHero).toBe('cultivator');
   });
 
-  it('Ma Tela moves faster and fires rockets plus an orbital laser every 3rd burst', () => {
-    const baseEnv = createHeroTestEnv();
-    const matelaEnv = createHeroTestEnv();
-    selectHero(matelaEnv.engine, 'matela');
+  it('supports dual-path unlocks via milestones and Spirit Stone / Tribute purchases', () => {
+    const { save, storage } = createTestPlatform();
 
-    expect(matelaEnv.engine.getPlayerMoveSpeed()).toBeGreaterThan(
-      baseEnv.engine.getPlayerMoveSpeed(),
-    );
-    expect(matelaEnv.engine.getChargeDurationSec()).toBeLessThan(
-      baseEnv.engine.getChargeDurationSec(),
-    );
+    // Milestone path: clear 'land' -> unlocks teyoupu
+    save.recordRun(1200, 5, true, 'land');
+    expect(save.isHeroUnlocked('teyoupu')).toBe(true);
 
-    matelaEnv.engine.startNewRun('chapter1');
-    const ironTarget = {
-      id: 901,
-      archetype: 'iron' as const,
-      x: matelaEnv.engine.player.x + 90,
-      y: matelaEnv.engine.player.y,
-      vx: 0,
-      vy: 0,
-      radius: 18,
-      hp: 300,
-      maxHp: 300,
-      speed: 20,
-      armorBroken: true,
-      hitFlashFrames: 0,
-      aiTimer: 1,
-      telegraphFrames: 0,
-      telegraphAngle: 0,
-      dashingFrames: 0,
-      dashVx: 0,
-      dashVy: 0,
-      lockedByRing: false,
-    };
-    matelaEnv.engine.enemies = [ironTarget];
+    // Milestone path: 30 golden bursts -> unlocks matela
+    save.recordCareerProgress({ goldenBursts: 29 });
+    expect(save.isHeroUnlocked('matela')).toBe(false);
+    const unlockedMatela = save.recordCareerProgress({ goldenBursts: 1 });
+    expect(unlockedMatela).toContain('matela');
+    expect(save.isHeroUnlocked('matela')).toBe(true);
+
+    // Milestone path: 15 forge strikes -> unlocks kapibula
+    save.recordCareerProgress({ forgeStrikes: 15 });
+    expect(save.isHeroUnlocked('kapibula')).toBe(true);
+
+    // Purchase path: facai via Tribute Points, manong via Spirit Stones
+    expect(save.purchaseHeroUnlock('teyoupu', 'stones')).toBe(false); // already unlocked
+    expect(save.purchaseHeroUnlock('facai', 'tribute')).toBe(false); // insufficient tribute
+    save.getData().tributePoints = 60;
+    expect(save.purchaseHeroUnlock('facai', 'tribute')).toBe(true);
+    expect(save.getData().tributePoints).toBe(0);
+    expect(save.isHeroUnlocked('facai')).toBe(true);
+
+    save.getData().spiritStones = 240;
+    expect(save.purchaseHeroUnlock('manong', 'stones')).toBe(true);
+    expect(save.getData().spiritStones).toBe(0);
+    expect(save.isHeroUnlocked('manong')).toBe(true);
+
+    // Select & persist unlocked hero
+    expect(save.selectHero('facai')).toBe(true);
+    const reloaded = createTestPlatform({ initialRawSave: storage.get(TEST_STORAGE_KEY) ?? '' });
+    expect(reloaded.save.getData().selectedHero).toBe('facai');
+    expect(reloaded.save.isHeroUnlocked('manong')).toBe(true);
+  });
+
+  it('migrates v4 saves safely: auto-unlocks satisfied milestones and falls back locked selectedHero', () => {
+    const v4Veteran = JSON.stringify({
+      version: 4,
+      selectedHero: 'manong', // locked in v5 since bestWave < 15 and no tribulations
+      spiritStones: 450,
+      bestWave: 6,
+      clearedBiomes: { land: true },
+      ownedArtifacts: {
+        disk_bamboo: { id: 'disk_bamboo', level: 25, affix: null, variant: null, secondaryVariant: null },
+      },
+    });
+    const vetEnv = createTestPlatform({ initialRawSave: v4Veteran });
+    const vetData = vetEnv.save.getData();
+    expect(vetData.version).toBe(5);
+    expect(vetEnv.save.isHeroUnlocked('cultivator')).toBe(true);
+    expect(vetEnv.save.isHeroUnlocked('teyoupu')).toBe(true);
+    expect(vetEnv.save.isHeroUnlocked('kapibula')).toBe(true);
+    expect(vetEnv.save.isHeroUnlocked('facai')).toBe(true);
+    expect(vetEnv.save.isHeroUnlocked('manong')).toBe(false);
+    expect(vetData.selectedHero).toBe('cultivator');
+
+    const v4Low = JSON.stringify({
+      version: 4,
+      selectedHero: 'teyoupu',
+      spiritStones: 30,
+      bestWave: 2,
+      clearedBiomes: {},
+    });
+    const lowEnv = createTestPlatform({ initialRawSave: v4Low });
+    expect(lowEnv.save.getUnlockedHeroes()).toEqual(['cultivator']);
+    expect(lowEnv.save.getData().selectedHero).toBe('cultivator');
+  });
+});
+
+describe('Distinct Hero Combat Kits (heroCombat.ts)', () => {
+  it('Te Youpu: builds Rally Hype & YMCA rhythm, fires 75° cone stun, and surges at 100 Hype', () => {
+    const state = createHeroCombatState('teyoupu');
+    expect(TEYOUPU_CONE_SPREAD_DEG).toBe(75);
+    expect(state.ymcaLetter).toBe('Y');
+
+    // Move right in steps to advance YMCA letters and reach 100 Hype
+    for (let i = 0; i < 9; i++) {
+      onHeroMoveStep(state, 26, 0, 0.1);
+    }
+    expect(state.ymcaLetter).toBe('M');
+    expect(state.rallyHype).toBe(100);
+
+    const chargeGeo = resolveHeroChargeGeometry(state, 100, 100, 90, 0.9, 2);
+    expect(chargeGeo.shape).toBe('rally_cone');
+    expect(chargeGeo.cone?.spotlightSurge).toBe(true);
+
+    const ahead = makeEnemy(1, 240, 100, 200);
+    const behind = makeEnemy(2, 20, 100, 200);
+    const coneBullet = makeBullet(10, 160, 100);
+    const bullets = [coneBullet];
+
+    const res = onHeroBurst(state, {
+      playerX: 100,
+      playerY: 100,
+      blastRadius: 90,
+      blastDamage: 20,
+      chargeRatio: 0.9,
+      isGolden: true,
+      stage: 2,
+      enemies: [ahead, behind],
+      bullets,
+    });
+
+    expect(res.spotlightSurge).toBe(true);
+    expect(res.callout).toContain('BIG! HUGE!');
+    expect(res.stunnedEnemyIds).toEqual([1]);
+    expect(res.stunFrames).toBe(TEYOUPU_BOOGIE_STUN_FRAMES);
+    expect(ahead.hp).toBeLessThan(200);
+    expect(ahead.slowFrames).toBe(45);
+    expect(behind.hp).toBe(200);
+    expect(bullets).toHaveLength(0);
+    expect(state.rallyHype).toBe(0);
+  });
+
+  it('Ma Tela: paints landing-pad crosshair, drops Starship slam, and triggers orbital laser every 3rd burst', () => {
+    const state = createHeroCombatState('matela');
+    onHeroMoveStep(state, 10, 0, 0.05);
+
+    const geo = resolveHeroChargeGeometry(state, 100, 100, 80, 0.75, 2);
+    expect(geo.shape).toBe('landing_pad');
+    expect(geo.landingPad!.x).toBeGreaterThan(100);
+
+    const target = makeEnemy(11, geo.landingPad!.x, geo.landingPad!.y, 300);
+    const bullets = [makeBullet(12, geo.landingPad!.x, geo.landingPad!.y)];
 
     for (let burst = 1; burst <= 3; burst++) {
-      matelaEnv.engine.player.charging = true;
-      matelaEnv.engine.player.chargeRatio = 0.6;
-      matelaEnv.engine.releaseBurst();
+      resolveHeroChargeGeometry(state, 100, 100, 80, 0.75, 2);
+      const res = onHeroBurst(state, {
+        playerX: 100,
+        playerY: 100,
+        blastRadius: 80,
+        blastDamage: 22,
+        chargeRatio: 0.75,
+        isGolden: false,
+        stage: 2,
+        enemies: [target],
+        bullets,
+      });
+      expect(res.spawnedOrbitalLaser).toBe(burst === 3);
     }
-    expect(matelaEnv.engine.pendingRockets.some((r) => r.isLaser)).toBe(true);
 
-    const hpBeforeRockets = ironTarget.hp;
-    for (let f = 0; f < 35; f++) {
-      matelaEnv.engine.stepFixed();
-    }
-    expect(ironTarget.hp).toBeLessThan(hpBeforeRockets);
-  });
+    expect(state.pendingSlams.some((s) => s.isOrbitalLaser)).toBe(true);
 
-  it('Kapibula grants +2 maxHp, slows enemies inside ring, and heals + shoots tangerines on 4th burst', () => {
-    const { engine } = createHeroTestEnv();
-    selectHero(engine, 'kapibula');
-    engine.startNewRun('chapter1');
-
-    expect(engine.player.maxHp).toBe(TUNING.playerBaseMaxHp + 2);
-    engine.player.hp = engine.player.maxHp - 2;
-
-    const slowTarget: Enemy = {
-      id: 911,
-      archetype: 'moth',
-      x: engine.player.x + 40,
-      y: engine.player.y,
-      vx: 0,
-      vy: 0,
-      radius: 14,
-      hp: 500,
-      maxHp: 500,
-      speed: 55,
-      armorBroken: false,
-      hitFlashFrames: 0,
-      aiTimer: 1,
-      telegraphFrames: 0,
-      telegraphAngle: 0,
-      dashingFrames: 0,
-      dashVx: 0,
-      dashVy: 0,
-      lockedByRing: false,
-    };
-    engine.enemies = [slowTarget];
-    engine.player.charging = true;
-    engine.player.chargeRatio = 0.5;
-    engine.stepFixed();
-    expect(slowTarget.slowFrames ?? 0).toBeGreaterThan(0);
-
-    for (let b = 0; b < 4; b++) {
-      engine.player.charging = true;
-      engine.player.chargeRatio = 0.5;
-      engine.releaseBurst();
-    }
-    expect(engine.player.hp).toBe(engine.player.maxHp - 1);
-    expect(engine.needles.some((n) => n.kind === 'tangerine')).toBe(true);
-  });
-
-  it('Fa Cai Jun damages enemies with orbiting wind tiles and triggers gang-bloom echo', () => {
-    const { engine } = createHeroTestEnv();
-    selectHero(engine, 'facai');
-    engine.startNewRun('chapter1');
-
-    const ang = engine.heroOrbitAngle + 0.05;
-    engine.enemies.push({
-      id: 22,
-      archetype: 'iron',
-      x: engine.player.x + Math.cos(ang) * 52,
-      y: engine.player.y + Math.sin(ang) * 52,
-      vx: 0,
-      vy: 0,
-      radius: 18,
-      hp: 200,
-      maxHp: 200,
-      speed: 0,
-      armorBroken: true,
-      hitFlashFrames: 0,
-      aiTimer: 1,
-      telegraphFrames: 0,
-      telegraphAngle: 0,
-      dashingFrames: 0,
-      dashVx: 0,
-      dashVy: 0,
-      lockedByRing: false,
-    });
-
-    engine.stepFixed();
-    expect(engine.enemies[0].hp).toBeLessThan(200);
-
-    // Deterministic check: across multiple bursts, 35% echo chance queues pendingEchoes
-    let sawEcho = false;
-    for (let i = 0; i < 15; i++) {
-      engine.player.charging = true;
-      engine.player.chargeRatio = 0.6;
-      engine.releaseBurst();
-      if (engine.pendingEchoes.length > 0) {
-        sawEcho = true;
-        break;
+    let sawLaserResolve = false;
+    for (let f = 0; f < 30; f++) {
+      const tick = tickHeroCombatEffects(state, [target], bullets, 1 / 60, 100, 100);
+      if (tick.slamsResolved.some((s) => s.isOrbitalLaser)) {
+        sawLaserResolve = true;
       }
     }
-    expect(sawEcho).toBe(true);
+    expect(sawLaserResolve).toBe(true);
+    expect(target.hp).toBeLessThan(300);
+    expect(bullets).toHaveLength(0);
   });
 
-  it('Ma Nong Jun launches glitch needles and slows nearby enemies on bullet erase', () => {
-    const { engine } = createHeroTestEnv();
-    selectHero(engine, 'manong');
-    engine.startNewRun('chapter1');
+  it('Kapibula: spawns 4.5s steaming onsen puddle with 30% slow + DoT and heals +1 HP on 4th burst', () => {
+    const state = createHeroCombatState('kapibula');
+    const enemy = makeEnemy(21, 130, 100, 150);
 
-    expect(engine.player.maxHp).toBe(TUNING.playerBaseMaxHp - 1);
+    for (let b = 1; b <= 3; b++) {
+      const res = onHeroBurst(state, {
+        playerX: 100,
+        playerY: 100,
+        blastRadius: 90,
+        blastDamage: 20,
+        chargeRatio: 0.6,
+        isGolden: false,
+        stage: 1,
+        enemies: [enemy],
+        bullets: [],
+        playerHp: 3,
+        playerMaxHp: 5,
+      });
+      expect(res.spawnedOnsenPuddle).toBe(true);
+      expect(res.healHp).toBe(0);
+    }
 
-    const slowTarget: Enemy = {
-      id: 933,
-      archetype: 'moth',
-      x: engine.player.x + 110,
-      y: engine.player.y,
-      vx: 0,
-      vy: 0,
-      radius: 14,
-      hp: 200,
-      maxHp: 200,
-      speed: 40,
-      armorBroken: false,
-      hitFlashFrames: 0,
-      aiTimer: 1,
-      telegraphFrames: 0,
-      telegraphAngle: 0,
-      dashingFrames: 0,
-      dashVx: 0,
-      dashVy: 0,
-      lockedByRing: false,
-    };
-    engine.enemies = [slowTarget];
-    engine.bullets.push({
-      id: 501,
-      x: engine.player.x + 28,
-      y: engine.player.y,
-      vx: 0,
-      vy: 0,
-      radius: 5,
-      color: '#ff6e54',
-      lifeFrames: 60,
+    const fourth = onHeroBurst(state, {
+      playerX: 100,
+      playerY: 100,
+      blastRadius: 90,
+      blastDamage: 20,
+      chargeRatio: 0.6,
+      isGolden: false,
+      stage: 1,
+      enemies: [enemy],
+      bullets: [],
+      playerHp: 3,
+      playerMaxHp: 5,
+    });
+    expect(fourth.healHp).toBe(1);
+    expect(state.onsenPuddles[0].lifeSec).toBe(KAPIBULA_PUDDLE_DURATION_SEC);
+
+    const tick = tickHeroCombatEffects(state, [enemy], [], 0.3, 100, 100);
+    expect(tick.enemySpeedMultipliers[enemy.id]).toBeCloseTo(0.7, 5);
+    expect(tick.onsenTickedEnemyIds).toContain(enemy.id);
+    expect(enemy.hp).toBeLessThan(150);
+
+    // Puddles expire cleanly after 4.5s
+    tickHeroCombatEffects(state, [enemy], [], 4.6, 100, 100);
+    expect(state.onsenPuddles).toHaveLength(0);
+  });
+
+  it('Fa Cai Jun: shuffles tiles and fires directional Mahjong tsunami clearing bullets with crits', () => {
+    const state = createHeroCombatState('facai');
+    onHeroMoveStep(state, 35, 0, 0.1);
+    expect(state.shuffleCadence).toBe(1);
+
+    const enemy = makeEnemy(31, 140, 100, 200);
+    const bullets = [makeBullet(32, 130, 105), makeBullet(33, 155, 95)];
+
+    const burst = onHeroBurst(state, {
+      playerX: 100,
+      playerY: 100,
+      blastRadius: 85,
+      blastDamage: 24,
+      chargeRatio: 0.85,
+      isGolden: true,
+      stage: 2,
+      enemies: [enemy],
+      bullets,
+    });
+    expect(burst.spawnedTsunami).toBe(true);
+    expect(burst.callout).toBe('推牌胡了!');
+
+    // Deterministic RNG forcing 自摸 crit
+    let step = 0;
+    const critRng = () => (step++ === 0 ? 0.01 : 0.9);
+    let sawCrit = false;
+    for (let f = 0; f < 20; f++) {
+      const tick = tickHeroCombatEffects(state, [enemy], bullets, 1 / 60, 100, 100, critRng);
+      if (tick.mahjongCrits.length > 0) {
+        sawCrit = true;
+        expect(['碰', '杠', '自摸']).toContain(tick.mahjongCrits[0].tag);
+      }
+    }
+    expect(sawCrit).toBe(true);
+    expect(enemy.hp).toBeLessThan(200);
+    expect(bullets).toHaveLength(0);
+  });
+
+  it('Ma Nong Jun: drags non-circular AABB marquee box and triggers kill -9 + 0.9s BSOD slow inside box', () => {
+    const state = createHeroCombatState('manong');
+    onHeroMoveStep(state, 20, 0, 0.05);
+
+    const geo = resolveHeroChargeGeometry(state, 100, 100, 90, 0.85, 2);
+    expect(geo.shape).toBe('marquee_aabb');
+    expect(geo.aabb).toBeDefined();
+    expect(geo.aabb!.halfW).not.toBe(geo.aabb!.halfH);
+
+    const inside = makeEnemy(41, geo.aabb!.x + geo.aabb!.halfW - 5, geo.aabb!.y, 180);
+    const outside = makeEnemy(42, geo.aabb!.x, geo.aabb!.y + geo.aabb!.halfH + 40, 180);
+    const bullets = [
+      makeBullet(43, geo.aabb!.x, geo.aabb!.y),
+      makeBullet(44, geo.aabb!.x, geo.aabb!.y + geo.aabb!.halfH + 40),
+    ];
+
+    const res = onHeroBurst(state, {
+      playerX: 100,
+      playerY: 100,
+      blastRadius: 90,
+      blastDamage: 20,
+      chargeRatio: 0.85,
+      isGolden: true,
+      stage: 2,
+      enemies: [inside, outside],
+      bullets,
     });
 
-    engine.player.charging = true;
-    engine.player.chargeRatio = 0.88;
-    engine.releaseBurst();
-
-    expect(engine.needles.filter((n) => n.kind === 'glitch').length).toBeGreaterThanOrEqual(2);
-    expect(slowTarget.slowFrames ?? 0).toBeGreaterThanOrEqual(119);
+    expect(res.callout).toContain('kill -9');
+    expect(res.damagedEnemyIds).toEqual([41]);
+    expect(res.slowedEnemyIds).toEqual([41]);
+    expect(res.slowFrames).toBe(MANONG_BSOD_SLOW_FRAMES);
+    expect(inside.hp).toBeLessThan(180);
+    expect(inside.slowFrames).toBe(54);
+    expect(outside.hp).toBe(180);
+    expect(bullets.map((b) => b.id)).toEqual([44]);
   });
 });

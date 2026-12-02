@@ -61,6 +61,14 @@ export interface TributeOrderState {
   completedCount: number;
 }
 
+export interface CareerStats {
+  cumulativeGoldenBursts: number;
+  cumulativeForgeStrikes: number;
+  highestForgeLevel: number;
+  cumulativeSpiritStonesEarned: number;
+  cumulativeTribulationsCleared: number;
+}
+
 export interface SaveData {
   version: number;
   spiritStones: number;
@@ -71,6 +79,8 @@ export interface SaveData {
   endlessUnlocked: boolean;
   selectedBiome: BiomeId;
   selectedHero: HeroId;
+  unlockedHeroes?: HeroId[];
+  careerStats?: CareerStats;
   clearedBiomes: Partial<Record<BiomeId, boolean>>;
   muted: boolean;
   hapticsEnabled: boolean;
@@ -192,6 +202,7 @@ export interface HomingNeedle {
   color?: string;
 }
 
+/** @deprecated Replaced by HeroCombatState rally cone in Phase 3; kept until Wave 3 engine cleanup. */
 export interface GoldWallEntity {
   id: number;
   x: number;

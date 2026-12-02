@@ -1,6 +1,12 @@
 import { computePowerBreakdown, type OwnedArtifact } from '../config/artifacts';
 import { BIOME_MAP, type BiomeId } from '../config/biomes';
-import { getHeroDef } from '../config/heroes';
+import {
+  HERO_DEFS,
+  HERO_MAP,
+  getHeroDef,
+  isHeroMilestoneSatisfied,
+  type HeroId,
+} from '../config/heroes';
 import {
   ARTIFACT_VARIANT_MAP,
   FORGE_RELIC_MAP,
@@ -11,7 +17,13 @@ import {
 } from '../config/forgeTax';
 import type { MetaUpgradeId } from '../config/metaUpgrades';
 import type { PlatformAdapter } from '../platform/types';
-import type { MaterialsBag, SaveData, TributeOrderState, TutorialProgress } from './types';
+import type {
+  CareerStats,
+  MaterialsBag,
+  SaveData,
+  TributeOrderState,
+  TutorialProgress,
+} from './types';
 
 const STORAGE_KEY = 'lingzhen_posha_save_v1';
 
@@ -25,9 +37,35 @@ function createDefaultTutorial(completed = false): TutorialProgress {
   };
 }
 
+export function createDefaultCareerStats(): CareerStats {
+  return {
+    cumulativeGoldenBursts: 0,
+    cumulativeForgeStrikes: 0,
+    highestForgeLevel: 0,
+    cumulativeSpiritStonesEarned: 0,
+    cumulativeTribulationsCleared: 0,
+  };
+}
+
+function ensureCareerStats(data: SaveData): CareerStats {
+  if (!data.careerStats) {
+    data.careerStats = createDefaultCareerStats();
+  }
+  return data.careerStats;
+}
+
+function ensureUnlockedHeroes(data: SaveData): HeroId[] {
+  if (!Array.isArray(data.unlockedHeroes)) {
+    data.unlockedHeroes = ['cultivator'];
+  } else if (!data.unlockedHeroes.includes('cultivator')) {
+    data.unlockedHeroes = ['cultivator', ...data.unlockedHeroes];
+  }
+  return data.unlockedHeroes;
+}
+
 export function createDefaultSave(): SaveData {
   const base: SaveData = {
-    version: 4,
+    version: 5,
     spiritStones: 20,
     bestScore: 0,
     bestWave: 0,
@@ -36,6 +74,8 @@ export function createDefaultSave(): SaveData {
     endlessUnlocked: false,
     selectedBiome: 'land',
     selectedHero: 'cultivator',
+    unlockedHeroes: ['cultivator'],
+    careerStats: createDefaultCareerStats(),
     clearedBiomes: {},
     muted: false,
     hapticsEnabled: true,
@@ -98,6 +138,7 @@ export class SaveManager {
         ...(parsed.metaLevels || {}),
       };
       const isV1 = !parsed.version || parsed.version < 2;
+      const isPreV5 = !parsed.version || parsed.version < 5;
       const materials: MaterialsBag = parsed.materials
         ? {
             iron: Math.max(0, Number(parsed.materials.iron) || 0),
@@ -231,16 +272,57 @@ export class SaveManager {
             }
           : rollTributeOrder(() => 0, 0);
 
+      const spiritStones = Math.max(0, Number(parsed.spiritStones) || (isV1 ? fallback.spiritStones : 0));
+      const maxOwnedLevel = Math.max(
+        0,
+        ...Object.values(ownedArtifacts).map((a) => Math.max(0, Number(a.level) || 0)),
+      );
+      const rawCareer = parsed.careerStats;
+      const careerStats: CareerStats = {
+        cumulativeGoldenBursts: Math.max(0, Math.floor(Number(rawCareer?.cumulativeGoldenBursts) || 0)),
+        cumulativeForgeStrikes: Math.max(0, Math.floor(Number(rawCareer?.cumulativeForgeStrikes) || 0)),
+        highestForgeLevel: Math.max(
+          maxOwnedLevel,
+          Math.floor(Number(rawCareer?.highestForgeLevel) || 0),
+        ),
+        cumulativeSpiritStonesEarned: Math.max(
+          spiritStones,
+          Math.floor(Number(rawCareer?.cumulativeSpiritStonesEarned) || 0),
+        ),
+        cumulativeTribulationsCleared: Math.max(
+          0,
+          Math.floor(Number(rawCareer?.cumulativeTribulationsCleared) || 0),
+        ),
+      };
+
+      if (isPreV5) {
+        if (bestWave >= 10 && careerStats.cumulativeGoldenBursts === 0) {
+          careerStats.cumulativeGoldenBursts = bestWave * 3;
+        }
+        if (bestWave >= 15 && careerStats.cumulativeTribulationsCleared === 0) {
+          careerStats.cumulativeTribulationsCleared = 3;
+        }
+      }
+
+      const rawUnlockedHeroes = Array.isArray(parsed.unlockedHeroes)
+        ? parsed.unlockedHeroes.filter(
+            (id): id is HeroId => typeof id === 'string' && id in HERO_MAP,
+          )
+        : [];
+      const unlockedHeroSet = new Set<HeroId>(['cultivator', ...rawUnlockedHeroes]);
+
       const migrated: SaveData = {
-        version: 4,
-        spiritStones: Math.max(0, Number(parsed.spiritStones) || (isV1 ? fallback.spiritStones : 0)),
+        version: 5,
+        spiritStones,
         bestScore,
         bestWave,
         bestPower: Math.max(0, Number(parsed.bestPower) || 0),
         chapter1Cleared: Boolean(parsed.chapter1Cleared),
         endlessUnlocked: Boolean(parsed.endlessUnlocked),
         selectedBiome,
-        selectedHero: getHeroDef(parsed.selectedHero).id,
+        selectedHero: 'cultivator',
+        unlockedHeroes: Array.from(unlockedHeroSet),
+        careerStats,
         clearedBiomes,
         muted: Boolean(parsed.muted),
         hapticsEnabled: parsed.hapticsEnabled !== undefined ? Boolean(parsed.hapticsEnabled) : true,
@@ -262,6 +344,16 @@ export class SaveManager {
         tributeOrder,
       };
 
+      for (const hero of HERO_DEFS) {
+        if (!unlockedHeroSet.has(hero.id) && isHeroMilestoneSatisfied(hero.id, migrated)) {
+          unlockedHeroSet.add(hero.id);
+        }
+      }
+      migrated.unlockedHeroes = Array.from(unlockedHeroSet);
+
+      const candidateHero = getHeroDef(parsed.selectedHero).id;
+      migrated.selectedHero = unlockedHeroSet.has(candidateHero) ? candidateHero : 'cultivator';
+
       const curPower = computePowerBreakdown(migrated).totalPower;
       if (curPower > migrated.bestPower) {
         migrated.bestPower = curPower;
@@ -280,10 +372,102 @@ export class SaveManager {
     this.platform.storageSet(STORAGE_KEY, JSON.stringify(this.data));
   }
 
+  getUnlockedHeroes(): HeroId[] {
+    return [...ensureUnlockedHeroes(this.data)];
+  }
+
+  isHeroUnlocked(id: HeroId): boolean {
+    if (id === 'cultivator') return true;
+    return ensureUnlockedHeroes(this.data).includes(id);
+  }
+
+  selectHero(id: HeroId): boolean {
+    if (!HERO_MAP[id] || !this.isHeroUnlocked(id)) {
+      return false;
+    }
+    this.data.selectedHero = id;
+    this.save();
+    return true;
+  }
+
+  checkMilestoneHeroUnlocks(): HeroId[] {
+    const unlocked = ensureUnlockedHeroes(this.data);
+    const newlyUnlocked: HeroId[] = [];
+    for (const hero of HERO_DEFS) {
+      if (!unlocked.includes(hero.id) && isHeroMilestoneSatisfied(hero.id, this.data)) {
+        unlocked.push(hero.id);
+        newlyUnlocked.push(hero.id);
+      }
+    }
+    if (newlyUnlocked.length > 0) {
+      this.save();
+    }
+    return newlyUnlocked;
+  }
+
+  recordCareerProgress(delta: {
+    goldenBursts?: number;
+    forgeStrikes?: number;
+    forgeLevel?: number;
+    spiritStonesEarned?: number;
+    tribulationsCleared?: number;
+  }): HeroId[] {
+    const stats = ensureCareerStats(this.data);
+    if (delta.goldenBursts && delta.goldenBursts > 0) {
+      stats.cumulativeGoldenBursts += Math.round(delta.goldenBursts);
+    }
+    if (delta.forgeStrikes && delta.forgeStrikes > 0) {
+      stats.cumulativeForgeStrikes += Math.round(delta.forgeStrikes);
+    }
+    if (delta.forgeLevel && delta.forgeLevel > stats.highestForgeLevel) {
+      stats.highestForgeLevel = Math.round(delta.forgeLevel);
+    }
+    if (delta.spiritStonesEarned && delta.spiritStonesEarned > 0) {
+      stats.cumulativeSpiritStonesEarned += Math.round(delta.spiritStonesEarned);
+    }
+    if (delta.tribulationsCleared && delta.tribulationsCleared > 0) {
+      stats.cumulativeTribulationsCleared += Math.round(delta.tribulationsCleared);
+    }
+    const newlyUnlocked = this.checkMilestoneHeroUnlocks();
+    if (newlyUnlocked.length === 0) {
+      this.save();
+    }
+    return newlyUnlocked;
+  }
+
+  purchaseHeroUnlock(id: HeroId, currency: 'stones' | 'tribute'): boolean {
+    const hero = HERO_MAP[id];
+    if (!hero || this.isHeroUnlocked(id)) return false;
+
+    const cond = hero.unlockCondition;
+    if (currency === 'stones') {
+      if (cond.stoneCost === null || this.data.spiritStones < cond.stoneCost) {
+        return false;
+      }
+      this.data.spiritStones -= cond.stoneCost;
+    } else if (currency === 'tribute') {
+      if (cond.tributeCost === null || this.data.tributePoints < cond.tributeCost) {
+        return false;
+      }
+      this.data.tributePoints -= cond.tributeCost;
+    } else {
+      return false;
+    }
+
+    ensureUnlockedHeroes(this.data).push(id);
+    this.save();
+    return true;
+  }
+
   addSpiritStones(amount: number): void {
     if (amount <= 0) return;
-    this.data.spiritStones += Math.round(amount);
-    this.save();
+    const rounded = Math.round(amount);
+    this.data.spiritStones += rounded;
+    const stats = ensureCareerStats(this.data);
+    stats.cumulativeSpiritStonesEarned += rounded;
+    if (this.checkMilestoneHeroUnlocks().length === 0) {
+      this.save();
+    }
   }
 
   spendSpiritStones(amount: number): boolean {
@@ -316,6 +500,11 @@ export class SaveManager {
     wave: number,
     clearedChapter: boolean,
     biomeId: BiomeId = 'land',
+    runCareer?: {
+      goldenBursts?: number;
+      tribulationsCleared?: number;
+      stonesEarned?: number;
+    },
   ): boolean {
     if (score > this.data.bestScore) {
       this.data.bestScore = score;
@@ -332,6 +521,19 @@ export class SaveManager {
       }
       this.data.clearedBiomes[biomeId] = true;
     }
+    if (runCareer) {
+      const stats = ensureCareerStats(this.data);
+      if (runCareer.goldenBursts && runCareer.goldenBursts > 0) {
+        stats.cumulativeGoldenBursts += Math.round(runCareer.goldenBursts);
+      }
+      if (runCareer.tribulationsCleared && runCareer.tribulationsCleared > 0) {
+        stats.cumulativeTribulationsCleared += Math.round(runCareer.tribulationsCleared);
+      }
+      if (runCareer.stonesEarned && runCareer.stonesEarned > 0) {
+        stats.cumulativeSpiritStonesEarned += Math.round(runCareer.stonesEarned);
+      }
+    }
+    this.checkMilestoneHeroUnlocks();
     this.syncPowerRecord();
     return isFirstBiomeClear;
   }
