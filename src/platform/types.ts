@@ -80,6 +80,18 @@ export interface AudioContextLike {
   createGain(): GainLike;
 }
 
+export interface BgmPlayerLike {
+  loop: boolean;
+  volume: number;
+  readonly paused?: boolean;
+  play(): Promise<void> | void;
+  pause(): void;
+  stop?(): void;
+  destroy?(): void;
+  onCanPlay?(cb: () => void): void;
+  onError?(cb: (err?: unknown) => void): void;
+}
+
 export interface PlatformAdapter {
   readonly kind: 'browser' | 'wechat' | 'headless';
   readonly debugEnabled: boolean;
@@ -93,6 +105,7 @@ export interface PlatformAdapter {
   storageGet(key: string): string | null;
   storageSet(key: string, value: string): void;
   createAudioContext(): AudioContextLike | null;
+  createBgmPlayer?(src: string): BgmPlayerLike | null;
   vibrate(tier: HapticTier): void;
   showRewardedAd(
     placement: AdPlacement,

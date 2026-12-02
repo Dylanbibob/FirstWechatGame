@@ -1,6 +1,7 @@
 import type {
   AdPlacement,
   AudioContextLike,
+  BgmPlayerLike,
   HapticTier,
   KeyState,
   PlatformAdapter,
@@ -99,17 +100,19 @@ export class BrowserAdapter implements PlatformAdapter {
     }
   }
 
+  private resolveAssetSrc(src: string): string {
+    return this.assetBase && !/^(https?:|data:|blob:|\/|\.\.\/)/.test(src)
+      ? `${this.assetBase}${src}`
+      : src;
+  }
+
   loadImage(src: string): Promise<PlatformImage | null> {
     return new Promise((resolve) => {
       try {
         const img = new Image();
         img.onload = () => resolve(img);
         img.onerror = () => resolve(null);
-        const resolved =
-          this.assetBase && !/^(https?:|data:|blob:|\/|\.\.\/)/.test(src)
-            ? `${this.assetBase}${src}`
-            : src;
-        img.src = resolved;
+        img.src = this.resolveAssetSrc(src);
       } catch {
         resolve(null);
       }
@@ -258,6 +261,72 @@ export class BrowserAdapter implements PlatformAdapter {
         (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
       if (!Ctor) return null;
       return new Ctor() as unknown as AudioContextLike;
+    } catch {
+      return null;
+    }
+  }
+
+  createBgmPlayer(src: string): BgmPlayerLike | null {
+    try {
+      if (typeof Audio === 'undefined') return null;
+      const audio = new Audio(this.resolveAssetSrc(src));
+      audio.preload = 'auto';
+      const canPlayListeners: Array<() => void> = [];
+      const errorListeners: Array<(ev: Event) => void> = [];
+
+      return {
+        get loop() {
+          return audio.loop;
+        },
+        set loop(val: boolean) {
+          audio.loop = val;
+        },
+        get volume() {
+          return audio.volume;
+        },
+        set volume(val: number) {
+          audio.volume = Math.max(0, Math.min(1, val));
+        },
+        get paused() {
+          return audio.paused;
+        },
+        play(): Promise<void> | void {
+          return audio.play();
+        },
+        pause(): void {
+          audio.pause();
+        },
+        stop(): void {
+          audio.pause();
+          try {
+            audio.currentTime = 0;
+          } catch {
+            // Ignore seek failure before metadata loads
+          }
+        },
+        destroy(): void {
+          audio.pause();
+          for (const fn of canPlayListeners) audio.removeEventListener('canplay', fn);
+          for (const fn of errorListeners) audio.removeEventListener('error', fn);
+          canPlayListeners.length = 0;
+          errorListeners.length = 0;
+          audio.src = '';
+          try {
+            audio.load();
+          } catch {
+            // Ignore load reset error
+          }
+        },
+        onCanPlay(cb: () => void): void {
+          canPlayListeners.push(cb);
+          audio.addEventListener('canplay', cb);
+        },
+        onError(cb: (err?: unknown) => void): void {
+          const handler = (ev: Event) => cb(ev);
+          errorListeners.push(handler);
+          audio.addEventListener('error', handler);
+        },
+      };
     } catch {
       return null;
     }

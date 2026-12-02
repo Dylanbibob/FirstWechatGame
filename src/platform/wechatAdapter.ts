@@ -2,6 +2,7 @@ import { WECHAT_REWARDED_AD_UNIT_ID } from '../config/params';
 import type {
   AdPlacement,
   AudioContextLike,
+  BgmPlayerLike,
   HapticTier,
   PlatformAdapter,
   PlatformCanvas,
@@ -221,6 +222,68 @@ export class WeChatAdapter implements PlatformAdapter {
         return wx.createWebAudioContext() as AudioContextLike;
       }
       return null;
+    } catch {
+      return null;
+    }
+  }
+
+  createBgmPlayer(src: string): BgmPlayerLike | null {
+    try {
+      if (typeof wx.createInnerAudioContext !== 'function') return null;
+      const inner = wx.createInnerAudioContext();
+      inner.obeyMuteSwitch = true;
+      inner.autoplay = false;
+      inner.src = src;
+
+      const canPlayHandlers: Array<() => void> = [];
+      const errorHandlers: Array<(err?: unknown) => void> = [];
+
+      return {
+        get loop() {
+          return Boolean(inner.loop);
+        },
+        set loop(val: boolean) {
+          inner.loop = val;
+        },
+        get volume() {
+          return typeof inner.volume === 'number' ? inner.volume : 1;
+        },
+        set volume(val: number) {
+          inner.volume = Math.max(0, Math.min(1, val));
+        },
+        get paused() {
+          return Boolean(inner.paused);
+        },
+        play(): void {
+          inner.play?.();
+        },
+        pause(): void {
+          inner.pause?.();
+        },
+        stop(): void {
+          inner.stop?.();
+        },
+        destroy(): void {
+          try {
+            inner.stop?.();
+          } catch {
+            // Ignore stop failure
+          }
+          for (const fn of canPlayHandlers) inner.offCanplay?.(fn);
+          for (const fn of errorHandlers) inner.offError?.(fn);
+          canPlayHandlers.length = 0;
+          errorHandlers.length = 0;
+          inner.destroy?.();
+        },
+        onCanPlay(cb: () => void): void {
+          canPlayHandlers.push(cb);
+          inner.onCanplay?.(cb);
+        },
+        onError(cb: (err?: unknown) => void): void {
+          errorHandlers.push(cb);
+          inner.onError?.(cb);
+        },
+      };
     } catch {
       return null;
     }
