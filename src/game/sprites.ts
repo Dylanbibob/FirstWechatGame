@@ -167,6 +167,11 @@ export type SpriteKey =
   | 'player'
   | 'player_sword'
   | 'player_immortal'
+  | 'hero_teyoupu'
+  | 'hero_matela'
+  | 'hero_kapibula'
+  | 'hero_facai'
+  | 'hero_manong'
   | 'enemy_moth'
   | 'enemy_feather'
   | 'enemy_iron'
@@ -185,6 +190,11 @@ export const SPRITE_META: Record<SpriteKey, SpriteSheetMeta> = {
   player: { path: 'assets/sprites/player.png', frames: 5, cellSize: 128 },
   player_sword: { path: 'assets/sprites/player-sword.png', frames: 4, cellSize: 128 },
   player_immortal: { path: 'assets/sprites/player-immortal.png', frames: 4, cellSize: 128 },
+  hero_teyoupu: { path: 'assets/sprites/hero-teyoupu.png', frames: 4, cellSize: 128 },
+  hero_matela: { path: 'assets/sprites/hero-matela.png', frames: 4, cellSize: 128 },
+  hero_kapibula: { path: 'assets/sprites/hero-kapibula.png', frames: 4, cellSize: 128 },
+  hero_facai: { path: 'assets/sprites/hero-facai.png', frames: 4, cellSize: 128 },
+  hero_manong: { path: 'assets/sprites/hero-manong.png', frames: 4, cellSize: 128 },
   enemy_moth: { path: 'assets/sprites/enemy-moth.png', frames: 2, cellSize: 128 },
   enemy_feather: { path: 'assets/sprites/enemy-feather.png', frames: 3, cellSize: 128 },
   enemy_iron: { path: 'assets/sprites/enemy-iron.png', frames: 3, cellSize: 128 },
@@ -193,11 +203,24 @@ export const SPRITE_META: Record<SpriteKey, SpriteSheetMeta> = {
   boss_xuanming: { path: 'assets/sprites/boss-xuanming.png', frames: 4, cellSize: 192 },
 };
 
+export const HERO_SPRITE_KEYS: readonly SpriteKey[] = [
+  'hero_teyoupu',
+  'hero_matela',
+  'hero_kapibula',
+  'hero_facai',
+  'hero_manong',
+];
+
 export const SPRITE_PATHS: Record<SpriteKey, string> = {
   player_orb: SPRITE_META.player_orb.path,
   player: SPRITE_META.player.path,
   player_sword: SPRITE_META.player_sword.path,
   player_immortal: SPRITE_META.player_immortal.path,
+  hero_teyoupu: SPRITE_META.hero_teyoupu.path,
+  hero_matela: SPRITE_META.hero_matela.path,
+  hero_kapibula: SPRITE_META.hero_kapibula.path,
+  hero_facai: SPRITE_META.hero_facai.path,
+  hero_manong: SPRITE_META.hero_manong.path,
   enemy_moth: SPRITE_META.enemy_moth.path,
   enemy_feather: SPRITE_META.enemy_feather.path,
   enemy_iron: SPRITE_META.enemy_iron.path,
@@ -340,12 +363,17 @@ export class SpriteBank {
   private queue: QueuedLoadItem[] = [];
   private inFlight = 0;
 
-  preload(platform: PlatformAdapter, initialBiome: BiomeId = 'land'): void {
+  preload(
+    platform: PlatformAdapter,
+    initialBiome: BiomeId = 'land',
+    initialHeroSprite: SpriteKey | null = null,
+  ): void {
     if (this.preloaded || typeof platform.loadImage !== 'function') return;
     this.preloaded = true;
     this.platform = platform;
 
     for (const key of PRIORITY0_SPRITES) this.loadSpriteKey(key, 0);
+    if (initialHeroSprite) this.loadSpriteKey(initialHeroSprite, 0);
     for (const atlasKey of PRIORITY0_ATLASES) this.loadAtlasKey(atlasKey, 0);
     this.ensureBiomeLoaded(initialBiome, 0);
 
@@ -360,6 +388,15 @@ export class SpriteBank {
           this.ensureBiomeLoaded(biome.id, 3);
         }
       }
+      for (const heroKey of HERO_SPRITE_KEYS) {
+        this.loadSpriteKey(heroKey, 3);
+      }
+    }
+  }
+
+  ensureHeroLoaded(key: SpriteKey): void {
+    if (this.platform) {
+      this.loadSpriteKey(key, 1);
     }
   }
 

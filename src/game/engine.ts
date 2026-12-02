@@ -23,6 +23,7 @@ import {
   type EvolutionStageConfig,
 } from '../config/evolution';
 import type { ForgeRelicId } from '../config/forgeTax';
+import { HERO_MAP, getHeroDef, type HeroDef, type HeroId } from '../config/heroes';
 import { META_UPGRADES, getMetaUpgradeCost, type MetaUpgradeId } from '../config/metaUpgrades';
 import {
   BOSS_CONFIG,
@@ -67,6 +68,7 @@ import type {
   ForgeOutcome,
   GameMode,
   GamePhase,
+  GoldWallEntity,
   GroundHazard,
   HeavenStrikeFx,
   HitMarkFx,
@@ -74,6 +76,7 @@ import type {
   ParticleFx,
   PendingChainBlast,
   PendingEchoBurst,
+  PendingRocketStrike,
   PickupOrb,
   PlayerState,
   Rect,
@@ -200,6 +203,13 @@ export class GameEngine {
 
   // 4-Beat Tutorial + ? Guide Modal state
   guideModalOpen = false;
+  heroModalOpen = false;
+  goldWalls: GoldWallEntity[] = [];
+  pendingRockets: PendingRocketStrike[] = [];
+  heroBurstCount = 0;
+  heroOrbitAngle = 0;
+  private nextWallId = 1;
+  private orbitTileHitCooldown = new Map<number, number>();
   tutorialPraiseText = '';
   tutorialPraiseTimer = 0;
   seenBankedSkillTip = false;
@@ -533,12 +543,21 @@ export class GameEngine {
     return computeWavePacing(def, progress, biomeIdx, this.mode === 'endless');
   }
 
+  getSelectedHero(): HeroDef {
+    return getHeroDef(this.saveManager.getData().selectedHero);
+  }
+
   private createFreshPlayer(stage: EvolutionStage = 1): PlayerState {
     const gear = this.getGearStats();
+    const hero = this.getSelectedHero();
     const stageCfg = EVOLUTION_MAP[stage];
-    const maxHp = Math.min(
-      TUNING.maxPlayerHpCap,
-      TUNING.playerBaseMaxHp + this.metaLevel('qihai') + gear.hpBonus,
+    const hpCap = TUNING.maxPlayerHpCap + Math.max(0, hero.hpBonus);
+    const maxHp = Math.max(
+      3,
+      Math.min(
+        hpCap,
+        TUNING.playerBaseMaxHp + this.metaLevel('qihai') + gear.hpBonus + hero.hpBonus,
+      ),
     );
     return {
       x: this.camera.worldWidth / 2,
@@ -548,7 +567,7 @@ export class GameEngine {
       radius: TUNING.playerRadius + stageCfg.hitboxRadiusBonus,
       hp: maxHp,
       maxHp,
-      shield: 0,
+      shield: hero.shieldBonus,
       invulnFrames: 0,
       charging: false,
       chargeRatio: 0,
@@ -573,6 +592,7 @@ export class GameEngine {
     this.activeBiome = this.saveManager.getData().selectedBiome;
     this.phase = 'TITLE_PLAYABLE';
     this.guideModalOpen = false;
+    this.heroModalOpen = false;
     this.anvilSession = null;
     this.anvilVfx = this.createEmptyAnvilVfx();
     this.anvilStageFx = this.createEmptyAnvilStageFx();
@@ -626,6 +646,11 @@ export class GameEngine {
     this.pendingEchoes = [];
     this.pendingChains = [];
     this.groundHazards = [];
+    this.goldWalls = [];
+    this.pendingRockets = [];
+    this.heroBurstCount = 0;
+    this.heroOrbitAngle = 0;
+    this.orbitTileHitCooldown.clear();
     this.qiVeinAnchorX = 0;
     this.qiVeinAnchorY = 0;
     this.qiVeinBurstCount = 0;
@@ -904,7 +929,8 @@ export class GameEngine {
     // 护体金钟 + 法袍自带波次护盾刷新
     const bellRank = this.skillRank('golden_bell');
     const gearShield = this.getGearStats().waveShield;
-    const waveShieldTotal = (bellRank > 0 ? (bellRank >= 3 ? 2 : 1) : 0) + gearShield;
+    const heroShield = this.getSelectedHero().shieldBonus;
+    const waveShieldTotal = (bellRank > 0 ? (bellRank >= 3 ? 2 : 1) : 0) + gearShield + heroShield;
     if (waveShieldTotal > 0) {
       this.player.shield = Math.max(this.player.shield, waveShieldTotal);
     }
@@ -990,14 +1016,18 @@ export class GameEngine {
         gearCharge +
         stage.chargeSpeedBonus +
         (this.playerInSpring ? TUNING.springChargeBonus : 0)) *
-      qiVeinMult;
+      qiVeinMult *
+      this.getSelectedHero().chargeSpeedMult;
     return TUNING.chargeDurationSec / speedBonus;
   }
 
   getCurrentRingRadius(): number {
     const clamped = clamp(this.player.chargeRatio, 0, 1);
     const stage = this.getEvolutionConfig();
-    const maxR = TUNING.maxRingRadius * (1 + stage.ringRadiusPct);
+    const maxR =
+      TUNING.maxRingRadius *
+      (1 + stage.ringRadiusPct) *
+      this.getSelectedHero().ringRadiusMult;
     return TUNING.minRingRadius + (maxR - TUNING.minRingRadius) * clamped;
   }
 
@@ -1008,7 +1038,7 @@ export class GameEngine {
       this.metaLevel('shenfa') * 0.05 +
       this.skillRank('swift_step') * 0.14 +
       gear.movePct;
-    return TUNING.playerBaseSpeed * mult;
+    return TUNING.playerBaseSpeed * mult * this.getSelectedHero().moveSpeedMult;
   }
 
   // ---- Input Handling ----
@@ -1033,7 +1063,7 @@ export class GameEngine {
       }
     }
 
-    if (this.guideModalOpen) {
+    if (this.guideModalOpen || this.heroModalOpen) {
       return;
     }
 
@@ -1063,7 +1093,8 @@ export class GameEngine {
       this.pressedButtonId !== null ||
       this.adSim.active ||
       this.adPending ||
-      this.guideModalOpen
+      this.guideModalOpen ||
+      this.heroModalOpen
     ) {
       return;
     }
@@ -1111,7 +1142,7 @@ export class GameEngine {
       return;
     }
 
-    if (this.adSim.active || this.adPending || this.guideModalOpen) return;
+    if (this.adSim.active || this.adPending || this.guideModalOpen || this.heroModalOpen) return;
 
     if (this.phase === 'TITLE_PLAYABLE' || this.phase === 'PLAYING') {
       if (this.player.charging && this.player.chargeRatio >= TUNING.lightThreshold) {
@@ -1194,6 +1225,39 @@ export class GameEngine {
     }
     if (id === 'close_guide') {
       this.guideModalOpen = false;
+      return;
+    }
+    if (id === 'open_heroes') {
+      this.heroModalOpen = true;
+      return;
+    }
+    if (id === 'close_heroes') {
+      this.heroModalOpen = false;
+      return;
+    }
+    if (id.startsWith('select_hero_')) {
+      const heroId = id.slice('select_hero_'.length) as HeroId;
+      if (HERO_MAP[heroId]) {
+        const save = this.saveManager.getData();
+        save.selectedHero = heroId;
+        this.saveManager.save();
+        this.heroModalOpen = false;
+        const keepX = this.player.x;
+        const keepY = this.player.y;
+        const totalPower = computePowerBreakdown(save).totalPower;
+        const stage = getTitleAvatarStage(totalPower);
+        this.player = this.createFreshPlayer(stage);
+        this.player.x = keepX;
+        this.player.y = keepY;
+        const hero = HERO_MAP[heroId];
+        this.spawnFloatingText(
+          keepX,
+          keepY - 36,
+          `${hero.name} · ${hero.calloutTag}`,
+          hero.primaryColor,
+          15,
+        );
+      }
       return;
     }
     if (id === 'skip_tutorial') {
@@ -2132,6 +2196,8 @@ export class GameEngine {
     this.updatePendingChains();
     if (this.phase !== 'PLAYING') return;
     this.updateDecoys();
+    this.updateHeroEntities();
+    if (this.phase !== 'PLAYING') return;
     this.updateWaveDirector();
     if (this.phase !== 'PLAYING') return;
     this.updateEnemies();
@@ -2145,7 +2211,7 @@ export class GameEngine {
   }
 
   private handleKeyboardInput(): void {
-    if (this.guideModalOpen) return;
+    if (this.guideModalOpen || this.heroModalOpen) return;
     const keys = this.platform.getKeyState?.();
     if (!keys) return;
 
@@ -2327,7 +2393,11 @@ export class GameEngine {
 
   private computeBaseBlastDamage(): number {
     const gear = this.getGearStats();
-    return TUNING.baseBlastDamage * (1 + this.metaLevel('zhenwei') * 0.1 + gear.blastPct);
+    return (
+      TUNING.baseBlastDamage *
+      (1 + this.metaLevel('zhenwei') * 0.1 + gear.blastPct) *
+      this.getSelectedHero().damageMult
+    );
   }
 
   releaseBurst(): ChargeTier | null {
@@ -2365,19 +2435,27 @@ export class GameEngine {
     }
 
     const gear = this.getGearStats();
+    const hero = this.getSelectedHero();
     const stage = this.getEvolutionConfig();
     const baseDmg = this.computeBaseBlastDamage();
     const goldenMult =
       TUNING.goldenDamageMult +
       this.skillRank('golden_window') * 0.25 +
       gear.critBonus +
-      stage.goldenCritBonus;
+      stage.goldenCritBonus +
+      hero.critChanceBonus;
     let dmg =
       tier === 'golden'
         ? baseDmg * goldenMult
         : tier === 'mid'
           ? baseDmg * TUNING.midDamageMult
           : baseDmg * TUNING.lightDamageMult;
+    if (tier !== 'golden' && hero.critChanceBonus > 0 && this.rand() < hero.critChanceBonus) {
+      dmg *= 1.45;
+      if (this.phase === 'PLAYING') {
+        this.spawnFloatingText(p.x, p.y - 30, '暴击!', hero.accentColor, 13);
+      }
+    }
 
     if (this.phase === 'PLAYING') {
       if (dist(p.x, p.y, this.qiVeinAnchorX, this.qiVeinAnchorY) < TUNING.qiVeinAnchorRadius) {
@@ -2511,6 +2589,10 @@ export class GameEngine {
 
     this.applyBurstImpact(p.x, p.y, radius, dmg, tier);
 
+    if (this.phase === 'PLAYING') {
+      this.triggerHeroBurstSignature(hero, radius, baseDmg, dmg, tier);
+    }
+
     if (tier === 'golden' && this.phase === 'PLAYING') {
       if (this.skillRank('heaven_thunder') > 0) {
         this.triggerHeavenThunderStrikes(p.x, p.y, baseDmg);
@@ -2594,6 +2676,14 @@ export class GameEngine {
         this.bulletSlowTimer = Math.max(this.bulletSlowTimer, 1.2 + stasisRank * 0.5);
         this.stasisEmpowered = true;
         this.spawnFloatingText(cx, cy - 36, '太极化煞 · 缓弹增伤!', '#7ef3ff', 14);
+      }
+      if (this.getSelectedHero().id === 'manong') {
+        for (const e of this.enemies) {
+          if (e && dist(cx, cy, e.x, e.y) <= radius + 110) {
+            e.slowFrames = Math.max(e.slowFrames ?? 0, 120);
+          }
+        }
+        this.spawnFloatingText(cx, cy - 32, '404 卡顿减速!', '#3cff7e', 13);
       }
     }
 
@@ -2763,7 +2853,7 @@ export class GameEngine {
     }
 
     // Drop XP & occasional spirit stone (capped at 45 orbs to avoid mobile lag)
-    const stoneDrop = this.rand() < 0.32 ? 1 : 0;
+    const stoneDrop = this.rand() < 0.32 + this.getSelectedHero().stoneDropBonus ? 1 : 0;
     if (this.pickups.length >= 45) {
       this.pickups[0].xp += cfg.xp;
       this.pickups[0].stones += stoneDrop;
@@ -2891,6 +2981,288 @@ export class GameEngine {
       this.audio.playBossBreak();
       this.spawnFloatingText(b.x, b.y - 20, '妖尊伏诛 · 再入新劫!', '#ffd463', 16);
       this.enterWave(this.waveNumber + 1);
+    }
+  }
+
+  private triggerHeroBurstSignature(
+    hero: HeroDef,
+    radius: number,
+    baseDmg: number,
+    dmg: number,
+    tier: ChargeTier,
+  ): void {
+    const p = this.player;
+    this.heroBurstCount += 1;
+
+    if (hero.id === 'teyoupu') {
+      const wallDist = Math.max(58, radius * 0.72);
+      const hp = tier === 'golden' ? 6 : 4;
+      const offset = (this.heroBurstCount % 4) * 0.35;
+      for (let k = 0; k < 3; k++) {
+        const a = offset + (k * Math.PI * 2) / 3;
+        this.goldWalls.push({
+          id: this.nextWallId++,
+          x: clamp(p.x + Math.cos(a) * wallDist, WORLD_CONFIG.padding + 28, this.camera.worldWidth - WORLD_CONFIG.padding - 28),
+          y: clamp(p.y + Math.sin(a) * wallDist, WORLD_CONFIG.padding + 28, this.camera.worldHeight - WORLD_CONFIG.padding - 28),
+          angle: a + Math.PI / 2,
+          width: 54,
+          thickness: 12,
+          hp,
+          maxHp: hp,
+          lifeFrames: 330,
+          maxLifeFrames: 330,
+          hitFlashFrames: 0,
+        });
+      }
+      if (this.goldWalls.length > 6) {
+        this.goldWalls.splice(0, this.goldWalls.length - 6);
+      }
+    } else if (hero.id === 'matela') {
+      const rocketCount = tier === 'golden' ? 3 : 2;
+      const targets: Array<{ x: number; y: number }> = [];
+      for (const e of this.enemies) {
+        if (targets.length < rocketCount) targets.push({ x: e.x, y: e.y });
+      }
+      if (this.boss.active && targets.length < rocketCount) {
+        targets.push({ x: this.boss.x, y: this.boss.y });
+      }
+      for (let k = 0; k < rocketCount; k++) {
+        const fallA = (k / rocketCount) * Math.PI * 2 + this.heroBurstCount * 0.5;
+        const tgt = targets[k] ?? {
+          x: clamp(p.x + Math.cos(fallA) * Math.max(70, radius * 0.8), WORLD_CONFIG.padding + 20, this.camera.worldWidth - WORLD_CONFIG.padding - 20),
+          y: clamp(p.y + Math.sin(fallA) * Math.max(70, radius * 0.8), WORLD_CONFIG.padding + 20, this.camera.worldHeight - WORLD_CONFIG.padding - 20),
+        };
+        const delay = 16 + k * 7;
+        this.pendingRockets.push({
+          x: tgt.x,
+          y: tgt.y,
+          radius: 46,
+          damage: baseDmg * 0.7,
+          delayFrames: delay,
+          maxDelayFrames: delay,
+        });
+      }
+      if (this.heroBurstCount % 3 === 0) {
+        let lx = p.x;
+        let ly = Math.max(WORLD_CONFIG.padding + 30, p.y - 72);
+        if (this.boss.active) {
+          lx = this.boss.x;
+          ly = this.boss.y;
+        } else if (this.enemies.length > 0) {
+          let bestHp = -1;
+          for (const e of this.enemies) {
+            if (e.hp > bestHp) {
+              bestHp = e.hp;
+              lx = e.x;
+              ly = e.y;
+            }
+          }
+        }
+        this.pendingRockets.push({
+          x: lx,
+          y: ly,
+          radius: 88,
+          damage: dmg * 0.95,
+          delayFrames: 18,
+          maxDelayFrames: 18,
+          isLaser: true,
+        });
+        this.spawnFloatingText(p.x, p.y - 36, '星链天基炮!', '#48e5ff', 15);
+      }
+    } else if (hero.id === 'kapibula') {
+      if (this.heroBurstCount % 4 === 0) {
+        p.hp = Math.min(p.maxHp, p.hp + 1);
+        this.spawnFloatingText(p.x, p.y - 34, '情绪稳定 +1命', '#ffa84c', 15);
+        const tangDmg = Math.round(baseDmg * 0.45);
+        for (let k = 0; k < 3; k++) {
+          const ang = (k / 3) * Math.PI * 2;
+          this.spawnNeedle(
+            p.x + Math.cos(ang) * 14,
+            p.y + Math.sin(ang) * 14,
+            tangDmg,
+            'nearest',
+            'tangerine',
+            '#ffa84c',
+          );
+        }
+      }
+    } else if (hero.id === 'facai') {
+      if (this.rand() < 0.35) {
+        this.pendingEchoes.push({
+          x: p.x,
+          y: p.y,
+          radius: radius * 0.95,
+          damage: dmg * 0.65,
+          delayFrames: 12,
+        });
+        this.spawnFloatingText(p.x, p.y - 34, '杠上开花!', '#ffd463', 16);
+      }
+    } else if (hero.id === 'manong') {
+      const glitchCount = tier === 'golden' ? 3 : 2;
+      const glitchDmg = Math.round(baseDmg * 0.45);
+      for (let k = 0; k < glitchCount; k++) {
+        const ang = (k / glitchCount) * Math.PI * 2 + this.heroBurstCount * 0.4;
+        this.spawnNeedle(
+          p.x + Math.cos(ang) * 16,
+          p.y + Math.sin(ang) * 16,
+          glitchDmg,
+          'nearest',
+          'glitch',
+          '#3cff7e',
+        );
+      }
+    }
+  }
+
+  private updateHeroEntities(): void {
+    const p = this.player;
+    const hero = this.getSelectedHero();
+
+    // 1. Gold Walls (特有谱)
+    for (let wi = this.goldWalls.length - 1; wi >= 0; wi--) {
+      const wall = this.goldWalls[wi];
+      wall.lifeFrames -= 1;
+      if (wall.hitFlashFrames > 0) wall.hitFlashFrames -= 1;
+      if (wall.lifeFrames <= 0) {
+        this.goldWalls.splice(wi, 1);
+        continue;
+      }
+
+      const cosA = Math.cos(-wall.angle);
+      const sinA = Math.sin(-wall.angle);
+      const halfW = wall.width / 2;
+      const halfT = wall.thickness / 2;
+
+      for (let bi = this.bullets.length - 1; bi >= 0; bi--) {
+        const b = this.bullets[bi];
+        if (!b) continue;
+        const rx = b.x - wall.x;
+        const ry = b.y - wall.y;
+        const lx = rx * cosA - ry * sinA;
+        const ly = rx * sinA + ry * cosA;
+        if (Math.abs(lx) <= halfW + b.radius && Math.abs(ly) <= halfT + b.radius) {
+          this.bullets.splice(bi, 1);
+          this.spawnSpark(b.x, b.y, '#ffd447', 4);
+          wall.hp -= 1;
+          wall.hitFlashFrames = 5;
+          if (wall.hp <= 0) break;
+        }
+      }
+
+      if (wall.hp > 0) {
+        const wallDmg = this.computeBaseBlastDamage() * 0.45;
+        for (let ei = this.enemies.length - 1; ei >= 0; ei--) {
+          const e = this.enemies[ei];
+          if (!e) continue;
+          const rx = e.x - wall.x;
+          const ry = e.y - wall.y;
+          const lx = rx * cosA - ry * sinA;
+          const ly = rx * sinA + ry * cosA;
+          if (Math.abs(lx) <= halfW + e.radius && Math.abs(ly) <= halfT + e.radius) {
+            const pushSign = ly >= 0 ? 1 : -1;
+            const nx = -Math.sin(wall.angle) * pushSign;
+            const ny = Math.cos(wall.angle) * pushSign;
+            e.x += nx * 16;
+            e.y += ny * 16;
+            this.damageEnemy(e, wallDmg, 'mid', wall.x, wall.y, 0);
+            ei = Math.min(ei, this.enemies.length);
+            wall.hp -= 1;
+            wall.hitFlashFrames = 5;
+            if (this.phase !== 'PLAYING' || wall.hp <= 0) break;
+          }
+        }
+      }
+
+      if (wall.hp <= 0) {
+        this.goldWalls.splice(wi, 1);
+        this.spawnSpark(wall.x, wall.y, '#ffd447', 7);
+      }
+      if (this.phase !== 'PLAYING') return;
+    }
+
+    // 2. Pending Rockets & Orbital Laser (马特拉)
+    for (let ri = this.pendingRockets.length - 1; ri >= 0; ri--) {
+      const r = this.pendingRockets[ri];
+      r.delayFrames -= 1;
+      if (r.delayFrames <= 0) {
+        this.pendingRockets.splice(ri, 1);
+        const col = r.isLaser ? '#48e5ff' : '#8bf0ff';
+        this.spawnShockwave(r.x, r.y, r.radius, col, r.isLaser ? 4.5 : 3, r.isLaser ? 18 : 13);
+        this.spawnExplosion(r.x, r.y, col, r.isLaser ? 1.35 : 0.85);
+        if (r.isLaser) {
+          this.spawnHeavenStrike(r.x, r.y, 44, '#48e5ff');
+          this.audio.playBurstMid();
+        }
+        for (let bi = this.bullets.length - 1; bi >= 0; bi--) {
+          const b = this.bullets[bi];
+          if (b && dist(r.x, r.y, b.x, b.y) <= r.radius + b.radius) {
+            this.bullets.splice(bi, 1);
+            this.spawnSpark(b.x, b.y, '#48e5ff', 3);
+          }
+        }
+        for (let ei = this.enemies.length - 1; ei >= 0; ei--) {
+          const e = this.enemies[ei];
+          if (e && dist(r.x, r.y, e.x, e.y) <= r.radius + e.radius) {
+            this.damageEnemy(e, r.damage, r.isLaser ? 'golden' : 'mid', r.x, r.y, 0);
+            ei = Math.min(ei, this.enemies.length);
+          }
+        }
+        if (
+          this.phase === 'PLAYING' &&
+          this.boss.active &&
+          dist(r.x, r.y, this.boss.x, this.boss.y) <= r.radius + this.boss.radius
+        ) {
+          this.damageBoss(r.damage, r.isLaser ? 'golden' : 'mid', r.x, r.y);
+        }
+        if (this.phase !== 'PLAYING') return;
+        ri = Math.min(ri, this.pendingRockets.length);
+      }
+    }
+
+    // 3. Orbiting Mahjong Wind Tiles (發财君)
+    for (const [key, left] of this.orbitTileHitCooldown.entries()) {
+      const next = left - FIXED_DT;
+      if (next <= 0) this.orbitTileHitCooldown.delete(key);
+      else this.orbitTileHitCooldown.set(key, next);
+    }
+    this.heroOrbitAngle += FIXED_DT * 2.9;
+    if (hero.id === 'facai') {
+      const tileDmg = this.computeBaseBlastDamage() * 0.35;
+      for (let k = 0; k < 4; k++) {
+        const ang = this.heroOrbitAngle + (k * Math.PI) / 2;
+        const tileX = p.x + Math.cos(ang) * 52;
+        const tileY = p.y + Math.sin(ang) * 52;
+        for (let ei = this.enemies.length - 1; ei >= 0; ei--) {
+          const e = this.enemies[ei];
+          if (!e) continue;
+          if ((this.orbitTileHitCooldown.get(e.id) ?? 0) > 0) continue;
+          if (dist(tileX, tileY, e.x, e.y) <= e.radius + 14) {
+            this.orbitTileHitCooldown.set(e.id, 0.45);
+            this.damageEnemy(e, tileDmg, 'mid', tileX, tileY, 0);
+            ei = Math.min(ei, this.enemies.length);
+            if (this.phase !== 'PLAYING') return;
+          }
+        }
+        if (
+          this.boss.active &&
+          (this.orbitTileHitCooldown.get(-1) ?? 0) <= 0 &&
+          dist(tileX, tileY, this.boss.x, this.boss.y) <= this.boss.radius + 14
+        ) {
+          this.orbitTileHitCooldown.set(-1, 0.6);
+          this.damageBoss(tileDmg, 'mid', tileX, tileY);
+          if (this.phase !== 'PLAYING') return;
+        }
+      }
+    }
+
+    // 4. Onsen Slow Aura (卡皮不拉)
+    if (hero.id === 'kapibula' && p.charging) {
+      const auraR = this.getCurrentRingRadius();
+      for (const e of this.enemies) {
+        if (e && dist(p.x, p.y, e.x, e.y) <= auraR + e.radius) {
+          e.slowFrames = Math.max(e.slowFrames ?? 0, 12);
+        }
+      }
     }
   }
 
@@ -3128,10 +3500,12 @@ export class GameEngine {
       const e = this.enemies[i];
       if (!e) continue;
       if (e.hitFlashFrames > 0) e.hitFlashFrames -= 1;
+      if ((e.slowFrames ?? 0) > 0) e.slowFrames = (e.slowFrames ?? 0) - 1;
       if ((e.attackPoseFrames ?? 0) > 0) {
         e.attackPoseFrames = (e.attackPoseFrames ?? 0) - 1;
       }
 
+      const slowMult = (e.slowFrames ?? 0) > 0 ? 0.68 : 1;
       const target = this.getAggroTarget(e.x, e.y);
       const dx = target.x - e.x;
       const dy = target.y - e.y;
@@ -3140,8 +3514,8 @@ export class GameEngine {
 
       if (e.dashingFrames > 0) {
         e.dashingFrames -= 1;
-        e.x += e.dashVx * FIXED_DT;
-        e.y += e.dashVy * FIXED_DT;
+        e.x += e.dashVx * FIXED_DT * slowMult;
+        e.y += e.dashVy * FIXED_DT * slowMult;
         if (Math.abs(e.dashVx) > 5) {
           e.facing = e.dashVx >= 0 ? 1 : -1;
         }
@@ -3184,8 +3558,8 @@ export class GameEngine {
           const desiredDist = e.archetype === 'feather' ? 195 : 155;
           const moveDir = d > desiredDist ? 1 : d < desiredDist - 40 ? -0.6 : 0;
           const strafe = e.id % 2 === 0 ? 1 : -1;
-          const vx = ((dx / d) * moveDir - (dy / d) * 0.45 * strafe) * e.speed;
-          const vy = ((dy / d) * moveDir + (dx / d) * 0.45 * strafe) * e.speed;
+          const vx = ((dx / d) * moveDir - (dy / d) * 0.45 * strafe) * e.speed * slowMult;
+          const vy = ((dy / d) * moveDir + (dx / d) * 0.45 * strafe) * e.speed * slowMult;
           e.x += vx * FIXED_DT;
           e.y += vy * FIXED_DT;
           if (Math.abs(vx) > 4) {
@@ -3199,8 +3573,8 @@ export class GameEngine {
             e.telegraphAngle = angleToTarget;
           }
         } else if (e.archetype === 'bolt') {
-          e.x += (dx / d) * e.speed * FIXED_DT;
-          e.y += (dy / d) * e.speed * FIXED_DT;
+          e.x += (dx / d) * e.speed * FIXED_DT * slowMult;
+          e.y += (dy / d) * e.speed * FIXED_DT * slowMult;
           if (Math.abs(dx) > 4) {
             e.facing = dx >= 0 ? 1 : -1;
           }
@@ -3212,8 +3586,8 @@ export class GameEngine {
           }
         } else {
           // moth & iron march directly
-          e.x += (dx / d) * e.speed * FIXED_DT;
-          e.y += (dy / d) * e.speed * FIXED_DT;
+          e.x += (dx / d) * e.speed * FIXED_DT * slowMult;
+          e.y += (dy / d) * e.speed * FIXED_DT * slowMult;
           if (Math.abs(dx) > 4) {
             e.facing = dx >= 0 ? 1 : -1;
           }
@@ -3536,6 +3910,8 @@ export class GameEngine {
     y: number,
     damageOverride?: number,
     targetMode: 'nearest' | 'priority_boss_elite' = 'nearest',
+    kind: 'needle' | 'tangerine' | 'glitch' = 'needle',
+    color?: string,
   ): void {
     const rank = this.skillRank('bullet_needle');
     if (rank <= 0 && damageOverride === undefined) return;
@@ -3585,6 +3961,8 @@ export class GameEngine {
       vy: Math.sin(ang) * 370,
       damage: damageOverride ?? 9 + rank * 5,
       lifeFrames: 75,
+      kind,
+      color,
     });
   }
 
@@ -4192,7 +4570,8 @@ export class GameEngine {
       (1 +
         this.skillRank('stone_magnet') * 0.25 +
         this.metaLevel('jiyuan') * 0.15 +
-        gear.yieldPct) *
+        gear.yieldPct +
+        this.getSelectedHero().stoneDropBonus) *
       biomeCfg.rewardMult;
     let totalStones = Math.max(
       4,

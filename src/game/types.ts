@@ -7,6 +7,7 @@ import type {
 } from '../config/artifacts';
 import type { BiomeId } from '../config/biomes';
 import type { EvolutionStage } from '../config/evolution';
+import type { HeroId } from '../config/heroes';
 import type {
   AnvilStrikeOutcomeType,
   ArtifactVariantId,
@@ -69,6 +70,7 @@ export interface SaveData {
   chapter1Cleared: boolean;
   endlessUnlocked: boolean;
   selectedBiome: BiomeId;
+  selectedHero: HeroId;
   clearedBiomes: Partial<Record<BiomeId, boolean>>;
   muted: boolean;
   hapticsEnabled: boolean;
@@ -137,6 +139,7 @@ export interface Enemy {
   lockedByRing: boolean;
   facing?: 1 | -1;
   attackPoseFrames?: number;
+  slowFrames?: number;
 }
 
 export interface BossState {
@@ -183,6 +186,32 @@ export interface HomingNeedle {
   damage: number;
   lifeFrames: number;
   trail?: Array<{ x: number; y: number }>;
+  kind?: 'needle' | 'tangerine' | 'glitch';
+  color?: string;
+}
+
+export interface GoldWallEntity {
+  id: number;
+  x: number;
+  y: number;
+  angle: number;
+  width: number;
+  thickness: number;
+  hp: number;
+  maxHp: number;
+  lifeFrames: number;
+  maxLifeFrames: number;
+  hitFlashFrames: number;
+}
+
+export interface PendingRocketStrike {
+  x: number;
+  y: number;
+  radius: number;
+  damage: number;
+  delayFrames: number;
+  maxDelayFrames: number;
+  isLaser?: boolean;
 }
 
 export interface PickupOrb {

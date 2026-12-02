@@ -1,5 +1,6 @@
 import { computePowerBreakdown, type OwnedArtifact } from '../config/artifacts';
 import { BIOME_MAP, type BiomeId } from '../config/biomes';
+import { getHeroDef } from '../config/heroes';
 import {
   ARTIFACT_VARIANT_MAP,
   FORGE_RELIC_MAP,
@@ -34,6 +35,7 @@ export function createDefaultSave(): SaveData {
     chapter1Cleared: false,
     endlessUnlocked: false,
     selectedBiome: 'land',
+    selectedHero: 'cultivator',
     clearedBiomes: {},
     muted: false,
     hapticsEnabled: true,
@@ -238,6 +240,7 @@ export class SaveManager {
         chapter1Cleared: Boolean(parsed.chapter1Cleared),
         endlessUnlocked: Boolean(parsed.endlessUnlocked),
         selectedBiome,
+        selectedHero: getHeroDef(parsed.selectedHero).id,
         clearedBiomes,
         muted: Boolean(parsed.muted),
         hapticsEnabled: parsed.hapticsEnabled !== undefined ? Boolean(parsed.hapticsEnabled) : true,

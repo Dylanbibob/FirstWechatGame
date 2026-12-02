@@ -215,6 +215,8 @@ export class WorldRenderer {
     }
     if (!isTitle) {
       this.drawGroundHazards(ctx, engine, camX, camY, viewW, viewH, nowSec);
+      this.drawGoldWalls(ctx, engine);
+      this.drawPendingRockets(ctx, engine);
     }
 
     // 5. Shockwaves, slash beams, heaven strikes, chain arcs & ink smoke (behind characters)
@@ -244,6 +246,9 @@ export class WorldRenderer {
 
     // 9. Player Xianxia Cultivator (#035 always clearly visible)
     this.drawPlayer(ctx, engine, nowSec);
+    if (!isTitle) {
+      this.drawFacaiOrbitTiles(ctx, engine);
+    }
 
     // 10. Floating combo / callout text
     this.drawFloatingTexts(ctx, engine);
@@ -602,13 +607,16 @@ export class WorldRenderer {
     nowSec: number,
   ): void {
     const p = engine.player;
+    const hero = engine.getSelectedHero();
+    const stageCfg = engine.getEvolutionConfig();
     const r = engine.getCurrentRingRadius();
     const sweet = engine.getSweetSpotThreshold();
     const isGolden = p.chargeRatio >= sweet;
     const isMid = p.chargeRatio >= TUNING.lightThreshold;
 
-    const ringColor = isGolden ? '#ffd463' : isMid ? '#6ce6c1' : '#c9c2b2';
-    const fillAlpha = isGolden ? 0.14 : isMid ? 0.08 : 0.05;
+    const midColor = hero.ringStyle === 'bagua' ? '#6ce6c1' : hero.primaryColor;
+    const ringColor = isGolden ? '#ffd463' : isMid ? midColor : '#c9c2b2';
+    const fillAlpha = isGolden ? 0.14 : isMid ? 0.09 : 0.05;
 
     ctx.save();
     ctx.translate(p.x, p.y);
@@ -624,14 +632,21 @@ export class WorldRenderer {
     // Outer primary ring
     ctx.strokeStyle = ringColor;
     ctx.lineWidth = isGolden ? 3.2 : 2.2;
+    if (hero.ringStyle === 'gold_wall') {
+      ctx.setLineDash([12, 5]);
+    } else if (hero.ringStyle === 'matrix') {
+      ctx.setLineDash([7, 4]);
+    }
     ctx.beginPath();
     ctx.arc(0, 0, r, 0, Math.PI * 2);
     ctx.stroke();
+    ctx.setLineDash([]);
 
     // Sweet-spot inner reference dashed ring while charging up
     if (!isGolden) {
-      const sweetR =
-        TUNING.minRingRadius + (TUNING.maxRingRadius - TUNING.minRingRadius) * sweet;
+      const maxR =
+        TUNING.maxRingRadius * (1 + stageCfg.ringRadiusPct) * hero.ringRadiusMult;
+      const sweetR = TUNING.minRingRadius + (maxR - TUNING.minRingRadius) * sweet;
       ctx.strokeStyle = 'rgba(255, 212, 99, 0.28)';
       ctx.lineWidth = 1;
       ctx.setLineDash([5, 6]);
@@ -641,18 +656,64 @@ export class WorldRenderer {
       ctx.setLineDash([]);
     }
 
-    // Rotating Eight-Trigram tick ring
+    // Hero-themed rotating tick ring
     ctx.save();
     ctx.rotate(nowSec * (isGolden ? 2.4 : 1.1));
     ctx.strokeStyle = ringColor;
-    ctx.globalAlpha = isGolden ? 0.85 : 0.5;
+    ctx.globalAlpha = isGolden ? 0.85 : 0.55;
     ctx.lineWidth = 1.6;
-    for (let i = 0; i < 8; i++) {
-      const a = (i / 8) * Math.PI * 2;
+    if (hero.ringStyle === 'starlink') {
+      for (let i = 0; i < 4; i++) {
+        const a = (i / 4) * Math.PI * 2;
+        ctx.beginPath();
+        ctx.moveTo(Math.cos(a) * (r - 10), Math.sin(a) * (r - 10));
+        ctx.lineTo(Math.cos(a) * (r + 6), Math.sin(a) * (r + 6));
+        ctx.stroke();
+      }
+      ctx.strokeStyle = hero.accentColor;
       ctx.beginPath();
-      ctx.moveTo(Math.cos(a) * (r - 7), Math.sin(a) * (r - 7));
-      ctx.lineTo(Math.cos(a) * (r + 4), Math.sin(a) * (r + 4));
+      ctx.arc(0, 0, Math.max(12, r * 0.68), 0.2, Math.PI * 0.7);
       ctx.stroke();
+    } else if (hero.ringStyle === 'onsen') {
+      ctx.strokeStyle = hero.accentColor;
+      ctx.beginPath();
+      ctx.arc(0, 0, Math.max(12, r * 0.74), 0, Math.PI * 2);
+      ctx.stroke();
+      for (let i = 0; i < 6; i++) {
+        const a = (i / 6) * Math.PI * 2;
+        ctx.beginPath();
+        ctx.arc(Math.cos(a) * (r - 4), Math.sin(a) * (r - 4), 2.2, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+    } else if (hero.ringStyle === 'mahjong') {
+      for (let i = 0; i < 4; i++) {
+        const a = (i / 4) * Math.PI * 2;
+        const bx = Math.cos(a) * r;
+        const by = Math.sin(a) * r;
+        ctx.save();
+        ctx.translate(bx, by);
+        ctx.rotate(a + Math.PI / 2);
+        ctx.strokeRect(-4, -5.5, 8, 11);
+        ctx.restore();
+      }
+    } else if (hero.ringStyle === 'matrix') {
+      for (let i = 0; i < 12; i++) {
+        const a = (i / 12) * Math.PI * 2;
+        const inner = i % 3 === 0 ? r - 9 : r - 4;
+        ctx.beginPath();
+        ctx.moveTo(Math.cos(a) * inner, Math.sin(a) * inner);
+        ctx.lineTo(Math.cos(a) * (r + 3), Math.sin(a) * (r + 3));
+        ctx.stroke();
+      }
+    } else {
+      const tickCount = hero.ringStyle === 'gold_wall' ? 6 : 8;
+      for (let i = 0; i < tickCount; i++) {
+        const a = (i / tickCount) * Math.PI * 2;
+        ctx.beginPath();
+        ctx.moveTo(Math.cos(a) * (r - 7), Math.sin(a) * (r - 7));
+        ctx.lineTo(Math.cos(a) * (r + 4), Math.sin(a) * (r + 4));
+        ctx.stroke();
+      }
     }
     ctx.restore();
 
@@ -851,10 +912,18 @@ export class WorldRenderer {
       ctx.restore();
     }
 
+    const hero = engine.getSelectedHero();
+    let heroSprite: SpriteEntry | null = null;
+    if (hero.spriteKey) {
+      this.sprites?.ensureHeroLoaded(hero.spriteKey);
+      heroSprite = this.sprites?.get(hero.spriteKey) ?? null;
+    }
     const playerSprite =
-      this.sprites?.get(stageCfg.spriteKey) ?? this.sprites?.get('player');
+      heroSprite ?? this.sprites?.get(stageCfg.spriteKey) ?? this.sprites?.get('player');
     if (playerSprite) {
-      const sz = TUNING.playerRadius * stageCfg.scaleVisual;
+      const sz = heroSprite
+        ? TUNING.playerRadius * 4.4
+        : TUNING.playerRadius * stageCfg.scaleVisual;
       this.drawSpriteFrame(
         ctx,
         playerSprite,
@@ -1419,6 +1488,17 @@ export class WorldRenderer {
       ctx.lineWidth = 1.8;
       const lr = r + 6;
       ctx.strokeRect(-lr, -lr, lr * 2, lr * 2);
+    }
+
+    // Slowed status indicator (Kapibula / Ma Nong Jun)
+    if ((e.slowFrames ?? 0) > 0) {
+      ctx.strokeStyle = '#6cf7c5';
+      ctx.lineWidth = 1.6;
+      ctx.setLineDash([4, 4]);
+      ctx.beginPath();
+      ctx.arc(0, 0, r + 5.5, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
     }
 
     // Small HP bar if damaged
@@ -2095,6 +2175,93 @@ export class WorldRenderer {
     }
   }
 
+  private drawGoldWalls(ctx: CanvasRenderingContext2D, engine: GameEngine): void {
+    for (const wall of engine.goldWalls) {
+      const alpha = Math.min(1, wall.lifeFrames / 30);
+      ctx.save();
+      ctx.translate(wall.x, wall.y);
+      ctx.rotate(wall.angle);
+      ctx.globalAlpha = alpha;
+      const hw = wall.width / 2;
+      const ht = wall.thickness / 2;
+      ctx.fillStyle = wall.hitFlashFrames > 0 ? '#ffffff' : '#f2b938';
+      ctx.strokeStyle = '#6b3e06';
+      ctx.lineWidth = 2;
+      ctx.fillRect(-hw, -ht, wall.width, wall.thickness);
+      ctx.strokeRect(-hw, -ht, wall.width, wall.thickness);
+      // Brick joints
+      ctx.strokeStyle = '#995c0f';
+      ctx.lineWidth = 1.2;
+      for (let bx = -hw + 14; bx < hw; bx += 14) {
+        ctx.beginPath();
+        ctx.moveTo(bx, -ht);
+        ctx.lineTo(bx, ht);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+  }
+
+  private drawPendingRockets(ctx: CanvasRenderingContext2D, engine: GameEngine): void {
+    for (const r of engine.pendingRockets) {
+      const progress = 1 - Math.max(0, r.delayFrames) / Math.max(1, r.maxDelayFrames);
+      ctx.save();
+      ctx.translate(r.x, r.y);
+      ctx.strokeStyle = r.isLaser ? '#48e5ff' : '#8bf0ff';
+      ctx.fillStyle = r.isLaser ? 'rgba(72, 229, 255, 0.16)' : 'rgba(139, 240, 255, 0.12)';
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      ctx.arc(0, 0, r.radius, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      // Shrinking lock ring
+      const innerR = Math.max(4, r.radius * (1 - progress * 0.85));
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.arc(0, 0, innerR, 0, Math.PI * 2);
+      ctx.stroke();
+
+      // Descending rocket/beam silhouette above target
+      const dropY = -Math.max(0, 1 - progress) * 120;
+      ctx.fillStyle = r.isLaser ? '#48e5ff' : '#e6f7ff';
+      ctx.strokeStyle = '#0b1c26';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(0, dropY - 12);
+      ctx.lineTo(5, dropY + 2);
+      ctx.lineTo(-5, dropY + 2);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+    }
+  }
+
+  private drawFacaiOrbitTiles(ctx: CanvasRenderingContext2D, engine: GameEngine): void {
+    if (engine.getSelectedHero().id !== 'facai') return;
+    const p = engine.player;
+    const winds = ['东', '南', '西', '北'];
+    for (let k = 0; k < 4; k++) {
+      const ang = engine.heroOrbitAngle + (k * Math.PI) / 2;
+      const tx = p.x + Math.cos(ang) * 52;
+      const ty = p.y + Math.sin(ang) * 52;
+      ctx.save();
+      ctx.translate(tx, ty);
+      ctx.fillStyle = '#f8f3e3';
+      ctx.strokeStyle = '#1f7a4c';
+      ctx.lineWidth = 2;
+      ctx.fillRect(-9, -12, 18, 24);
+      ctx.strokeRect(-9, -12, 18, 24);
+      ctx.fillStyle = k === 0 ? '#c92a2a' : '#1b7a4a';
+      ctx.font = 'bold 13px "PingFang SC", "Microsoft YaHei", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(winds[k], 0, 1);
+      ctx.restore();
+    }
+  }
+
   private drawNeedles(ctx: CanvasRenderingContext2D, engine: GameEngine): void {
     const worldAtlas = this.sprites?.getAtlas('world_objects');
     for (const n of engine.needles) {
@@ -2104,7 +2271,12 @@ export class WorldRenderer {
         ctx.lineJoin = 'round';
 
         ctx.globalAlpha = 0.48;
-        ctx.strokeStyle = '#68d5e8';
+        ctx.strokeStyle =
+          n.kind === 'tangerine'
+            ? '#ffa84c'
+            : n.kind === 'glitch'
+              ? '#3cff7e'
+              : '#68d5e8';
         ctx.lineWidth = 3.2;
         ctx.beginPath();
         ctx.moveTo(n.trail[0].x, n.trail[0].y);
@@ -2115,7 +2287,12 @@ export class WorldRenderer {
         ctx.stroke();
 
         ctx.globalAlpha = 0.72;
-        ctx.strokeStyle = '#ffd463';
+        ctx.strokeStyle =
+          n.kind === 'tangerine'
+            ? '#fff1d0'
+            : n.kind === 'glitch'
+              ? '#7af7ff'
+              : '#ffd463';
         ctx.lineWidth = 1.5;
         ctx.beginPath();
         ctx.moveTo(n.trail[0].x, n.trail[0].y);
@@ -2128,7 +2305,36 @@ export class WorldRenderer {
       }
 
       const ang = Math.atan2(n.vy, n.vx);
-      if (worldAtlas) {
+      if (n.kind === 'tangerine') {
+        ctx.save();
+        ctx.translate(n.x, n.y);
+        ctx.fillStyle = '#ff9824';
+        ctx.strokeStyle = '#3d1c00';
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.arc(0, 0, 7, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#49b859';
+        ctx.fillRect(-2, -9, 4, 3);
+        ctx.restore();
+      } else if (n.kind === 'glitch') {
+        ctx.save();
+        ctx.translate(n.x, n.y);
+        ctx.rotate(ang);
+        ctx.fillStyle = '#3cff7e';
+        ctx.strokeStyle = '#072b16';
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.moveTo(9, 0);
+        ctx.lineTo(0, 5);
+        ctx.lineTo(-8, 0);
+        ctx.lineTo(0, -5);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
+      } else if (worldAtlas) {
         drawAtlasIcon(ctx, worldAtlas, WORLD_OBJECT_INDEX.sword, n.x, n.y, 34, {
           rotation: ang,
         });

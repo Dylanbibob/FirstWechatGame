@@ -5,6 +5,7 @@ import { GameEngine } from './engine';
 import { WorldRenderer } from './renderer';
 import { SpriteBank } from './sprites';
 import { SaveManager } from './storage';
+import { getHeroDef } from '../config/heroes';
 import { UiRenderer } from './uiRenderer';
 
 export class GameApp {
@@ -29,7 +30,11 @@ export class GameApp {
     this.ctx = ctx;
 
     const saveManager = new SaveManager(platform);
-    this.spriteBank.preload(platform, saveManager.getData().selectedBiome);
+    this.spriteBank.preload(
+      platform,
+      saveManager.getData().selectedBiome,
+      getHeroDef(saveManager.getData().selectedHero).spriteKey,
+    );
     this.worldRenderer = new WorldRenderer(this.spriteBank);
     this.uiRenderer = new UiRenderer(this.spriteBank);
 

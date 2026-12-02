@@ -1,0 +1,68 @@
+{
+  "manifestVersion": "1.0",
+  "pack": "heroes-v1",
+  "styleSpec": {
+    "proportions": "2-head-tall chibi arcade silhouette matching player.png",
+    "outline": "bold dark ink cel-shaded outlines",
+    "cellSize": "128x128",
+    "stripSize": "512x128 (4 frames: 0 idle, 1 move, 2 charge, 3 burst)",
+    "quantization": "PNG-8 FASTOCTREE 160 colors with full alpha"
+  },
+  "assets": [
+    {
+      "heroId": "teyoupu",
+      "title": "特有谱 · 砌墙大亨",
+      "path": "public/assets/sprites/hero-teyoupu.png",
+      "rawPath": "assets-raw/heroes/hero-teyoupu-raw.png",
+      "source": "image-generator",
+      "chromaKey": "#00FF00",
+      "dimensions": "512x128",
+      "bytes": 17289,
+      "qaPassed": true
+    },
+    {
+      "heroId": "matela",
+      "title": "马特拉 · 星舰狂人",
+      "path": "public/assets/sprites/hero-matela.png",
+      "rawPath": "assets-raw/heroes/hero-matela-raw.png",
+      "source": "image-generator",
+      "chromaKey": "#00FF00",
+      "dimensions": "512x128",
+      "bytes": 15731,
+      "qaPassed": true
+    },
+    {
+      "heroId": "kapibula",
+      "title": "卡皮不拉 · 情绪稳定大师",
+      "path": "public/assets/sprites/hero-kapibula.png",
+      "rawPath": "assets-raw/heroes/hero-kapibula-raw.png",
+      "source": "image-generator",
+      "chromaKey": "#00FF00",
+      "dimensions": "512x128",
+      "bytes": 14966,
+      "qaPassed": true
+    },
+    {
+      "heroId": "facai",
+      "title": "發财君 · 国粹麻将仙",
+      "path": "public/assets/sprites/hero-facai.png",
+      "rawPath": "assets-raw/heroes/hero-facai-raw.png",
+      "source": "image-generator",
+      "chromaKey": "#FF00FF",
+      "dimensions": "512x128",
+      "bytes": 18898,
+      "qaPassed": true
+    },
+    {
+      "heroId": "manong",
+      "title": "码农君 · Bug召唤师",
+      "path": "public/assets/sprites/hero-manong.png",
+      "rawPath": "assets-raw/heroes/hero-manong-raw.png",
+      "source": "image-generator",
+      "chromaKey": "#FF00FF",
+      "dimensions": "512x128",
+      "bytes": 15468,
+      "qaPassed": true
+    }
+  ]
+}

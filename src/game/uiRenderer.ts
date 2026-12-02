@@ -1,6 +1,7 @@
 import { SECT_RIVALS, computePowerBreakdown } from '../config/artifacts';
 import { BIOME_MAP } from '../config/biomes';
 import { EVOLUTION_MAP } from '../config/evolution';
+import { HERO_DEFS, type HeroDef } from '../config/heroes';
 import { META_UPGRADES, getMetaUpgradeCost } from '../config/metaUpgrades';
 import { TUNING } from '../config/params';
 import { SKILL_MAP, SKILL_RARITY_META } from '../config/skills';
@@ -20,6 +21,7 @@ import type { AnvilSessionState, GroundHazard, Rect, UiButtonHitbox } from './ty
 
 type EngineUiExt = GameEngine & {
   guideModalOpen?: boolean;
+  heroModalOpen?: boolean;
   tutorialPraiseText?: string;
   tutorialPraiseTimer?: number;
   seenBankedSkillTip?: boolean;
@@ -57,12 +59,13 @@ export class UiRenderer {
     this.hitboxes = [];
     const ext = engine as EngineUiExt;
     const guideOpen = Boolean(ext.guideModalOpen);
+    const heroOpen = Boolean(ext.heroModalOpen);
     const anvilOpen = engine.phase === 'FORGE' && Boolean(ext.anvilSession);
     const realAddBtn: ButtonAddFn = (id, rect, label, opts) =>
       this.addButton(ctx, engine, id, rect, label, opts);
     const noopAddBtn: ButtonAddFn = () => {};
 
-    this.suppressButtons = guideOpen;
+    this.suppressButtons = guideOpen || heroOpen;
 
     if (engine.phase === 'TITLE_PLAYABLE') {
       this.drawTitleUi(ctx, engine);
@@ -85,24 +88,26 @@ export class UiRenderer {
       this.forgeUi.drawForgePage(
         ctx,
         engine,
-        anvilOpen || guideOpen ? noopAddBtn : realAddBtn,
+        anvilOpen || guideOpen || heroOpen ? noopAddBtn : realAddBtn,
       );
       if (anvilOpen) {
         (this.forgeUi as ForgeUiExt).drawAnvilOverlay?.(
           ctx,
           engine,
-          guideOpen ? noopAddBtn : realAddBtn,
+          guideOpen || heroOpen ? noopAddBtn : realAddBtn,
         );
       }
     } else if (engine.phase === 'CODEX') {
-      this.forgeUi.drawCodexPage(ctx, engine, guideOpen ? noopAddBtn : realAddBtn);
+      this.forgeUi.drawCodexPage(ctx, engine, guideOpen || heroOpen ? noopAddBtn : realAddBtn);
     } else if (engine.phase === 'LEADERBOARD') {
       this.drawLeaderboard(ctx, engine);
     }
 
     this.suppressButtons = false;
 
-    if (guideOpen) {
+    if (heroOpen) {
+      this.drawHeroSelectModal(ctx, engine);
+    } else if (guideOpen) {
       this.drawGuideModal(ctx, engine);
     }
 
@@ -304,9 +309,23 @@ export class UiRenderer {
       Math.max(180, width - 44),
     );
 
-    // Guide (?), Sound & Haptic quick toggles kept cleanly below BOTH subtitle and WeChat capsule
+    // Hero selector pill + Guide (?), Sound & Haptic quick toggles kept cleanly below BOTH subtitle and WeChat capsule
     const toggleY = Math.max(safeTop + 76, capsuleBottom + 8);
     const toggleX = Math.max(18, width - 152);
+    const activeHero = engine.getSelectedHero();
+    this.addButton(
+      ctx,
+      engine,
+      'open_heroes',
+      { x: 18, y: toggleY, w: Math.min(188, Math.max(120, toggleX - 28)), h: 38 },
+      `角色 · ${activeHero.name}`,
+      {
+        fontSize: 13,
+        fill: 'rgba(20, 22, 29, 0.92)',
+        stroke: activeHero.primaryColor,
+        textColor: activeHero.primaryColor,
+      },
+    );
     this.addButton(
       ctx,
       engine,
@@ -1661,6 +1680,138 @@ export class UiRenderer {
       'close_guide',
       { x: card.x + 28, y: card.y + card.h - 58, w: card.w - 56, h: 48 },
       '明白！开始破阵',
+      {
+        fontSize: 16,
+        fill: '#2e4637',
+        stroke: '#6ce6c1',
+        textColor: '#e8fff7',
+      },
+    );
+  }
+
+  private drawHeroSelectModal(ctx: CanvasRenderingContext2D, engine: GameEngine): void {
+    const { width, height, safeTop, safeBottom } = engine.viewport;
+    const activeHero = engine.getSelectedHero();
+
+    for (const h of HERO_DEFS) {
+      if (h.spriteKey) {
+        this.sprites?.ensureHeroLoaded(h.spriteKey);
+      }
+    }
+
+    ctx.fillStyle = 'rgba(6, 7, 11, 0.88)';
+    ctx.fillRect(0, 0, width, height);
+
+    const cardW = Math.min(368, width - 24);
+    const maxCardH = Math.max(430, height - safeTop - safeBottom - 20);
+    const cardH = Math.min(568, maxCardH);
+    const cardX = (width - cardW) / 2;
+    const cardY = Math.max(safeTop + 10, (height - cardH) / 2);
+    const card: Rect = { x: cardX, y: cardY, w: cardW, h: cardH };
+    drawRoundRect(ctx, card, 16, '#15171c', '#ffd463', 2);
+
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = '#ffd463';
+    ctx.font = 'bold 21px serif';
+    ctx.fillText('灵阵角色 · 择将破煞', width / 2, card.y + 28);
+
+    const pad = 12;
+    const gap = 8;
+    const cols = 2;
+    const rows = 3;
+    const gridTop = card.y + 50;
+    const detailH = 92;
+    const footerH = 62;
+    const gridH = card.h - 50 - detailH - footerH - 12;
+    const cellW = Math.floor((card.w - pad * 2 - gap) / cols);
+    const cellH = Math.floor((gridH - gap * (rows - 1)) / rows);
+
+    HERO_DEFS.forEach((hero: HeroDef, idx: number) => {
+      const col = idx % cols;
+      const row = Math.floor(idx / cols);
+      const rx = card.x + pad + col * (cellW + gap);
+      const ry = gridTop + row * (cellH + gap);
+      const rect: Rect = { x: rx, y: ry, w: cellW, h: cellH };
+      const selected = hero.id === activeHero.id;
+
+      this.addButton(ctx, engine, `select_hero_${hero.id}`, rect, '', {
+        fill: selected ? 'rgba(34, 42, 46, 0.96)' : '#1c1f27',
+        stroke: selected ? hero.primaryColor : 'rgba(216, 179, 102, 0.3)',
+      });
+
+      const spriteKey = hero.spriteKey ?? 'player';
+      const entry = this.sprites?.get(spriteKey) ?? null;
+      const thumbSize = Math.min(52, cellH - 12);
+      const thumbX = rx + 6 + thumbSize / 2;
+      const thumbY = ry + cellH / 2;
+
+      if (entry) {
+        ctx.save();
+        ctx.drawImage(
+          entry.image as unknown as CanvasImageSource,
+          0,
+          0,
+          entry.frameWidth,
+          entry.frameHeight,
+          thumbX - thumbSize / 2,
+          thumbY - thumbSize / 2,
+          thumbSize,
+          thumbSize,
+        );
+        ctx.restore();
+      } else {
+        ctx.fillStyle = hero.primaryColor;
+        ctx.beginPath();
+        ctx.arc(thumbX, thumbY, 16, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      const tx = rx + thumbSize + 10;
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = selected ? hero.primaryColor : '#f7f1e3';
+      ctx.font = 'bold 14px "PingFang SC", "Microsoft YaHei", sans-serif';
+      ctx.fillText(hero.name, tx, ry + cellH * 0.36, cellW - thumbSize - 14);
+
+      ctx.fillStyle = selected ? '#ffd463' : '#a9b4c4';
+      ctx.font = '13px "PingFang SC", "Microsoft YaHei", sans-serif';
+      ctx.fillText(hero.title, tx, ry + cellH * 0.68, cellW - thumbSize - 14);
+    });
+
+    const detailY = gridTop + gridH + 6;
+    const detailRect: Rect = { x: card.x + pad, y: detailY, w: card.w - pad * 2, h: detailH };
+    drawRoundRect(ctx, detailRect, 10, '#1c1f27', activeHero.primaryColor, 1.4);
+
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = activeHero.primaryColor;
+    ctx.font = 'bold 14px "PingFang SC", "Microsoft YaHei", sans-serif';
+    ctx.fillText(
+      `${activeHero.name} · ${activeHero.title}  [${activeHero.passiveSummary}]`,
+      detailRect.x + 10,
+      detailRect.y + 20,
+      detailRect.w - 20,
+    );
+
+    ctx.fillStyle = '#efe5d0';
+    ctx.font = '13px "PingFang SC", "Microsoft YaHei", sans-serif';
+    this.drawWrappedText(
+      ctx,
+      activeHero.signatureSummary,
+      detailRect.x + 10,
+      detailRect.y + 44,
+      detailRect.w - 20,
+      17,
+      2,
+    );
+
+    this.addButton(
+      ctx,
+      engine,
+      'close_heroes',
+      { x: card.x + 28, y: card.y + card.h - 54, w: card.w - 56, h: 44 },
+      '确定出战',
       {
         fontSize: 16,
         fill: '#2e4637',
