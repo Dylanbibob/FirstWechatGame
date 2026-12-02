@@ -205,32 +205,6 @@ export class UiRenderer {
     }
   }
 
-  private drawModePillBadge(
-    ctx: CanvasRenderingContext2D,
-    x: number,
-    y: number,
-    label = '[试玩A · 自动聚灵]',
-  ): number {
-    ctx.save();
-    ctx.font = 'bold 13px "PingFang SC", "Microsoft YaHei", sans-serif';
-    const w = Math.ceil(ctx.measureText(label).width) + 18;
-    const h = 24;
-    drawRoundRect(
-      ctx,
-      { x, y, w, h },
-      12,
-      'rgba(18, 30, 26, 0.86)',
-      'rgba(108, 230, 193, 0.58)',
-      1.2,
-    );
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillStyle = '#9ef5dd';
-    ctx.fillText(label, x + w / 2, y + h / 2 + 0.5);
-    ctx.restore();
-    return w;
-  }
-
   private drawManualBurstButton(
     ctx: CanvasRenderingContext2D,
     engine: GameEngine,
@@ -326,7 +300,6 @@ export class UiRenderer {
     // Guide (?), Sound & Haptic quick toggles kept cleanly below BOTH subtitle and WeChat capsule
     const toggleY = Math.max(safeTop + 76, capsuleBottom + 8);
     const toggleX = Math.max(18, width - 152);
-    this.drawModePillBadge(ctx, 22, toggleY + 7);
     this.addButton(
       ctx,
       engine,
@@ -527,16 +500,9 @@ export class UiRenderer {
     ctx.fillStyle = engine.pendingLevelUps > 0 ? '#ffd463' : '#59d2b0';
     ctx.fillRect(18, safeTop + 50, barW * Math.min(1, p.xp / Math.max(1, p.xpToNext)), 5);
 
-    // Pause button & Scheme A pill badge placed safely below WeChat capsule
+    // Pause button placed safely below WeChat capsule
     const pauseY = Math.max(safeTop + 8, capsuleBottom + 4);
     const pauseX = width - 64;
-    ctx.save();
-    ctx.font = 'bold 13px "PingFang SC", "Microsoft YaHei", sans-serif';
-    const modePillW = Math.ceil(ctx.measureText('[试玩A · 自动聚灵]').width) + 18;
-    ctx.restore();
-    const modePillX = Math.max(18, pauseX - modePillW - 8);
-    const modePillY = Math.max(safeTop + 56, capsuleBottom + 6);
-    this.drawModePillBadge(ctx, modePillX, modePillY);
 
     // Left row 3+: Evolution Stage tag + Spring status
     const stageCfg = engine.getEvolutionConfig();
@@ -549,7 +515,7 @@ export class UiRenderer {
       `${stageCfg.tag}·${stageCfg.name} · ${stageSub}`,
       18,
       hudExtraY,
-      Math.max(96, modePillX - 24),
+      Math.max(140, capsuleLeft - 24),
     );
 
     if (engine.playerInSpring && engine.phase === 'PLAYING') {
