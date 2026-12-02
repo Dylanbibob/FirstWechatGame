@@ -29,7 +29,8 @@ export class WeChatAdapter implements PlatformAdapter {
 
   private canvas: PlatformCanvas;
   private metrics: ViewportMetrics;
-  private activeTouches = new Set<number>();
+  private activeTouches = new Map<number, { x: number; y: number }>();
+  private forceReleaseTouch: (() => void) | null = null;
   private toastText: string | null = null;
   private toastTimer: ReturnType<typeof setTimeout> | null = null;
 
@@ -141,11 +142,30 @@ export class WeChatAdapter implements PlatformAdapter {
   }
 
   onPointer(handlers: PointerHandlers): void {
-    wx.onTouchStart((ev: { changedTouches?: WxTouch[] }) => {
+    const forceReleaseAll = () => {
+      if (this.activeTouches.size === 0) return;
+      const entries = Array.from(this.activeTouches.entries());
+      this.activeTouches.clear();
+      for (const [id, pos] of entries) {
+        handlers.onEnd(pos.x, pos.y, id);
+      }
+    };
+    this.forceReleaseTouch = forceReleaseAll;
+
+    wx.onTouchStart((ev: { changedTouches?: WxTouch[]; touches?: WxTouch[] }) => {
+      if (Array.isArray(ev.touches) && this.activeTouches.size > 0) {
+        const alive = new Set(ev.touches.map((t) => t.identifier));
+        for (const [id, pos] of Array.from(this.activeTouches.entries())) {
+          if (!alive.has(id)) {
+            this.activeTouches.delete(id);
+            handlers.onEnd(pos.x, pos.y, id);
+          }
+        }
+      }
       const list = ev.changedTouches || [];
       for (let i = 0; i < list.length; i++) {
         const t = list[i];
-        this.activeTouches.add(t.identifier);
+        this.activeTouches.set(t.identifier, { x: t.clientX, y: t.clientY });
         handlers.onStart(t.clientX, t.clientY, t.identifier);
       }
     });
@@ -155,6 +175,7 @@ export class WeChatAdapter implements PlatformAdapter {
       for (let i = 0; i < list.length; i++) {
         const t = list[i];
         if (!this.activeTouches.has(t.identifier)) continue;
+        this.activeTouches.set(t.identifier, { x: t.clientX, y: t.clientY });
         handlers.onMove(t.clientX, t.clientY, t.identifier);
       }
     });
@@ -325,7 +346,10 @@ export class WeChatAdapter implements PlatformAdapter {
 
   onLifecycle(onHide: () => void, onShow: () => void): void {
     try {
-      wx.onHide?.(() => onHide());
+      wx.onHide?.(() => {
+        this.forceReleaseTouch?.();
+        onHide();
+      });
       wx.onShow?.(() => onShow());
     } catch {
       // Ignore

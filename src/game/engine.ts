@@ -1097,6 +1097,17 @@ export class GameEngine {
     }
   }
 
+  resetPointerInput(): void {
+    this.clearPointerInputs();
+    this.chargeStartBuffer = 0;
+    this.releaseBuffer = 0;
+    if (this.player.charging) {
+      this.player.charging = false;
+      this.player.chargeRatio = 0;
+      this.player.overchargeTimer = 0;
+    }
+  }
+
   onPointerEnd(x: number, y: number, pointerId = 0): void {
     const pressedBtn = this.pressedButtonsByPointer.get(pointerId);
     if (pressedBtn !== undefined) {
