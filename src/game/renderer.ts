@@ -16,7 +16,17 @@ import {
   type SpriteBank,
   type SpriteEntry,
 } from './sprites';
-import type { Enemy } from './types';
+import type { Enemy, GroundHazard } from './types';
+
+type EngineWorldExt = GameEngine & {
+  groundHazards?: GroundHazard[];
+  qiVeinAnchorX?: number;
+  qiVeinAnchorY?: number;
+  qiVeinDepleted?: boolean;
+  qiVeinBoostTimer?: number;
+  bulletSlowTimer?: number;
+  dragonStrideReady?: boolean;
+};
 
 const BAGUA_TRIGRAMS = ['☰', '☱', '☲', '☳', '☴', '☵', '☶', '☷'];
 
@@ -187,6 +197,7 @@ export class WorldRenderer {
       this.drawWorldProps(ctx, engine, camX, camY, viewW, viewH);
       this.drawWorldEvents(ctx, engine, camX, camY, viewW, viewH, nowSec);
       this.drawTribulationAltar(ctx, engine, nowSec);
+      this.drawQiVeinZone(ctx, engine, camX, camY, viewW, viewH);
     }
 
     // 3. Pickups & Decoys
@@ -198,9 +209,12 @@ export class WorldRenderer {
       this.drawChargeRing(ctx, engine, nowSec);
     }
 
-    // 4b. Tribulation lightning telegraphs & bolts (world space)
+    // 4b. Tribulation lightning telegraphs & ground hazard telegraphs (world space)
     if (engine.tribulation.active && engine.tribulation.strikes.length > 0) {
       this.drawTribulationStrikes(ctx, engine, nowSec);
+    }
+    if (!isTitle) {
+      this.drawGroundHazards(ctx, engine, camX, camY, viewW, viewH, nowSec);
     }
 
     // 5. Shockwaves, slash beams, heaven strikes, chain arcs & ink smoke (behind characters)
@@ -740,6 +754,39 @@ export class WorldRenderer {
       ctx.stroke();
     }
 
+    // Movement buff / Dragon Stride wind-ring aura
+    const ext = engine as EngineWorldExt;
+    const boostActive = (ext.qiVeinBoostTimer ?? 0) > 0;
+    const strideReady = Boolean(ext.dragonStrideReady);
+    if (strideReady || boostActive) {
+      const auraColor = strideReady ? '#ffae52' : '#6ce6c1';
+      const windR = p.radius + (strideReady ? 14 : 11) + Math.sin(nowSec * 9) * 1.4;
+      ctx.save();
+      ctx.rotate(nowSec * (strideReady ? 3.2 : 2.4));
+      ctx.strokeStyle = auraColor;
+      ctx.lineWidth = strideReady ? 2.2 : 1.8;
+      ctx.globalAlpha = strideReady ? 0.88 : 0.72;
+      const arcCount = strideReady ? 3 : 2;
+      for (let i = 0; i < arcCount; i++) {
+        const a0 = (i / arcCount) * Math.PI * 2;
+        ctx.beginPath();
+        ctx.arc(0, 0, windR, a0, a0 + Math.PI * (strideReady ? 0.48 : 0.6));
+        ctx.stroke();
+      }
+      if (strideReady && boostActive) {
+        ctx.strokeStyle = '#6ce6c1';
+        ctx.lineWidth = 1.4;
+        ctx.globalAlpha = 0.65;
+        for (let i = 0; i < 2; i++) {
+          const a0 = i * Math.PI + 0.35;
+          ctx.beginPath();
+          ctx.arc(0, 0, windR - 3.5, a0, a0 + Math.PI * 0.55);
+          ctx.stroke();
+        }
+      }
+      ctx.restore();
+    }
+
     const stageCfg = EVOLUTION_MAP[p.evolutionStage];
 
     // Stage-specific non-shadowBlur silhouette accent aura
@@ -1107,6 +1154,165 @@ export class WorldRenderer {
     }
   }
 
+  private drawQiVeinZone(
+    ctx: CanvasRenderingContext2D,
+    engine: GameEngine,
+    camX: number,
+    camY: number,
+    vw: number,
+    vh: number,
+  ): void {
+    const ext = engine as EngineWorldExt;
+    const ax = ext.qiVeinAnchorX ?? 0;
+    const ay = ext.qiVeinAnchorY ?? 0;
+    if (!ext.qiVeinDepleted || engine.phase !== 'PLAYING' || ax <= 0) return;
+
+    const r = TUNING.qiVeinAnchorRadius;
+    if (!this.isInView(ax, ay, r + 40, camX, camY, vw, vh)) return;
+
+    ctx.save();
+    ctx.translate(ax, ay);
+
+    ctx.fillStyle = 'rgba(84, 58, 96, 0.14)';
+    ctx.beginPath();
+    ctx.arc(0, 0, r, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Faint cracked vein fissures inside the depleted zone
+    ctx.strokeStyle = 'rgba(157, 104, 168, 0.34)';
+    ctx.lineWidth = 1.2;
+    for (let i = 0; i < 6; i++) {
+      const a = (i / 6) * Math.PI * 2 + 0.3;
+      const rMid = r * 0.45;
+      const rEnd = r * 0.88;
+      ctx.beginPath();
+      ctx.moveTo(Math.cos(a) * 14, Math.sin(a) * 14);
+      ctx.lineTo(Math.cos(a + 0.12) * rMid, Math.sin(a + 0.12) * rMid);
+      ctx.lineTo(Math.cos(a - 0.08) * rEnd, Math.sin(a - 0.08) * rEnd);
+      ctx.stroke();
+    }
+
+    ctx.strokeStyle = '#9d68a8';
+    ctx.globalAlpha = 0.78;
+    ctx.lineWidth = 1.8;
+    ctx.setLineDash([8, 6]);
+    ctx.beginPath();
+    ctx.arc(0, 0, r, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    ctx.font = 'bold 13px "PingFang SC", "Microsoft YaHei", sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.globalAlpha = 0.85;
+    ctx.fillStyle = '#0c0b0f';
+    ctx.fillText('灵脉枯竭·移步', 1, -r - 13);
+    ctx.fillStyle = '#c496d1';
+    ctx.fillText('灵脉枯竭·移步', 0, -r - 14);
+
+    ctx.restore();
+  }
+
+  private drawGroundHazards(
+    ctx: CanvasRenderingContext2D,
+    engine: GameEngine,
+    camX: number,
+    camY: number,
+    vw: number,
+    vh: number,
+    nowSec: number,
+  ): void {
+    const hazards = (engine as EngineWorldExt).groundHazards;
+    if (!hazards || hazards.length === 0) return;
+
+    const maxFlash = Math.max(1, TUNING.hazardFlashFrames);
+    for (const hz of hazards) {
+      if (!this.isInView(hz.x, hz.y, hz.radius + 240, camX, camY, vw, vh)) continue;
+      ctx.save();
+      ctx.translate(hz.x, hz.y);
+      if (hz.flashFrames > 0) {
+        const a = Math.max(0, Math.min(1, hz.flashFrames / maxFlash));
+        ctx.globalAlpha = a;
+
+        ctx.fillStyle = 'rgba(255, 77, 109, 0.32)';
+        ctx.beginPath();
+        ctx.arc(0, 0, hz.radius, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.strokeStyle = '#ff4d6d';
+        ctx.lineWidth = 2.6;
+        ctx.beginPath();
+        ctx.arc(0, 0, hz.radius, 0, Math.PI * 2);
+        ctx.stroke();
+
+        ctx.strokeStyle = '#ff4d6d';
+        ctx.lineWidth = 14;
+        ctx.beginPath();
+        ctx.moveTo(0, -240);
+        ctx.lineTo(0, 0);
+        ctx.stroke();
+
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 4.5;
+        ctx.beginPath();
+        ctx.moveTo(4, -240);
+        ctx.lineTo(-4, -155);
+        ctx.lineTo(3, -80);
+        ctx.lineTo(0, 0);
+        ctx.stroke();
+      } else if (hz.warnFrames > 0) {
+        const prog = Math.max(0, Math.min(1, 1 - hz.warnFrames / Math.max(1, hz.maxWarnFrames)));
+        const urgent = hz.warnFrames < 18;
+
+        ctx.fillStyle = 'rgba(220, 38, 68, 0.2)';
+        ctx.beginPath();
+        ctx.arc(0, 0, hz.radius, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Filling countdown inner circle
+        const fillR = Math.max(3, prog * hz.radius);
+        ctx.fillStyle = urgent ? 'rgba(255, 77, 109, 0.24)' : 'rgba(220, 38, 68, 0.16)';
+        ctx.beginPath();
+        ctx.arc(0, 0, fillR, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(255, 77, 109, 0.86)';
+        ctx.lineWidth = 1.6;
+        ctx.stroke();
+
+        // Dashed crimson outer rim
+        ctx.strokeStyle = '#ff4d6d';
+        ctx.lineWidth = urgent ? 2.6 : 2.0;
+        ctx.setLineDash([7, 5]);
+        ctx.beginPath();
+        ctx.arc(0, 0, hz.radius, -nowSec * 1.6, -nowSec * 1.6 + Math.PI * 2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        // Bold crisp X marker at center (unmistakable from golden tribulation & bullets)
+        const arm = 7.5;
+        ctx.lineCap = 'round';
+        ctx.strokeStyle = '#0c0b0f';
+        ctx.lineWidth = 4.6;
+        ctx.beginPath();
+        ctx.moveTo(-arm, -arm);
+        ctx.lineTo(arm, arm);
+        ctx.moveTo(arm, -arm);
+        ctx.lineTo(-arm, arm);
+        ctx.stroke();
+
+        ctx.strokeStyle = urgent ? '#ffffff' : '#ff4d6d';
+        ctx.lineWidth = 2.4;
+        ctx.beginPath();
+        ctx.moveTo(-arm, -arm);
+        ctx.lineTo(arm, arm);
+        ctx.moveTo(arm, -arm);
+        ctx.lineTo(-arm, arm);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+  }
+
   private drawEnemy(
     ctx: CanvasRenderingContext2D,
     engine: GameEngine,
@@ -1277,6 +1483,28 @@ export class WorldRenderer {
     }
     ctx.restore();
 
+    // Phase 2 counter-rotating crimson rage halo
+    if (b.phase2) {
+      ctx.save();
+      ctx.rotate(-nowSec * (b.weakFrames > 0 ? 0.5 : 2.1));
+      ctx.strokeStyle = '#ff5c8a';
+      ctx.globalAlpha = 0.85;
+      ctx.lineWidth = 2.3;
+      ctx.setLineDash([10, 6]);
+      ctx.beginPath();
+      ctx.arc(0, 0, b.radius + 15, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      for (let i = 0; i < 8; i++) {
+        const a = (i / 8) * Math.PI * 2;
+        ctx.beginPath();
+        ctx.moveTo(Math.cos(a) * (b.radius + 15), Math.sin(a) * (b.radius + 15));
+        ctx.lineTo(Math.cos(a) * (b.radius + 22), Math.sin(a) * (b.radius + 22));
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
     const bossSprite = this.sprites?.get('boss_xuanming');
     if (bossSprite) {
       const sz = b.radius * 3.55;
@@ -1302,7 +1530,7 @@ export class WorldRenderer {
     } else {
       // Boss procedural fallback
       ctx.fillStyle = b.hitFlashFrames > 0 ? '#ffffff' : b.weakFrames > 0 ? '#4d3a1a' : '#2a1536';
-      ctx.strokeStyle = b.weakFrames > 0 ? '#ffd463' : '#eb6ad2';
+      ctx.strokeStyle = b.weakFrames > 0 ? '#ffd463' : b.phase2 ? '#ff5c8a' : '#eb6ad2';
       ctx.lineWidth = 3;
       ctx.beginPath();
       for (let i = 0; i < 8; i++) {
@@ -1322,6 +1550,14 @@ export class WorldRenderer {
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.fillText(b.weakFrames > 0 ? '破' : '魔', 0, 1);
+    }
+
+    if (b.phase2) {
+      ctx.strokeStyle = 'rgba(255, 92, 138, 0.72)';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(0, 0, b.radius + (b.weakFrames > 0 ? 7.5 : 4.5), 0, Math.PI * 2);
+      ctx.stroke();
     }
 
     if (b.lockedByRing) {
@@ -1555,22 +1791,30 @@ export class WorldRenderer {
     const barW = Math.min(260, engine.viewport.width - 70);
     const barX = (engine.viewport.width - barW) / 2;
     const barY = engine.viewport.safeTop + 58;
+    const phaseTag = b.phase2 ? ' · 二阶狂化' : '';
 
-    ctx.fillStyle = '#f2dfba';
+    ctx.fillStyle = b.weakFrames > 0 ? '#ffd463' : b.phase2 ? '#ff8aa8' : '#f2dfba';
     ctx.font = 'bold 13px "PingFang SC", "Microsoft YaHei", sans-serif';
     ctx.textAlign = 'center';
     ctx.fillText(
       b.weakFrames > 0
-        ? `${BOSS_CONFIG.name} · 破防虚弱!`
-        : `${BOSS_CONFIG.title} · ${BOSS_CONFIG.name}`,
+        ? `${BOSS_CONFIG.name}${phaseTag} · 破防虚弱!`
+        : `${BOSS_CONFIG.title} · ${BOSS_CONFIG.name}${phaseTag}`,
       engine.viewport.width / 2,
       barY - 6,
     );
 
     ctx.fillStyle = 'rgba(0, 0, 0, 0.72)';
     ctx.fillRect(barX, barY, barW, 8);
-    ctx.fillStyle = '#e04f62';
+    ctx.fillStyle = b.phase2 ? '#ff5c8a' : '#e04f62';
     ctx.fillRect(barX, barY, barW * Math.max(0, b.hp / b.maxHp), 8);
+
+    // 50% vertical phase-threshold notch on the Boss HP bar
+    const notchX = Math.round(barX + barW * BOSS_CONFIG.phase2Threshold);
+    ctx.fillStyle = '#0c0b0f';
+    ctx.fillRect(notchX - 1.5, barY - 1, 3, 10);
+    ctx.fillStyle = b.phase2 ? '#ff5c8a' : '#ffd463';
+    ctx.fillRect(notchX - 0.5, barY - 1, 1.5, 10);
 
     ctx.fillStyle = 'rgba(0, 0, 0, 0.65)';
     ctx.fillRect(barX, barY + 10, barW, 4);
@@ -1780,6 +2024,7 @@ export class WorldRenderer {
     vh: number,
     nowSec: number,
   ): void {
+    const bulletSlowed = ((engine as EngineWorldExt).bulletSlowTimer ?? 0) > 0;
     for (const b of engine.bullets) {
       if (!this.isInView(b.x, b.y, b.radius + 18, camX, camY, vw, vh)) continue;
       const r = b.radius;
@@ -1833,6 +2078,17 @@ export class WorldRenderer {
         ctx.beginPath();
         ctx.arc(0, 0, r * 0.45, 0, Math.PI * 2);
         ctx.fill();
+      }
+
+      if (bulletSlowed) {
+        ctx.fillStyle = 'rgba(126, 243, 255, 0.14)';
+        ctx.strokeStyle = '#7ef3ff';
+        ctx.globalAlpha = 0.86;
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.arc(0, 0, r + 5.5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
       }
 
       ctx.restore();
