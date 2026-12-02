@@ -2,10 +2,10 @@
   "manifestVersion": "1.0",
   "pack": "heroes-v1",
   "styleSpec": {
-    "proportions": "2.3-head modern 2D side-view arcade-brawler caricature (matching reference clip)",
+    "proportions": "2.3-head grounded mature comic-caricature 2D sprite style (reference-style likeness only, zero copied video weapons)",
     "outline": "crisp dark comic ink outlines with sharp 2-tone cel shading",
     "cellSize": "128x128",
-    "stripSize": "512x128 (4 right-facing poses: 0 ready, 1 dash/slash, 2 charge, 3 burst/smash)",
+    "stripSize": "512x128 (4 right-facing poses: 0 ready, 1 move, 2 charge, 3 burst)",
     "quantization": "PNG-8 FASTOCTREE 160 colors with full alpha"
   },
   "assets": [
@@ -15,10 +15,10 @@
       "path": "public/assets/sprites/hero-teyoupu.png",
       "rawPath": "assets-raw/heroes/hero-teyoupu-raw.png",
       "source": "image-generator",
-      "reference": "assets-raw/heroes/ref/ref-trump.png",
+      "reference": "assets-raw/heroes/ref/style-trump-clean.png",
       "chromaKey": "#FF00FF",
       "dimensions": "512x128",
-      "bytes": 13365,
+      "bytes": 16520,
       "qaPassed": true
     },
     {
@@ -27,10 +27,10 @@
       "path": "public/assets/sprites/hero-matela.png",
       "rawPath": "assets-raw/heroes/hero-matela-raw.png",
       "source": "image-generator",
-      "reference": "assets-raw/heroes/ref/ref-musk.png",
+      "reference": "assets-raw/heroes/ref/style-musk-clean.png",
       "chromaKey": "#FF00FF",
       "dimensions": "512x128",
-      "bytes": 14174,
+      "bytes": 12974,
       "qaPassed": true
     },
     {
@@ -39,10 +39,10 @@
       "path": "public/assets/sprites/hero-kapibula.png",
       "rawPath": "assets-raw/heroes/hero-kapibula-raw.png",
       "source": "image-generator",
-      "reference": "assets-raw/heroes/ref/ref-style-board.png",
+      "reference": "assets-raw/heroes/ref/style-chars-only.png",
       "chromaKey": "#FF00FF",
       "dimensions": "512x128",
-      "bytes": 15121,
+      "bytes": 14498,
       "qaPassed": true
     },
     {
@@ -51,10 +51,10 @@
       "path": "public/assets/sprites/hero-facai.png",
       "rawPath": "assets-raw/heroes/hero-facai-raw.png",
       "source": "image-generator",
-      "reference": "assets-raw/heroes/ref/ref-jensen.png",
+      "reference": "assets-raw/heroes/ref/style-chars-only.png",
       "chromaKey": "#FF00FF",
       "dimensions": "512x128",
-      "bytes": 15648,
+      "bytes": 17213,
       "qaPassed": true
     },
     {
@@ -63,10 +63,10 @@
       "path": "public/assets/sprites/hero-manong.png",
       "rawPath": "assets-raw/heroes/hero-manong-raw.png",
       "source": "image-generator",
-      "reference": "assets-raw/heroes/ref/ref-jensen.png",
+      "reference": "assets-raw/heroes/ref/style-chars-only.png",
       "chromaKey": "#FF00FF",
       "dimensions": "512x128",
-      "bytes": 13581,
+      "bytes": 14512,
       "qaPassed": true
     }
   ]

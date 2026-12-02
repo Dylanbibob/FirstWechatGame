@@ -186,8 +186,7 @@ def process_hero(spec: HeroSpriteSpec) -> Image.Image:
     src = Image.open(raw_path).convert("RGBA")
     w, h = src.size
     hw, hh = w // 2, h // 2
-    # Trim a 1.5% inner safety inset on quadrant centerlines so any generator divider hairlines vanish cleanly
-    inset = max(6, round(min(w, h) * 0.015))
+    inset = 2
     quadrants = (
         (0, 0, hw - inset, hh - inset),
         (hw + inset, 0, w, hh - inset),
