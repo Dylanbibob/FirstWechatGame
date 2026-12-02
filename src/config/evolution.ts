@@ -119,20 +119,42 @@ export const EVOLUTION_MAP: Record<EvolutionStage, EvolutionStageConfig> = {
 };
 
 export const TRIBULATION_CONFIG = {
-  durationSec: 12,
-  strikeIntervalSec: 1.55,
+  durationSec: 18,
   warnFrames: 54,
   flashFrames: 10,
   strikeRadius: 48,
-  maxActiveStrikes: 4,
+  volleyCounts: [3, 4, 5] as const,
+  volleyScheduleSec: [1.2, 5.8, 10.6] as const,
   altarRadius: 92,
   altarActivateSec: 0.6,
   retryCooldownSec: 10,
+  perfectMaxSec: 10,
+  heartDemonBaseHp: 140,
+  heartDemonHpPerStage: 70,
+  heartDemonHpPerWave: 25,
+  heartDemonSpeed: 105,
+  heartDemonRadius: 19,
+  heartDemonTelegraphFrames: 42,
+  heartDemonAttackCooldownSec: 2.6,
+  heartDemonAuraColor: '#b44cff',
+  heartDemonAuraSecondaryColor: '#5e17eb',
+  // Legacy v1 RNG fields kept temporarily until Wave 3 integrator removes engine.ts references.
+  // Scheme B1 uses deterministic Heart-Demon completion with zero RNG fail rolls.
+  /** @deprecated Legacy v1 field pending Wave 3 engine integration */
+  strikeIntervalSec: 1.55,
+  /** @deprecated Legacy v1 field pending Wave 3 engine integration */
+  maxActiveStrikes: 4,
+  /** @deprecated Legacy v1 field pending Wave 3 engine integration */
   baseSuccessByStage: { 2: 0.72, 3: 0.62, 4: 0.52 } as Record<2 | 3 | 4, number>,
+  /** @deprecated Legacy v1 field pending Wave 3 engine integration */
   goldenBurstBonus: 0.14,
+  /** @deprecated Legacy v1 field pending Wave 3 engine integration */
   inAltarRatePerSec: 0.015,
+  /** @deprecated Legacy v1 field pending Wave 3 engine integration */
   inAltarRateCap: 0.12,
+  /** @deprecated Legacy v1 field pending Wave 3 engine integration */
   failPityBonus: 0.2,
+  /** @deprecated Legacy v1 field pending Wave 3 engine integration */
   minSuccessChance: 0.15,
 } as const;
 
