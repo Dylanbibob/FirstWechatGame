@@ -73,15 +73,18 @@ function createTestEngine(): { engine: GameEngine; haptics: HapticTier[] } {
 }
 
 describe('《灵阵破煞》核心引擎与樱井机制测试', () => {
-  it('可游玩标题画面：蓄力并套住封印松手后碎裂进入第1波', () => {
+  it('可游玩标题画面：按住拖动靠近封印，松手停步后极速蓄满自动破阵进入第1波', () => {
     const { engine } = createTestEngine();
     expect(engine.phase).toBe('TITLE_PLAYABLE');
 
-    // Drag up slightly while holding to cover title seal
+    // Drag up to cover title seal at 100% speed (no charging while actively dragging)
     engine.onPointerStart(195, 540);
     engine.onPointerMove(195, 450);
-    for (let i = 0; i < 65; i++) engine.stepFixed();
+    expect(engine.player.charging).toBe(false);
     engine.onPointerEnd(195, 450);
+
+    // Standing still auto-charges at 1.72x speed (~44 frames) and auto-shatters seal
+    for (let i = 0; i < 50; i++) engine.stepFixed();
 
     expect(engine.titleSeal.shattering).toBe(true);
     expect(engine.phase).toBe('TRANSITION_TO_PLAY');
@@ -92,45 +95,64 @@ describe('《灵阵破煞》核心引擎与樱井机制测试', () => {
     expect(engine.enemies.length).toBeGreaterThan(0);
   });
 
-  it('蓄力分段（轻破 / 成阵 / 天人合一）与过载走火惩罚生效', () => {
+  it('走A流机制：停步1.72x极速自动金爆循环且无走火，移动全速取消(<0.35)或自动甩爆(>=0.35)', () => {
     const { engine } = createTestEngine();
     engine.startNewRun('chapter1');
     engine.enemies = [];
     engine.spawnCooldown = 999;
 
-    // Light burst (< 35%)
-    engine.onPointerStart(100, 400);
-    for (let i = 0; i < 8; i++) engine.stepFixed();
-    expect(engine.releaseBurst()).toBe('light');
-    expect(engine.player.recoveryFrames).toBe(TUNING.lightRecoveryFrames);
-
-    // Clear recovery
-    for (let i = 0; i < 15; i++) engine.stepFixed();
-
-    // Mid burst (35%..79%)
-    engine.onPointerStart(100, 400);
-    for (let i = 0; i < 36; i++) engine.stepFixed();
-    expect(engine.releaseBurst()).toBe('mid');
-
-    for (let i = 0; i < 12; i++) engine.stepFixed();
-
-    // Golden sweet-spot (80%..100%)
-    engine.onPointerStart(100, 400);
-    for (let i = 0; i < 66; i++) engine.stepFixed();
-    expect(engine.player.sweetSpotAnnounced).toBe(true);
-    expect(engine.releaseBurst()).toBe('golden');
+    // 1. Standing still auto-starts charge & auto-detonates golden at 1.0 (~44 frames, vs 75 frames before)
+    engine.stepFixed();
+    expect(engine.player.charging).toBe(true);
+    for (let i = 0; i < 46; i++) engine.stepFixed();
     expect(engine.goldenBursts).toBe(1);
-
-    for (let i = 0; i < 12; i++) engine.stepFixed();
-
-    // Overcharge misfire (> 100% + 0.55s = ~105 frames)
-    engine.onPointerStart(100, 400);
-    for (let i = 0; i < 107; i++) engine.stepFixed();
     expect(engine.player.charging).toBe(false);
-    expect(engine.player.recoveryFrames).toBeGreaterThan(20);
+    expect(engine.player.hurtFrames).toBe(0);
+
+    // 2. Continue standing still -> seamlessly starts next rapid cycle & auto-detonates 2nd golden burst (zero misfire!)
+    for (let i = 0; i < 120; i++) engine.stepFixed();
+    expect(engine.goldenBursts).toBeGreaterThanOrEqual(3);
+    expect(engine.player.hurtFrames).toBe(0);
+    expect(engine.player.recoveryFrames).toBeLessThanOrEqual(TUNING.goldenRecoveryFrames);
+
+    // 3. Moving while chargeRatio < 0.35 cleanly cancels charge & moves at 100% full speed
+    for (let i = 0; i < 60 && (!engine.player.charging || engine.player.chargeRatio >= TUNING.lightThreshold); i++) {
+      engine.stepFixed();
+    }
+    expect(engine.player.charging).toBe(true);
+    expect(engine.player.chargeRatio).toBeLessThan(TUNING.lightThreshold);
+
+    const startX = engine.player.x;
+    engine.onPointerStart(100, 400);
+    engine.onPointerMove(162, 400);
+    expect(engine.player.charging).toBe(false);
+    expect(engine.player.chargeRatio).toBe(0);
+    expect(engine.player.recoveryFrames).toBe(0);
+    expect(engine.player.x - startX).toBeCloseTo(
+      (62 / WORLD_CONFIG.combatCameraZoom) * TUNING.dragSensitivity,
+      3,
+    );
+    engine.onPointerEnd(162, 400);
+
+    // 4. Moving while chargeRatio >= 0.35 automatically flick-releases burst!
+    for (let i = 0; i < 22; i++) engine.stepFixed();
+    expect(engine.player.charging).toBe(true);
+    expect(engine.player.chargeRatio).toBeGreaterThanOrEqual(TUNING.lightThreshold);
+    expect(engine.player.chargeRatio).toBeLessThan(engine.getSweetSpotThreshold());
+
+    const flickStartX = engine.player.x;
+    engine.onPointerStart(100, 400);
+    engine.onPointerMove(150, 400);
+    expect(engine.player.charging).toBe(false);
+    expect(engine.player.recoveryFrames).toBe(TUNING.midRecoveryFrames);
+    expect(engine.player.x - flickStartX).toBeCloseTo(
+      (50 / WORLD_CONFIG.combatCameraZoom) * TUNING.dragSensitivity,
+      3,
+    );
+    engine.onPointerEnd(150, 400);
   });
 
-  it('命中顿帧冻结实体并在 6 帧输入缓冲期内保留松手操作', () => {
+  it('停步金爆命中顿帧冻结实体，且静止 0.06s 衰减后自动续爆', () => {
     const { engine } = createTestEngine();
     engine.startNewRun('chapter1');
     engine.spawnCooldown = 999;
@@ -143,8 +165,8 @@ describe('《灵阵破煞》核心引擎与樱井机制测试', () => {
         vx: 0,
         vy: 0,
         radius: 12,
-        hp: 100,
-        maxHp: 100,
+        hp: 200,
+        maxHp: 200,
         speed: 20,
         armorBroken: false,
         hitFlashFrames: 0,
@@ -158,9 +180,10 @@ describe('《灵阵破煞》核心引擎与樱井机制测试', () => {
       },
     ];
 
-    engine.onPointerStart(200, 400);
-    for (let i = 0; i < 65; i++) engine.stepFixed();
-    engine.onPointerEnd(200, 400);
+    // Stand still until auto-golden burst strikes enemy -> triggers hitStopGolden
+    for (let i = 0; i < 50 && engine.hitStopFrames === 0; i++) {
+      engine.stepFixed();
+    }
 
     expect(engine.hitStopFrames).toBe(TUNING.hitStopGolden);
     const frozenX = engine.enemies[0].x;
@@ -168,15 +191,15 @@ describe('《灵阵破煞》核心引擎与樱井机制测试', () => {
     // During hit-stop, enemy must remain frozen
     expect(engine.enemies[0].x).toBe(frozenX);
 
-    // Simulate release input buffered during hit-stop
-    engine.hitStopFrames = 2;
-    engine.player.charging = true;
-    engine.player.chargeRatio = 0.5;
-    engine.onPointerEnd(200, 400);
-    expect(engine.player.charging).toBe(true); // Waiting for hit-stop to end
-    engine.stepFixed();
-    engine.stepFixed();
-    expect(engine.player.charging).toBe(false); // Executed automatically!
+    // Move briefly while holding pointer, then stop moving without lifting -> decays after 0.06s and resumes charging
+    while (engine.hitStopFrames > 0 || engine.player.recoveryFrames > 0) engine.stepFixed();
+    engine.onPointerStart(200, 400);
+    engine.onPointerMove(220, 400);
+    expect(engine.isActivelyMoving).toBe(true);
+    expect(engine.player.charging).toBe(false);
+    for (let i = 0; i < 4; i++) engine.stepFixed(); // 4 * 1/60 = 0.0667s >= 0.06s
+    expect(engine.isActivelyMoving).toBe(false);
+    expect(engine.player.charging).toBe(true);
   });
 
   it('消弹 + 破弹化刃 + 多米诺连环爆破 + 铁甲妖破甲逻辑正确', () => {
@@ -312,10 +335,10 @@ describe('《灵阵破煞》核心引擎与樱井机制测试', () => {
     expect(engine.phase).toBe('PLAYING');
     expect(engine.skillRank(chosen)).toBe(1);
 
-    // Remaining banked level-up opens seamlessly when wave ends and advances to Wave 6 after pick
+    // Remaining banked level-up opens seamlessly when wave ends and current burst finishes, advancing to Wave 6 after pick
     engine.waveNumber = 5;
     engine.waveTimer = 0.01;
-    engine.stepFixed();
+    for (let i = 0; i < 60 && engine.phase === 'PLAYING'; i++) engine.stepFixed();
     expect(engine.phase).toBe('SKILL_DRAFT');
     while (engine.phase === 'SKILL_DRAFT' && engine.skillDraft) {
       engine.applySkillChoice(engine.skillDraft.choices[0]);
@@ -410,13 +433,13 @@ describe('《灵阵破煞》核心引擎与樱井机制测试', () => {
     expect(engine.camera.zoom).toBe(1.0);
     expect(engine.titleSeal.radius).toBe(48);
 
-    // Drag on title (zoom = 1)
+    // Drag on title (zoom = 1) at 100% full speed
     const titleStartX = engine.player.x;
     engine.onPointerStart(100, 500);
     engine.onPointerMove(162, 500);
     const titleMoved = engine.player.x - titleStartX;
     engine.onPointerEnd(162, 500);
-    expect(titleMoved).toBeCloseTo(62 * TUNING.dragSensitivity * 0.78, 3);
+    expect(titleMoved).toBeCloseTo(62 * TUNING.dragSensitivity, 3);
 
     // Start combat run -> zoom = 1.24
     engine.startNewRun('chapter1');
@@ -429,13 +452,13 @@ describe('《灵阵破煞》核心引擎与樱井机制测试', () => {
     expect(engine.camera.x).toBeLessThanOrEqual(engine.camera.worldWidth - viewW + 0.01);
     expect(engine.camera.y).toBeLessThanOrEqual(engine.camera.worldHeight - viewH + 0.01);
 
-    // Drag on combat (zoom = 1.24) -> world delta divided by zoom
+    // Drag on combat (zoom = 1.24) -> world delta divided by zoom at 100% full speed
     const combatStartX = engine.player.x;
     engine.onPointerStart(100, 400);
     engine.onPointerMove(162, 400);
     const combatMoved = engine.player.x - combatStartX;
     engine.onPointerEnd(162, 400);
-    expect(combatMoved).toBeCloseTo((62 / WORLD_CONFIG.combatCameraZoom) * TUNING.dragSensitivity * 0.78, 3);
+    expect(combatMoved).toBeCloseTo((62 / WORLD_CONFIG.combatCameraZoom) * TUNING.dragSensitivity, 3);
     expect(combatMoved).toBeLessThan(titleMoved);
   });
 
@@ -469,13 +492,14 @@ describe('《灵阵破煞》核心引擎与樱井机制测试', () => {
     engine.onPointerEnd(150, 720);
     expect(engine.guideModalOpen).toBe(false);
 
-    // Beat 1 & 2: drag & charge on title
+    // Beat 1 & 2: drag & release on title -> stopping auto-starts charge
     engine.uiButtons = [];
     engine.onPointerStart(195, 540);
     engine.onPointerMove(195, 500);
     expect(save.tutorial.moved).toBe(true);
-    expect(save.tutorial.charged).toBe(true);
     engine.onPointerEnd(195, 500);
+    engine.stepFixed();
+    expect(save.tutorial.charged).toBe(true);
 
     // Beat 3: golden burst in PLAYING sets goldenReleased + praise text
     engine.startNewRun('chapter1');

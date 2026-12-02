@@ -228,6 +228,25 @@ export class UiRenderer {
     // Guide (?), Sound & Haptic quick toggles kept cleanly below BOTH subtitle and WeChat capsule
     const toggleY = Math.max(safeTop + 76, capsuleBottom + 8);
     const toggleX = Math.max(18, width - 152);
+
+    // Control Scheme B badge pill (clear of WeChat capsule & right toggles)
+    const titlePill: Rect = { x: 22, y: toggleY + 6, w: 144, h: 26 };
+    drawRoundRect(ctx, titlePill, 13, 'rgba(18, 34, 30, 0.92)', '#6ce6c1', 1.4);
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = '#6ce6c1';
+    ctx.font = 'bold 13px "PingFang SC", "Microsoft YaHei", sans-serif';
+    ctx.fillText('[试玩B · 停步走A]', titlePill.x + titlePill.w / 2, titlePill.y + titlePill.h / 2);
+
+    // Clear Scheme B Title prompt cleanly above the title seal
+    const promptY = toggleY + 52;
+    const promptW = Math.min(342, width - 28);
+    const promptRect: Rect = { x: (width - promptW) / 2, y: promptY - 15, w: promptW, h: 30 };
+    drawRoundRect(ctx, promptRect, 15, 'rgba(16, 18, 22, 0.86)', 'rgba(255, 212, 99, 0.5)', 1.2);
+    ctx.fillStyle = '#ffd463';
+    ctx.font = 'bold 14px "PingFang SC", "Microsoft YaHei", sans-serif';
+    ctx.fillText('按住拖动高速躲弹 · 松手停步极速金爆！', width / 2, promptY);
+
     this.addButton(
       ctx,
       engine,
@@ -257,7 +276,7 @@ export class UiRenderer {
       ctx.textAlign = 'center';
       ctx.fillStyle = '#ffd463';
       ctx.font = 'bold 15px "PingFang SC", "Microsoft YaHei", sans-serif';
-      ctx.fillText('请按住久一点，让灵阵套住「破阵开局」再松手！', width / 2, height * 0.52);
+      ctx.fillText('请拖动靠近「破阵开局」后松手停步，待灵阵蓄满破阵！', width / 2, height * 0.52);
     }
 
     // Bottom navigation bar: 炼器坊 / 仙器图鉴 / 灵根修炼 / 战力榜
@@ -428,6 +447,15 @@ export class UiRenderer {
     ctx.fillStyle = engine.pendingLevelUps > 0 ? '#ffd463' : '#59d2b0';
     ctx.fillRect(18, safeTop + 50, barW * Math.min(1, p.xp / Math.max(1, p.xpToNext)), 5);
 
+    // Pause button placed safely below WeChat capsule
+    const pauseY = Math.max(safeTop + 8, capsuleBottom + 4);
+    const pauseX = width - 64;
+
+    // Control Scheme B badge pill on Gameplay HUD (clear of WeChat capsule & pause button)
+    const hudPillW = 140;
+    const hudPillX = pauseX - hudPillW - 8;
+    const hudPillRect: Rect = { x: hudPillX, y: pauseY + 12, w: hudPillW, h: 24 };
+
     // Left row 3+: Evolution Stage tag + Spring status
     const stageCfg = engine.getEvolutionConfig();
     const nextEvoLv = engine.getNextEvolutionLevel();
@@ -435,7 +463,21 @@ export class UiRenderer {
     let hudExtraY = safeTop + 68;
     ctx.fillStyle = stageCfg.accentColor;
     ctx.font = 'bold 13px "PingFang SC", sans-serif';
-    ctx.fillText(`${stageCfg.tag}·${stageCfg.name} · ${stageSub}`, 18, hudExtraY);
+    ctx.fillText(
+      `${stageCfg.tag}·${stageCfg.name} · ${stageSub}`,
+      18,
+      hudExtraY,
+      Math.max(96, hudPillX - 24),
+    );
+
+    drawRoundRect(ctx, hudPillRect, 12, 'rgba(18, 34, 30, 0.9)', '#6ce6c1', 1.3);
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = '#6ce6c1';
+    ctx.font = 'bold 13px "PingFang SC", "Microsoft YaHei", sans-serif';
+    ctx.fillText('[试玩B · 停步走A]', hudPillRect.x + hudPillRect.w / 2, hudPillRect.y + hudPillRect.h / 2);
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'alphabetic';
 
     if (engine.playerInSpring && engine.phase === 'PLAYING') {
       hudExtraY += 18;
@@ -553,9 +595,6 @@ export class UiRenderer {
       }
     }
 
-    // Pause button placed safely below WeChat capsule
-    const pauseY = Math.max(safeTop + 8, capsuleBottom + 4);
-    const pauseX = width - 64;
     if (engine.phase === 'PLAYING') {
       this.addButton(ctx, engine, 'pause', { x: pauseX, y: pauseY, w: 48, h: 40 }, '停', {
         fontSize: 15,
@@ -622,8 +661,8 @@ export class UiRenderer {
         const skipW = 78;
         const textMaxW = Math.max(100, availW - skipW - 18);
         const tutMsg = !save.tutorial.charged
-          ? '按住扩阵 · 松手引爆破煞'
-          : '闪金「天人合一」再松手！';
+          ? '按住拖动躲弹 · 松手停步自动结印！'
+          : '停步蓄满自动金爆 · 随时拖动走A';
         ctx.textAlign = 'left';
         ctx.textBaseline = 'middle';
         ctx.fillStyle = '#ffd463';
@@ -1270,8 +1309,8 @@ export class UiRenderer {
         atlas: 'world_objects',
         idx: WORLD_OBJECT_INDEX.seal,
         accent: '#6ce6c1',
-        title: '① 聚灵扩阵 · 临界清弹',
-        desc: '按住拖动扩张灵阵，圈住妖邪与弹幕；闪金「天人合一」松手触发暴击清弹与连环爆！',
+        title: '① 停步结印 · 走A连爆',
+        desc: '按住拖动全速躲弹，松手停步极速扩阵，蓄满自动金爆连环清弹！',
       },
       {
         atlas: 'skills_meta',

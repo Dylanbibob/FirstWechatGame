@@ -397,7 +397,7 @@ export class WorldRenderer {
     ctx.fillStyle = locked ? '#ffd463' : 'rgba(232, 220, 194, 0.86)';
     ctx.font = 'bold 13px "PingFang SC", "Microsoft YaHei", sans-serif';
     ctx.fillText(
-      locked ? '松手立即引爆破阵！' : '按住拖动靠近 · 套住封印松手',
+      locked ? '停步结印中 · 蓄满自动破阵！' : '按住拖动靠近 · 松手停步自动破阵',
       0,
       r + 28,
     );
@@ -468,20 +468,10 @@ export class WorldRenderer {
     const p = engine.player;
     const r = engine.getCurrentRingRadius();
     const sweet = engine.getSweetSpotThreshold();
-    const isOver = p.chargeRatio > 1.0;
     const isGolden = p.chargeRatio >= sweet;
     const isMid = p.chargeRatio >= TUNING.lightThreshold;
 
-    const ringColor = isOver
-      ? Math.floor(nowSec * 24) % 2 === 0
-        ? '#ff4f42'
-        : '#ffd463'
-      : isGolden
-        ? '#ffd463'
-        : isMid
-          ? '#6ce6c1'
-          : '#c9c2b2';
-
+    const ringColor = isGolden ? '#ffd463' : isMid ? '#6ce6c1' : '#c9c2b2';
     const fillAlpha = isGolden ? 0.14 : isMid ? 0.08 : 0.05;
 
     ctx.save();
@@ -530,16 +520,6 @@ export class WorldRenderer {
     }
     ctx.restore();
 
-    // Overcharge crack ticks
-    if (isOver) {
-      const overRatio = Math.min(1, p.overchargeTimer / TUNING.overchargeGraceSec);
-      ctx.strokeStyle = '#ff4f42';
-      ctx.lineWidth = 3;
-      ctx.beginPath();
-      ctx.arc(0, 0, r + 6, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * (1 - overRatio));
-      ctx.stroke();
-    }
-
     ctx.restore();
   }
 
@@ -587,6 +567,55 @@ export class WorldRenderer {
 
     ctx.save();
     ctx.translate(p.x + freezeJitterX, p.y + freezeJitterY);
+
+    // Control Scheme B: rotating jade-gold octagon「定身结印阵基」beneath player when stopped-charging
+    if (p.charging) {
+      const isGolden = p.chargeRatio >= engine.getSweetSpotThreshold();
+      const baseR = p.radius + 20;
+      ctx.save();
+      ctx.rotate(nowSec * (isGolden ? 2.6 : 1.5));
+      ctx.fillStyle = isGolden ? 'rgba(255, 212, 99, 0.22)' : 'rgba(108, 230, 193, 0.16)';
+      ctx.strokeStyle = isGolden ? '#ffd463' : '#6ce6c1';
+      ctx.lineWidth = isGolden ? 2.4 : 1.8;
+      ctx.beginPath();
+      for (let i = 0; i < 8; i++) {
+        const a = (i / 8) * Math.PI * 2 + Math.PI / 8;
+        const vx = Math.cos(a) * baseR;
+        const vy = Math.sin(a) * baseR;
+        if (i === 0) ctx.moveTo(vx, vy);
+        else ctx.lineTo(vx, vy);
+      }
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = isGolden ? '#fff3c4' : '#ffd463';
+      for (let i = 0; i < 8; i++) {
+        const a = (i / 8) * Math.PI * 2 + Math.PI / 8;
+        ctx.beginPath();
+        ctx.arc(Math.cos(a) * baseR, Math.sin(a) * baseR, isGolden ? 2.4 : 1.8, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+
+      ctx.save();
+      ctx.rotate(-nowSec * (isGolden ? 3.2 : 1.9));
+      ctx.strokeStyle = isGolden ? 'rgba(108, 230, 193, 0.85)' : 'rgba(255, 212, 99, 0.65)';
+      ctx.lineWidth = 1.2;
+      const innerR = baseR * 0.72;
+      ctx.beginPath();
+      for (let i = 0; i < 8; i++) {
+        const a = (i / 8) * Math.PI * 2;
+        const vx = Math.cos(a) * innerR;
+        const vy = Math.sin(a) * innerR;
+        if (i === 0) ctx.moveTo(vx, vy);
+        else ctx.lineTo(vx, vy);
+      }
+      ctx.closePath();
+      ctx.stroke();
+      ctx.restore();
+    }
+
     ctx.scale(p.squashX, p.squashY);
 
     // Equipped artifact visual aura (#180 look cool & reflect gear rarity)

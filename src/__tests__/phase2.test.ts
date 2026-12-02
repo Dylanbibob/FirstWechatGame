@@ -12,6 +12,7 @@ import {
   getTitleAvatarStage,
 } from '../config/evolution';
 import { GameEngine } from '../game/engine';
+import { TUNING } from '../config/params';
 import { SaveManager } from '../game/storage';
 import type {
   AudioContextLike,
@@ -160,7 +161,7 @@ describe('第二阶段：初期渐进出怪curves与四阶角色渡劫蜕变测�
 
     // Standing inside altar ticks up steady-mind successChance smoothly
     engine.tribulation.strikes = [];
-    for (let i = 0; i < 60; i++) {
+    for (let i = 0; i < 2; i++) {
       engine.stepFixed();
     }
     expect(engine.tribulation.successChance).toBeGreaterThan(chanceAtStart);
@@ -261,13 +262,13 @@ describe('第二阶段：初期渐进出怪curves与四阶角色渡劫蜕变测�
     expect(TRIBULATION_CONFIG.durationSec).toBe(12);
   });
 
-  it('四阶形态实际加成：灵珠高蓄力移速、御剑追击飞剑、仙尊高聚灵速与最大阵半径', () => {
+  it('四阶形态实际加成：全阶100%无惩罚走位、御剑追击飞剑、仙尊高聚灵速与最大阵半径', () => {
     const engine = createPhase2Engine();
     engine.startNewRun('chapter1', 'land');
     engine.enemies = [];
     engine.spawnCooldown = 999;
 
-    // Stage 1: faster charge mobility & smaller hitbox
+    // Stage 1: 100% full speed even while charging under Scheme B
     engine.player.charging = true;
     engine.player.chargeRatio = 0.5;
     const orbChargeMove = engine.getPlayerMoveSpeed();
@@ -289,7 +290,8 @@ describe('第二阶段：初期渐进出怪curves与四阶角色渡劫蜕变测�
 
     expect(immortalMaxRing).toBeGreaterThan(150); // 134 * 1.16 = 155.44
     expect(immortalChargeSec).toBeLessThan(orbChargeSec);
-    expect(orbChargeMove).toBeGreaterThan(immortalChargeMove);
+    expect(orbChargeMove).toBe(TUNING.playerBaseSpeed);
+    expect(immortalChargeMove).toBe(TUNING.playerBaseSpeed);
 
     engine.finalizeRun(true);
     expect(engine.runSummary?.peakStage).toBeDefined();

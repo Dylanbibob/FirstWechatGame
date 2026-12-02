@@ -291,15 +291,15 @@ export class GameEngine {
   screenFlashColor = '#ffffff';
   titleHintBannerTimer = 0;
 
-  // Input state
+  // Input state (Control Scheme B: hold-drag agile dodge, release/stop fast burst)
   private pointerDown = false;
   private lastPointerX = 0;
   private lastPointerY = 0;
   private pointerDragAccum = 0;
   private pressedButtonId: string | null = null;
-  private keyChargingLast = false;
-  private chargeStartBuffer = 0;
-  private releaseBuffer = 0;
+  private lastMoveActivitySec = -1;
+  isActivelyMoving = false;
+  private titleInteracted = false;
 
   // UI hitboxes populated by uiRenderer each frame
   uiButtons: UiButtonHitbox[] = [];
@@ -594,6 +594,11 @@ export class GameEngine {
     this.shakeTimer = 0;
     this.screenFlashFrames = 0;
     this.titleHintBannerTimer = 0;
+    this.pointerDown = false;
+    this.pressedButtonId = null;
+    this.lastMoveActivitySec = -1;
+    this.isActivelyMoving = false;
+    this.titleInteracted = false;
   }
 
   private clearCombatEntities(): void {
@@ -824,8 +829,9 @@ export class GameEngine {
     this.pendingLevelUps = 0;
     this.pendingWaveAdvance = false;
     this.runSummary = null;
-    this.chargeStartBuffer = 0;
-    this.releaseBuffer = 0;
+    this.lastMoveActivitySec = -1;
+    this.isActivelyMoving = false;
+    this.titleInteracted = false;
     this.hitStopFrames = 0;
     this.shakeTimer = 0;
     this.screenFlashFrames = 0;
@@ -964,22 +970,11 @@ export class GameEngine {
 
   getPlayerMoveSpeed(): number {
     const gear = this.getGearStats();
-    const stage = this.getEvolutionConfig();
-    let mult =
+    const mult =
       1 +
       this.metaLevel('shenfa') * 0.05 +
       this.skillRank('swift_step') * 0.14 +
       gear.movePct;
-    if (this.player.charging) {
-      const chargeSpeedMult = Math.min(
-        0.92,
-        TUNING.playerChargeSpeedMult + gear.chargeMobilityBonus + stage.chargeMobilityBonus,
-      );
-      mult *=
-        this.player.chargeRatio > 1
-          ? TUNING.playerOverchargeSpeedMult
-          : chargeSpeedMult;
-    }
     return TUNING.playerBaseSpeed * mult;
   }
 
@@ -1019,8 +1014,8 @@ export class GameEngine {
       return;
     }
 
-    if (this.phase === 'TITLE_PLAYABLE' || this.phase === 'PLAYING') {
-      this.requestChargeStart();
+    if (this.phase === 'TITLE_PLAYABLE') {
+      this.titleInteracted = true;
     }
   }
 
@@ -1041,19 +1036,20 @@ export class GameEngine {
     }
 
     if (this.phase === 'TITLE_PLAYABLE' || this.phase === 'PLAYING') {
-      this.pointerDragAccum += Math.hypot(dx, dy);
+      const moveDist = Math.hypot(dx, dy);
+      this.pointerDragAccum += moveDist;
       if (this.pointerDragAccum >= 8) {
         this.markTutorialMoved();
       }
       if (this.hitStopFrames <= 0) {
-        const moveScale =
-          (this.player.charging
-            ? this.player.chargeRatio > 1
-              ? 0.56
-              : 0.78
-            : 1.0) * TUNING.dragSensitivity;
+        if (moveDist >= 2) {
+          this.onMoveActivity();
+        }
         const zoom = this.phase === 'PLAYING' ? Math.max(0.5, this.camera.zoom || 1) : 1;
-        this.movePlayerBy((dx / zoom) * moveScale, (dy / zoom) * moveScale);
+        this.movePlayerBy(
+          (dx / zoom) * TUNING.dragSensitivity,
+          (dy / zoom) * TUNING.dragSensitivity,
+        );
       }
     }
   }
@@ -1073,9 +1069,8 @@ export class GameEngine {
     if (this.adSim.active || this.adPending || this.guideModalOpen) return;
 
     if (this.phase === 'TITLE_PLAYABLE' || this.phase === 'PLAYING') {
-      if (this.player.charging || this.chargeStartBuffer > 0) {
-        this.requestChargeRelease();
-      }
+      this.isActivelyMoving = false;
+      this.lastMoveActivitySec = -1;
     }
   }
 
@@ -1098,12 +1093,24 @@ export class GameEngine {
     }
   }
 
-  private requestChargeStart(): void {
-    if (this.hitStopFrames > 0 || this.player.recoveryFrames > 0) {
-      this.chargeStartBuffer = TUNING.inputBufferFrames;
-      return;
+  private onMoveActivity(): void {
+    this.lastMoveActivitySec = this.simTimeSec;
+    this.isActivelyMoving = true;
+    if (this.phase === 'TITLE_PLAYABLE') {
+      this.titleInteracted = true;
     }
-    this.beginCharge();
+
+    const p = this.player;
+    if (p.charging) {
+      if (p.chargeRatio >= TUNING.lightThreshold) {
+        this.releaseBurst();
+      } else {
+        p.charging = false;
+        p.chargeRatio = 0;
+        p.overchargeTimer = 0;
+        p.sweetSpotAnnounced = false;
+      }
+    }
   }
 
   private beginCharge(): void {
@@ -1121,14 +1128,6 @@ export class GameEngine {
       save.tutorial.charged = true;
       this.saveManager.save();
     }
-  }
-
-  private requestChargeRelease(): void {
-    if (this.hitStopFrames > 0) {
-      this.releaseBuffer = TUNING.inputBufferFrames;
-      return;
-    }
-    this.releaseBurst();
   }
 
   // ---- UI Button Dispatch ----
@@ -2019,32 +2018,21 @@ export class GameEngine {
     // Handle Hit-Stop freeze (#003, #047)
     if (this.hitStopFrames > 0) {
       this.hitStopFrames -= 1;
-      if (this.hitStopFrames === 0 && this.releaseBuffer > 0) {
-        this.releaseBuffer = 0;
-        this.releaseBurst();
-      }
       return;
     }
 
     this.simTimeSec += FIXED_DT;
 
-    // Handle buffered inputs
-    if (this.chargeStartBuffer > 0) {
-      this.chargeStartBuffer -= 1;
-      if (this.player.recoveryFrames <= 0 && !this.player.charging) {
-        this.chargeStartBuffer = 0;
-        this.beginCharge();
-      }
-    }
-    if (this.releaseBuffer > 0) {
-      this.releaseBuffer -= 1;
-      if (this.player.charging) {
-        this.releaseBuffer = 0;
-        this.releaseBurst();
-      }
+    this.handleKeyboardInput();
+
+    // Decay active movement after 0.06s of stillness (unless lifted immediately via onPointerEnd)
+    if (
+      this.isActivelyMoving &&
+      (this.lastMoveActivitySec < 0 || this.simTimeSec - this.lastMoveActivitySec >= 0.06)
+    ) {
+      this.isActivelyMoving = false;
     }
 
-    this.handleKeyboardInput();
     this.updatePlayerState();
 
     if (this.phase === 'TITLE_PLAYABLE') {
@@ -2083,20 +2071,11 @@ export class GameEngine {
     if (keys.down) ky += 1;
     if (kx !== 0 || ky !== 0) {
       this.markTutorialMoved();
+      this.onMoveActivity();
       const len = Math.hypot(kx, ky);
       const speed = this.getPlayerMoveSpeed();
       this.movePlayerBy((kx / len) * speed * FIXED_DT, (ky / len) * speed * FIXED_DT);
     }
-
-    if (keys.charge && !this.keyChargingLast) {
-      this.audio.unlock();
-      this.requestChargeStart();
-    } else if (!keys.charge && this.keyChargingLast) {
-      if (this.player.charging || this.chargeStartBuffer > 0) {
-        this.requestChargeRelease();
-      }
-    }
-    this.keyChargingLast = keys.charge;
   }
 
   private movePlayerBy(dx: number, dy: number): void {
@@ -2134,8 +2113,21 @@ export class GameEngine {
     p.squashX += (1 - p.squashX) * 0.22;
     p.squashY += (1 - p.squashY) * 0.22;
 
+    // Control Scheme B: auto-start rapid stop-to-burst when stationary and recovered
+    if (
+      !p.charging &&
+      !this.isActivelyMoving &&
+      !this.pendingWaveAdvance &&
+      p.recoveryFrames === 0 &&
+      this.hitStopFrames === 0 &&
+      (this.phase === 'PLAYING' || (this.phase === 'TITLE_PLAYABLE' && this.titleInteracted))
+    ) {
+      this.beginCharge();
+    }
+
     if (p.charging) {
-      const rate = FIXED_DT / this.getChargeDurationSec();
+      const stopDurationSec = this.getChargeDurationSec() / 1.72;
+      const rate = FIXED_DT / stopDurationSec;
       p.chargeRatio += rate;
 
       const sweetThreshold = this.getSweetSpotThreshold();
@@ -2165,14 +2157,6 @@ export class GameEngine {
         }
       }
 
-      // Overcharge risk countdown
-      if (p.chargeRatio > 1.0) {
-        p.overchargeTimer += FIXED_DT;
-        if (p.overchargeTimer >= TUNING.overchargeGraceSec) {
-          this.triggerOverchargeMisfire();
-        }
-      }
-
       // Update lock-on visual state for targets inside ring
       const ringR = this.getCurrentRingRadius();
       for (const e of this.enemies) {
@@ -2182,40 +2166,15 @@ export class GameEngine {
         this.boss.lockedByRing =
           dist(p.x, p.y, this.boss.x, this.boss.y) <= ringR + this.boss.radius;
       }
+
+      // Auto-detonate golden burst at 1.0 (zero red overcharge misfire)
+      if (p.chargeRatio >= 1.0) {
+        p.chargeRatio = 1.0;
+        this.releaseBurst();
+      }
     } else {
       for (const e of this.enemies) e.lockedByRing = false;
       this.boss.lockedByRing = false;
-    }
-  }
-
-  private triggerOverchargeMisfire(): void {
-    const p = this.player;
-    p.charging = false;
-    p.chargeRatio = 0;
-    p.overchargeTimer = 0;
-    this.chargeStartBuffer = 0;
-    this.releaseBuffer = 0;
-    p.recoveryFrames = TUNING.misfireRecoveryFrames;
-    p.recoilFrames = TUNING.recoilFrames;
-    p.hurtFrames = 18;
-    p.flashFrames = 6;
-    p.squashX = 0.72;
-    p.squashY = 1.32;
-
-    this.audio.playMisfire();
-    this.vibrate('light');
-    this.triggerShake(4, 'vertical');
-    this.spawnShockwave(p.x, p.y, TUNING.misfireRadius, '#b53a32', 2.5, 16);
-    this.spawnFloatingText(p.x, p.y - 28, '灵力走火!', '#ff6e54', 15);
-
-    if (this.phase === 'PLAYING') {
-      this.applyBurstImpact(
-        p.x,
-        p.y,
-        TUNING.misfireRadius,
-        this.computeBaseBlastDamage() * TUNING.misfireDamageMult,
-        'misfire',
-      );
     }
   }
 
@@ -3600,8 +3559,8 @@ export class GameEngine {
     p.charging = false;
     p.chargeRatio = 0;
     p.overchargeTimer = 0;
-    this.chargeStartBuffer = 0;
-    this.releaseBuffer = 0;
+    this.isActivelyMoving = false;
+    this.lastMoveActivitySec = -1;
 
     while (this.pendingLevelUps > 0) {
       this.pendingLevelUps -= 1;
@@ -3741,6 +3700,8 @@ export class GameEngine {
     p.flashFrames = 0;
     p.charging = false;
     p.chargeRatio = 0;
+    this.isActivelyMoving = false;
+    this.lastMoveActivitySec = -1;
     this.bullets = [];
     // Push back & clear minor enemies near player
     for (let i = this.enemies.length - 1; i >= 0; i--) {
