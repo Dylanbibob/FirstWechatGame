@@ -30,6 +30,8 @@ export class WeChatAdapter implements PlatformAdapter {
   private canvas: PlatformCanvas;
   private metrics: ViewportMetrics;
   private activeTouchId: number | null = null;
+  private lastTouchPos = { x: 0, y: 0 };
+  private forceReleaseTouch: (() => void) | null = null;
   private toastText: string | null = null;
   private toastTimer: ReturnType<typeof setTimeout> | null = null;
 
@@ -148,11 +150,27 @@ export class WeChatAdapter implements PlatformAdapter {
       return null;
     };
 
-    wx.onTouchStart((ev: { changedTouches?: WxTouch[] }) => {
+    const forceRelease = () => {
+      if (this.activeTouchId === null) return;
+      const staleId = this.activeTouchId;
+      this.activeTouchId = null;
+      handlers.onEnd(this.lastTouchPos.x, this.lastTouchPos.y, staleId);
+    };
+    this.forceReleaseTouch = forceRelease;
+
+    wx.onTouchStart((ev: { changedTouches?: WxTouch[]; touches?: WxTouch[] }) => {
       const list = ev.changedTouches || [];
-      if (this.activeTouchId !== null || list.length === 0) return;
+      if (list.length === 0) return;
+      if (this.activeTouchId !== null) {
+        if (Array.isArray(ev.touches) && !pickTouch(ev.touches, this.activeTouchId)) {
+          forceRelease();
+        } else {
+          return;
+        }
+      }
       const t = list[0];
       this.activeTouchId = t.identifier;
+      this.lastTouchPos = { x: t.clientX, y: t.clientY };
       handlers.onStart(t.clientX, t.clientY, t.identifier);
     });
 
@@ -162,6 +180,7 @@ export class WeChatAdapter implements PlatformAdapter {
         pickTouch(ev.changedTouches || [], this.activeTouchId) ||
         pickTouch(ev.touches || [], this.activeTouchId);
       if (!t) return;
+      this.lastTouchPos = { x: t.clientX, y: t.clientY };
       handlers.onMove(t.clientX, t.clientY, t.identifier);
     });
 
@@ -171,6 +190,7 @@ export class WeChatAdapter implements PlatformAdapter {
       if (!t) return;
       const id = this.activeTouchId;
       this.activeTouchId = null;
+      this.lastTouchPos = { x: t.clientX, y: t.clientY };
       handlers.onEnd(t.clientX, t.clientY, id);
     };
 
@@ -330,7 +350,10 @@ export class WeChatAdapter implements PlatformAdapter {
 
   onLifecycle(onHide: () => void, onShow: () => void): void {
     try {
-      wx.onHide?.(() => onHide());
+      wx.onHide?.(() => {
+        this.forceReleaseTouch?.();
+        onHide();
+      });
       wx.onShow?.(() => onShow());
     } catch {
       // Ignore
