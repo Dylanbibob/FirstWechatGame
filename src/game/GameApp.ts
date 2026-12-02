@@ -17,6 +17,7 @@ export class GameApp {
   private rafId: number | null = null;
   private lastMs = 0;
   private accumulator = 0;
+  private running = false;
 
   constructor(platform: PlatformAdapter) {
     this.platform = platform;
@@ -61,24 +62,35 @@ export class GameApp {
   }
 
   start(): void {
+    this.stop();
+    this.running = true;
     this.lastMs = this.platform.now();
     const loop = (nowMs: number) => {
-      const elapsed = Math.min(0.05, Math.max(0, (nowMs - this.lastMs) / 1000));
-      this.lastMs = nowMs;
-      this.accumulator += elapsed;
+      if (!this.running) return;
+      try {
+        const elapsed = Math.min(0.05, Math.max(0, (nowMs - this.lastMs) / 1000));
+        this.lastMs = nowMs;
+        this.accumulator += elapsed;
 
-      while (this.accumulator >= FIXED_DT) {
-        this.engine.stepFixed();
-        this.accumulator -= FIXED_DT;
+        while (this.accumulator >= FIXED_DT) {
+          this.engine.stepFixed();
+          this.accumulator -= FIXED_DT;
+        }
+
+        this.renderFrame();
+      } catch (err) {
+        console.error('[GameApp] frame error:', err);
+      } finally {
+        if (this.running) {
+          this.rafId = this.platform.requestFrame(loop);
+        }
       }
-
-      this.renderFrame();
-      this.rafId = this.platform.requestFrame(loop);
     };
     this.rafId = this.platform.requestFrame(loop);
   }
 
   stop(): void {
+    this.running = false;
     if (this.rafId !== null) {
       this.platform.cancelFrame(this.rafId);
       this.rafId = null;

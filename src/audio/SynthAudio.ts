@@ -274,4 +274,13 @@ export class SynthAudio {
     this.tone('square', 420, 68, 0.18, 0.15, 0.02);
     this.tone('triangle', 110, 44, 0.28, 0.16, 0.05);
   }
+
+  /** Four-note golden pentatonic arpeggio announcing an immortal skill draft card. */
+  playLegendaryChime(): void {
+    const notes = [523.25, 659.25, 783.99, 1046.5];
+    notes.forEach((f, i) => {
+      this.tone('triangle', f, f * 1.02, 0.24, 0.14, i * 0.055);
+    });
+    this.tone('sine', 2093.0, 2093.0, 0.24, 0.07, 0.165);
+  }
 }
