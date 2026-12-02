@@ -71,6 +71,18 @@ export const TUNING = {
   oreRadius: 24,
   waveClearHealChance: false,
   transitionDurationSec: 0.45, // #244 fast transition from title seal shatter -> wave 1
+  maxPlayerHpCap: 6,
+  bloodTribulationCooldownSec: 10,
+  qiVeinAnchorRadius: 72,
+  qiVeinDepleteAfterBursts: 2,
+  qiVeinDepletedChargeMult: 0.65,
+  qiVeinDepletedDamageMult: 0.8,
+  qiVeinMoveBoostSec: 1.5,
+  qiVeinMoveBoostChargeMult: 1.22,
+  hazardWarnFrames: 68,
+  hazardFlashFrames: 14,
+  hazardRadius: 46,
+  dragonStrideTriggerDist: 110,
 } as const;
 
 export function computeXpToNext(level: number): number {
@@ -163,11 +175,14 @@ export const ENEMY_ARCHETYPES: Record<EnemyArchetypeId, EnemyArchetypeConfig> = 
 export const BOSS_CONFIG = {
   name: '玄冥魔尊',
   title: '镇狱妖王',
-  baseHp: 620,
-  baseStagger: 120,
+  baseHp: 1500,
+  baseStagger: 165,
   radius: 34,
   score: 1200,
   stones: 60,
-  weakDurationSec: 4.5,
-  weakDamageMult: 1.75,
+  nonWeakDamageMult: 0.65,
+  weakDurationSec: 4.2,
+  weakDamageMult: 1.8,
+  maxSingleHitRatio: 0.16,
+  phase2Threshold: 0.5,
 } as const;

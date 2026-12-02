@@ -160,6 +160,8 @@ export interface BossState {
   castPoseFrames: number;
   lockedByRing: boolean;
   scaleWave: number;
+  phase2?: boolean;
+  hazardCooldownSec?: number;
 }
 
 export interface EnemyBullet {
@@ -347,6 +349,17 @@ export interface CameraState {
   zoom: number;
 }
 
+export interface GroundHazard {
+  id: number;
+  x: number;
+  y: number;
+  radius: number;
+  warnFrames: number;
+  maxWarnFrames: number;
+  flashFrames: number;
+  source: 'wisp' | 'boss';
+}
+
 export interface TribulationStrike {
   id: number;
   x: number;
@@ -382,6 +395,7 @@ export interface RunSummary {
   victory: boolean;
   mode: GameMode;
   biomeId: BiomeId;
+  nextBiomeId?: BiomeId | null;
   firstClearBonusApplied?: boolean;
   peakStage?: EvolutionStage;
   tribulationsCleared?: number;
@@ -433,6 +447,7 @@ export interface SkillDraftState {
   choices: SkillId[];
   rerolled: boolean;
   fromLevel: number;
+  guaranteedLabel?: string | null;
 }
 
 export interface AdSimulationState {

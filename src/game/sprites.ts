@@ -8,7 +8,7 @@ import {
 } from '../config/forgeTax';
 import { META_UPGRADES, type MetaUpgradeId } from '../config/metaUpgrades';
 import type { EnemyArchetypeId } from '../config/params';
-import { SKILL_DEFS, type SkillId } from '../config/skills';
+import type { SkillId } from '../config/skills';
 import type { PlatformAdapter, PlatformCanvas, PlatformImage } from '../platform/types';
 import type { BossState, Enemy, PlayerState } from './types';
 
@@ -80,13 +80,24 @@ export const ARTIFACT_INDEX: Record<string, number> = ARTIFACT_DEFS.reduce(
   {} as Record<string, number>,
 );
 
-export const SKILL_INDEX: Record<SkillId, number> = SKILL_DEFS.reduce(
-  (acc, def, idx) => {
-    acc[def.id] = idx;
-    return acc;
-  },
-  {} as Record<SkillId, number>,
-);
+export const SKILL_INDEX: Record<SkillId, number> = {
+  sword_echo: 0,
+  spirit_vortex: 1,
+  bullet_needle: 2,
+  thunder_chain: 3,
+  golden_window: 4,
+  swift_step: 5,
+  blood_tribulation: 6,
+  golden_bell: 7,
+  ink_decoy: 8,
+  armor_pierce: 9,
+  quick_gather: 10,
+  stone_magnet: 11,
+  myriad_swords: 2,
+  heaven_thunder: 3,
+  taiji_stasis: 4,
+  dragon_stride: 5,
+};
 
 export const META_INDEX: Record<MetaUpgradeId, number> = META_UPGRADES.reduce(
   (acc, def, idx) => {
