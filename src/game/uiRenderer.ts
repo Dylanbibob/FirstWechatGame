@@ -3,7 +3,7 @@ import { BIOME_MAP } from '../config/biomes';
 import { EVOLUTION_MAP } from '../config/evolution';
 import { META_UPGRADES, getMetaUpgradeCost } from '../config/metaUpgrades';
 import { TUNING } from '../config/params';
-import { SKILL_MAP } from '../config/skills';
+import { SKILL_MAP, SKILL_RARITY_META } from '../config/skills';
 import type { GameEngine } from './engine';
 import { getCodexCount } from './forge';
 import { ForgeUiRenderer, drawRoundRect, type ButtonAddFn } from './forgeUiRenderer';
@@ -16,7 +16,7 @@ import {
   drawAtlasIcon,
   type SpriteBank,
 } from './sprites';
-import type { AnvilSessionState, Rect, UiButtonHitbox } from './types';
+import type { AnvilSessionState, GroundHazard, Rect, UiButtonHitbox } from './types';
 
 type EngineUiExt = GameEngine & {
   guideModalOpen?: boolean;
@@ -25,6 +25,13 @@ type EngineUiExt = GameEngine & {
   seenBankedSkillTip?: boolean;
   seenTribulationTip?: boolean;
   anvilSession?: AnvilSessionState | null;
+  groundHazards?: GroundHazard[];
+  qiVeinAnchorX?: number;
+  qiVeinAnchorY?: number;
+  qiVeinDepleted?: boolean;
+  qiVeinBoostTimer?: number;
+  bulletSlowTimer?: number;
+  dragonStrideReady?: boolean;
 };
 
 type ForgeUiExt = ForgeUiRenderer & {
@@ -525,14 +532,39 @@ export class UiRenderer {
       ctx.fillText('聚灵泉眼 · 破阵 +45%', 18, hudExtraY);
     }
 
+    if (engine.phase === 'PLAYING') {
+      let statusText = '';
+      let statusColor = '';
+      if (ext.qiVeinDepleted) {
+        statusText = '⚠ 原地灵脉枯竭 · 移步恢复';
+        statusColor = '#ff964f';
+      } else if (ext.dragonStrideReady) {
+        statusText = '✦ 游龙势满 · 下击范围威力UP';
+        statusColor = '#ffae52';
+      } else if ((ext.qiVeinBoostTimer ?? 0) > 0) {
+        statusText = '⚡ 游龙聚气 · 蓄力+22%';
+        statusColor = '#6ce6c1';
+      } else if ((ext.bulletSlowTimer ?? 0) > 0) {
+        statusText = '❄ 太极缓弹 · 敌弹减速60%';
+        statusColor = '#7ef3ff';
+      }
+      if (statusText) {
+        hudExtraY += 18;
+        ctx.fillStyle = statusColor;
+        ctx.font = 'bold 13px "PingFang SC", sans-serif';
+        ctx.fillText(statusText, 18, hudExtraY, Math.max(180, pauseX - 24));
+      }
+    }
+
     // Spatial Tribulation HUD banner (altar_wait / active / cooldown)
-    let topBannerBottom = Math.max(safeTop + 86, capsuleBottom + 8);
+    const bannerBaseY = Math.max(safeTop + 84, capsuleBottom + 8, hudExtraY + 14);
+    let topBannerBottom = bannerBaseY + 2;
     if (engine.phase === 'PLAYING') {
       const t = engine.tribulation;
       if (t.mode === 'altar_wait' && t.altarX > 0) {
         const bannerW = Math.min(324, width - 28);
         const bannerX = (width - bannerW) / 2;
-        const bannerY = Math.max(safeTop + 84, capsuleBottom + 8);
+        const bannerY = bannerBaseY;
         drawRoundRect(
           ctx,
           { x: bannerX, y: bannerY, w: bannerW, h: 36 },
@@ -556,7 +588,7 @@ export class UiRenderer {
           t.altarX > 0 && Math.hypot(p.x - t.altarX, p.y - t.altarY) <= t.altarRadius;
         const bannerW = Math.min(312, width - 28);
         const bannerX = (width - bannerW) / 2;
-        const bannerY = Math.max(safeTop + 84, capsuleBottom + 8);
+        const bannerY = bannerBaseY;
         drawRoundRect(
           ctx,
           { x: bannerX, y: bannerY, w: bannerW, h: 52 },
@@ -594,7 +626,7 @@ export class UiRenderer {
       } else if (t.mode === 'cooldown' && t.retryCooldownSec > 0) {
         const bannerW = Math.min(266, width - 36);
         const bannerX = (width - bannerW) / 2;
-        const bannerY = Math.max(safeTop + 84, capsuleBottom + 8);
+        const bannerY = bannerBaseY;
         drawRoundRect(
           ctx,
           { x: bannerX, y: bannerY, w: bannerW, h: 34 },
@@ -619,7 +651,7 @@ export class UiRenderer {
         ctx.globalAlpha = alpha;
         const bw = Math.min(294, width - 28);
         const bx = (width - bw) / 2;
-        const by = Math.max(safeTop + 84, capsuleBottom + 8);
+        const by = bannerBaseY;
         drawRoundRect(ctx, { x: bx, y: by, w: bw, h: 46 }, 10, 'rgba(18, 22, 30, 0.92)', '#ffd463', 1.4);
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
@@ -748,23 +780,53 @@ export class UiRenderer {
     ctx.fillStyle = 'rgba(8, 8, 12, 0.84)';
     ctx.fillRect(0, 0, width, height);
 
+    const compact = height < 700;
+    const titleY = Math.max(safeTop + 28, Math.min(height * 0.11, safeTop + 54));
+    const subY = titleY + (compact ? 25 : 28);
+
     ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
     ctx.fillStyle = '#ffd463';
     ctx.font = 'bold 24px serif';
-    ctx.fillText(`境界突破 · Lv.${draft.fromLevel}`, width / 2, Math.max(safeTop + 42, height * 0.13));
+    ctx.fillText(`境界突破 · Lv.${draft.fromLevel}`, width / 2, titleY);
 
     ctx.fillStyle = 'rgba(235, 223, 196, 0.84)';
     ctx.font = '14px "PingFang SC", "Microsoft YaHei", sans-serif';
-    ctx.fillText('择一门功法精进（可叠加至三重）', width / 2, Math.max(safeTop + 70, height * 0.18));
+    ctx.fillText('择一门功法精进（仙品至多两重）', width / 2, subY);
 
     const cardW = Math.min(348, width - 32);
     const cardX = (width - cardW) / 2;
-    const cardH = 98;
-    const cardGap = 12;
-    const startY = Math.max(safeTop + 90, height * 0.22);
+    let cardsTop = subY + (compact ? 18 : 24);
+    if (draft.guaranteedLabel) {
+      const bannerY = subY + (compact ? 16 : 20);
+      ctx.font = 'bold 13px "PingFang SC", "Microsoft YaHei", sans-serif';
+      const bannerW = Math.min(
+        cardW,
+        Math.max(210, Math.ceil(ctx.measureText(draft.guaranteedLabel).width) + 28),
+      );
+      drawRoundRect(
+        ctx,
+        { x: (width - bannerW) / 2, y: bannerY, w: bannerW, h: 24 },
+        12,
+        'rgba(68, 48, 14, 0.94)',
+        '#ffd463',
+        1.4,
+      );
+      ctx.fillStyle = '#ffd463';
+      ctx.fillText(draft.guaranteedLabel, width / 2, bannerY + 12.5);
+      cardsTop = bannerY + 32;
+    }
+
+    const rerollReserve = !draft.rerolled ? 62 : 14;
+    const availForCards = Math.max(296, height - safeBottom - rerollReserve - cardsTop);
+    const cardGap = availForCards >= 324 ? 12 : 8;
+    const cardH = Math.max(94, Math.min(98, Math.floor((availForCards - cardGap * 2) / 3)));
+    const startY = cardsTop;
 
     draft.choices.forEach((skillId, idx) => {
       const def = SKILL_MAP[skillId];
+      const rarityMeta = SKILL_RARITY_META[def.rarity];
+      const isImmortal = def.rarity === 'immortal';
       const nextRank = (engine.skillRanks[skillId] || 0) + 1;
       const rect: Rect = {
         x: cardX,
@@ -780,48 +842,114 @@ export class UiRenderer {
       if (!this.suppressButtons) {
         this.hitboxes.push({ id: `pick_skill_${idx}`, rect });
       }
-      drawRoundRect(ctx, drawRect, 12, '#1c1916', def.accent, 2);
-
-      const skillAtlas = this.sprites?.getAtlas('skills_meta');
-      const textX = skillAtlas ? drawRect.x + 84 : drawRect.x + 16;
-      if (skillAtlas) {
+      drawRoundRect(ctx, drawRect, 12, '#18161a');
+      drawRoundRect(
+        ctx,
+        drawRect,
+        12,
+        rarityMeta.bg,
+        isImmortal ? rarityMeta.color : rarityMeta.border,
+        isImmortal ? 2.4 : 1.8,
+      );
+      if (isImmortal) {
         drawRoundRect(
           ctx,
-          { x: drawRect.x + 12, y: drawRect.y + 19, w: 60, h: 60 },
+          { x: drawRect.x + 3, y: drawRect.y + 3, w: drawRect.w - 6, h: drawRect.h - 6 },
+          9.5,
+          'rgba(255, 212, 99, 0.04)',
+          'rgba(255, 243, 184, 0.55)',
+          1,
+        );
+      }
+
+      const skillAtlas = this.sprites?.getAtlas('skills_meta');
+      const textX = skillAtlas ? drawRect.x + 82 : drawRect.x + 14;
+      if (skillAtlas) {
+        const iconY = drawRect.y + Math.round((drawRect.h - 60) / 2);
+        drawRoundRect(
+          ctx,
+          { x: drawRect.x + 12, y: iconY, w: 60, h: 60 },
           10,
           'rgba(12, 13, 18, 0.9)',
-          def.accent,
+          rarityMeta.color,
           1.4,
         );
-        drawAtlasIcon(ctx, skillAtlas, SKILL_INDEX[skillId], drawRect.x + 42, drawRect.y + 49, 48);
+        drawAtlasIcon(ctx, skillAtlas, SKILL_INDEX[skillId], drawRect.x + 42, iconY + 30, 48);
+      }
+
+      const row1Y = drawRect.y + 24;
+      const rightEdge = drawRect.x + drawRect.w - 12;
+
+      ctx.font = 'bold 13px "PingFang SC", "Microsoft YaHei", sans-serif';
+      const pillW = Math.ceil(ctx.measureText(rarityMeta.label).width) + 12;
+      const pillH = 20;
+      const pillRect: Rect = { x: textX, y: row1Y - pillH / 2, w: pillW, h: pillH };
+      drawRoundRect(
+        ctx,
+        pillRect,
+        6,
+        isImmortal ? 'rgba(72, 50, 12, 0.92)' : 'rgba(14, 14, 18, 0.85)',
+        rarityMeta.color,
+        1.2,
+      );
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = rarityMeta.color;
+      ctx.fillText(rarityMeta.label, pillRect.x + pillRect.w / 2, row1Y + 0.5);
+
+      const nameX = textX + pillW + 6;
+      ctx.font = 'bold 16px "PingFang SC", "Microsoft YaHei", sans-serif';
+      const nameW = ctx.measureText(def.name).width;
+
+      const rankText = `[第${nextRank}重/${def.maxRank}]`;
+      ctx.font = 'bold 13px "PingFang SC", sans-serif';
+      const rankW = ctx.measureText(rankText).width;
+
+      ctx.font = '13px "PingFang SC", sans-serif';
+      const tagW = ctx.measureText(def.tag).width;
+
+      ctx.textAlign = 'left';
+      ctx.fillStyle = isImmortal ? '#ffe89c' : def.accent;
+      ctx.font = 'bold 16px "PingFang SC", "Microsoft YaHei", sans-serif';
+      ctx.fillText(def.name, nameX, row1Y);
+
+      const rankX = nameX + nameW + 5;
+      if (rankX + rankW + 8 + tagW <= rightEdge) {
+        ctx.fillStyle = rarityMeta.color;
+        ctx.font = 'bold 13px "PingFang SC", sans-serif';
+        ctx.fillText(rankText, rankX, row1Y + 0.5);
+
+        ctx.textAlign = 'right';
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.68)';
+        ctx.font = '13px "PingFang SC", sans-serif';
+        ctx.fillText(def.tag, rightEdge, row1Y + 0.5);
+      } else {
+        ctx.textAlign = 'right';
+        ctx.fillStyle = rarityMeta.color;
+        ctx.font = 'bold 13px "PingFang SC", sans-serif';
+        ctx.fillText(rankText, rightEdge, row1Y + 0.5);
       }
 
       ctx.textAlign = 'left';
-      ctx.textBaseline = 'middle';
-      ctx.fillStyle = def.accent;
-      ctx.font = 'bold 18px "PingFang SC", "Microsoft YaHei", sans-serif';
-      ctx.fillText(`${def.name} [第${nextRank}重]`, textX, drawRect.y + 25);
-
-      ctx.textAlign = 'right';
-      ctx.fillStyle = 'rgba(255, 255, 255, 0.68)';
-      ctx.font = '13px "PingFang SC", sans-serif';
-      ctx.fillText(def.tag, drawRect.x + drawRect.w - 14, drawRect.y + 25);
-
-      ctx.textAlign = 'left';
       ctx.fillStyle = '#ebe1cc';
-      ctx.font = '14px "PingFang SC", "Microsoft YaHei", sans-serif';
-      const maxDescW = drawRect.x + drawRect.w - 14 - textX;
-      this.drawWrappedText(ctx, def.describe(nextRank), textX, drawRect.y + 52, maxDescW, 20, 2);
+      ctx.font = '13.5px "PingFang SC", "Microsoft YaHei", sans-serif';
+      const maxDescW = rightEdge - textX;
+      this.drawWrappedText(ctx, def.describe(nextRank), textX, drawRect.y + 52, maxDescW, 19, 2);
     });
 
     if (!draft.rerolled) {
-      const rerollY = Math.min(height - safeBottom - 56, startY + 3 * (cardH + cardGap) + 8);
+      const cardsBottom =
+        startY +
+        draft.choices.length * cardH +
+        Math.max(0, draft.choices.length - 1) * cardGap;
+      const rerollY = Math.min(height - safeBottom - 50, cardsBottom + 12);
+      const rerollW = Math.min(260, width - 36);
       this.addButton(
         ctx,
         engine,
         'reroll_skill',
-        { x: (width - 220) / 2, y: rerollY, w: 220, h: 48 },
-        '观影重随功法',
+        { x: (width - rerollW) / 2, y: rerollY, w: rerollW, h: 46 },
+        '观影重随（保底宝品+）',
         {
           fill: 'rgba(65, 45, 20, 0.94)',
           stroke: '#ffd463',
@@ -930,35 +1058,12 @@ export class UiRenderer {
     ctx.fillStyle = 'rgba(10, 10, 14, 0.9)';
     ctx.fillRect(0, 0, width, height);
 
-    const compact = height < 640;
-    const cardH = compact ? Math.min(424, height - safeTop - safeBottom - 62) : 476;
-    const cardY = Math.max(safeTop + 14, Math.min(height * 0.1, (height - cardH - 58) / 2));
-    const card: Rect = { x: 20, y: cardY, w: width - 40, h: cardH };
-    drawRoundRect(
-      ctx,
-      card,
-      16,
-      '#191714',
-      s.victory ? '#ffd463' : '#d8b366',
-      2,
-    );
-
-    ctx.textAlign = 'center';
-    ctx.fillStyle = s.victory ? '#ffd463' : '#f2e6cf';
-    ctx.font = `bold ${compact ? 24 : 28}px serif`;
-    ctx.fillText(s.victory ? '伏魔圆满!' : '历劫归来', width / 2, card.y + (compact ? 36 : 44));
-
-    const biomeCfg = BIOME_MAP[s.biomeId];
-    const peakCfg = EVOLUTION_MAP[s.peakStage ?? 1];
-    ctx.fillStyle = s.firstClearBonusApplied ? '#ffd463' : 'rgba(232, 220, 194, 0.84)';
-    ctx.font = '13px "PingFang SC", sans-serif';
-    ctx.fillText(
-      s.victory
-        ? `[${biomeCfg.elementTag}] ${biomeCfg.name} · ${s.firstClearBonusApplied ? '首破重赏!' : '伏魔圆满'} · ${peakCfg.name}`
-        : `[${biomeCfg.elementTag}] ${biomeCfg.name} · 第${s.wave}波 · ${peakCfg.name}`,
-      width / 2,
-      card.y + (compact ? 62 : 74),
-    );
+    const nextBiomeId = s.victory && s.mode === 'chapter1' ? s.nextBiomeId ?? null : null;
+    const nextBiomeCfg = nextBiomeId ? BIOME_MAP[nextBiomeId] : null;
+    const hasEndlessUnlockCta = s.victory && !nextBiomeId && s.mode === 'chapter1';
+    const hasExtraPrimaryCta = Boolean(nextBiomeCfg || hasEndlessUnlockCta);
+    const hasDoubleBtn = !s.doubled && s.stonesEarned > 0;
+    const buttonRowsCount = (hasDoubleBtn ? 1 : 0) + (hasExtraPrimaryCta ? 2 : 1) + 1;
 
     const rows: [string, string][] = [
       ['本局战绩 / 破劫', `${s.score} · ${s.tribulationsCleared ?? 0}劫`],
@@ -971,8 +1076,56 @@ export class UiRenderer {
       ],
     ];
 
-    const rowGap = compact ? 29 : 34;
-    const rowStart = card.y + (compact ? 92 : 114);
+    const availH = Math.max(360, height - safeTop - safeBottom - 62);
+    const tight = availH < 495;
+    const btnH = tight ? 38 : 44;
+    const btnGap = tight ? 7 : 9;
+    const btnStep = btnH + btnGap;
+    const rowGap = tight ? 27 : 32;
+    const headerH = tight ? 84 : 102;
+    const statsToBtnsGap = tight ? 8 : 12;
+    const cardPadBottom = tight ? 12 : 16;
+
+    const neededCardH =
+      headerH +
+      (rows.length - 1) * rowGap +
+      14 +
+      statsToBtnsGap +
+      buttonRowsCount * btnH +
+      Math.max(0, buttonRowsCount - 1) * btnGap +
+      cardPadBottom;
+    const cardH = Math.min(availH, Math.max(neededCardH, tight ? 360 : 420));
+    const cardY =
+      safeTop + Math.max(8, Math.floor((height - safeTop - safeBottom - (cardH + 54)) / 2));
+    const card: Rect = { x: 20, y: cardY, w: width - 40, h: cardH };
+    drawRoundRect(
+      ctx,
+      card,
+      16,
+      '#191714',
+      s.victory ? '#ffd463' : '#d8b366',
+      2,
+    );
+
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = s.victory ? '#ffd463' : '#f2e6cf';
+    ctx.font = `bold ${tight ? 24 : 28}px serif`;
+    ctx.fillText(s.victory ? '伏魔圆满!' : '历劫归来', width / 2, card.y + (tight ? 28 : 34));
+
+    const biomeCfg = BIOME_MAP[s.biomeId];
+    const peakCfg = EVOLUTION_MAP[s.peakStage ?? 1];
+    ctx.fillStyle = s.firstClearBonusApplied ? '#ffd463' : 'rgba(232, 220, 194, 0.84)';
+    ctx.font = '13px "PingFang SC", sans-serif';
+    ctx.fillText(
+      s.victory
+        ? `[${biomeCfg.elementTag}] ${biomeCfg.name} · ${s.firstClearBonusApplied ? '首破重赏!' : '伏魔圆满'} · ${peakCfg.name}`
+        : `[${biomeCfg.elementTag}] ${biomeCfg.name} · 第${s.wave}波 · ${peakCfg.name}`,
+      width / 2,
+      card.y + (tight ? 54 : 64),
+    );
+
+    const rowStart = card.y + headerH;
     rows.forEach(([k, v], i) => {
       const ry = rowStart + i * rowGap;
       ctx.textAlign = 'left';
@@ -986,62 +1139,126 @@ export class UiRenderer {
       ctx.fillText(v, card.x + card.w - 22, ry);
     });
 
-    const btnH = compact ? 42 : 48;
-    const btnStep = btnH + 8;
-    let by = rowStart + rows.length * rowGap + (compact ? 10 : 14);
-    if (!s.doubled && s.stonesEarned > 0) {
+    let by = rowStart + (rows.length - 1) * rowGap + 14 + statsToBtnsGap;
+    if (hasDoubleBtn) {
       this.addButton(
         ctx,
         engine,
         'double_stones',
-        { x: card.x + 20, y: by, w: card.w - 40, h: btnH },
+        { x: card.x + 16, y: by, w: card.w - 32, h: btnH },
         '观影双倍收获（灵石+锻材）',
         { fill: '#4b3719', stroke: '#ffd463', textColor: '#ffd463', fontSize: 15 },
       );
       by += btnStep;
     }
 
-    // Instant retry button (#116)
-    this.addButton(
-      ctx,
-      engine,
-      'retry_run',
-      { x: card.x + 20, y: by, w: card.w - 40, h: btnH },
-      '再战一局',
-      { fill: '#2c4637', stroke: '#6ce6c1', textColor: '#e8fff7', fontSize: 16 },
-    );
+    if (nextBiomeCfg) {
+      this.addButton(
+        ctx,
+        engine,
+        'next_biome',
+        { x: card.x + 16, y: by, w: card.w - 32, h: btnH },
+        `直入下一关 · ${nextBiomeCfg.name} →`,
+        { fill: '#473615', stroke: '#ffd463', textColor: '#ffd463', fontSize: 15.5 },
+      );
+      by += btnStep;
+    } else if (hasEndlessUnlockCta) {
+      this.addButton(
+        ctx,
+        engine,
+        'start_endless_from_result',
+        { x: card.x + 16, y: by, w: card.w - 32, h: btnH },
+        '五界已破 · 开启无尽渡劫 →',
+        { fill: '#473615', stroke: '#ffd463', textColor: '#ffd463', fontSize: 15.5 },
+      );
+      by += btnStep;
+    } else {
+      // Instant retry button (#116)
+      this.addButton(
+        ctx,
+        engine,
+        'retry_run',
+        { x: card.x + 16, y: by, w: card.w - 32, h: btnH },
+        '再战一局',
+        { fill: '#2c4637', stroke: '#6ce6c1', textColor: '#e8fff7', fontSize: 16 },
+      );
+      by += btnStep;
+    }
 
-    const thirdW = (card.w - 56) / 3;
-    this.addButton(
-      ctx,
-      engine,
-      'goto_forge',
-      { x: card.x + 20, y: by + btnStep, w: thirdW, h: btnH - 2 },
-      '炼器坊',
-      { fontSize: 14, stroke: '#ffd463', textColor: '#ffd463' },
-    );
-    this.addButton(
-      ctx,
-      engine,
-      'goto_meta',
-      { x: card.x + 28 + thirdW, y: by + btnStep, w: thirdW, h: btnH - 2 },
-      '灵根修炼',
-      { fontSize: 14 },
-    );
-    this.addButton(
-      ctx,
-      engine,
-      'share_result',
-      { x: card.x + 36 + thirdW * 2, y: by + btnStep, w: thirdW, h: btnH - 2 },
-      '炫耀战绩',
-      { fontSize: 14 },
-    );
+    if (hasExtraPrimaryCta) {
+      const qGap = 6;
+      const qW = (card.w - 32 - qGap * 3) / 4;
+      this.addButton(
+        ctx,
+        engine,
+        'retry_run',
+        { x: card.x + 16, y: by, w: qW, h: btnH },
+        '重打本关',
+        { fontSize: 13.5, fill: '#2c4637', stroke: '#6ce6c1', textColor: '#e8fff7' },
+      );
+      this.addButton(
+        ctx,
+        engine,
+        'goto_forge',
+        { x: card.x + 16 + (qW + qGap), y: by, w: qW, h: btnH },
+        '炼器坊',
+        { fontSize: 13.5, stroke: '#ffd463', textColor: '#ffd463' },
+      );
+      this.addButton(
+        ctx,
+        engine,
+        'goto_meta',
+        { x: card.x + 16 + (qW + qGap) * 2, y: by, w: qW, h: btnH },
+        '灵根',
+        { fontSize: 13.5 },
+      );
+      this.addButton(
+        ctx,
+        engine,
+        'share_result',
+        { x: card.x + 16 + (qW + qGap) * 3, y: by, w: qW, h: btnH },
+        '炫耀',
+        { fontSize: 13.5 },
+      );
+    } else {
+      const tGap = 8;
+      const thirdW = (card.w - 32 - tGap * 2) / 3;
+      this.addButton(
+        ctx,
+        engine,
+        'goto_forge',
+        { x: card.x + 16, y: by, w: thirdW, h: btnH },
+        '炼器坊',
+        { fontSize: 14, stroke: '#ffd463', textColor: '#ffd463' },
+      );
+      this.addButton(
+        ctx,
+        engine,
+        'goto_meta',
+        { x: card.x + 16 + (thirdW + tGap), y: by, w: thirdW, h: btnH },
+        '灵根修炼',
+        { fontSize: 14 },
+      );
+      this.addButton(
+        ctx,
+        engine,
+        'share_result',
+        { x: card.x + 16 + (thirdW + tGap) * 2, y: by, w: thirdW, h: btnH },
+        '炫耀战绩',
+        { fontSize: 14 },
+      );
+    }
 
     this.addButton(
       ctx,
       engine,
       'back_title',
-      { x: (width - 156) / 2, y: Math.min(height - safeBottom - 46, card.y + card.h + 12), w: 156, h: 42 },
+      {
+        x: (width - 156) / 2,
+        y: Math.min(height - safeBottom - 44, card.y + card.h + 10),
+        w: 156,
+        h: 42,
+      },
       '返回山门',
       { fontSize: 14 },
     );
