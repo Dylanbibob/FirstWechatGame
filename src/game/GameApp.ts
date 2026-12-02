@@ -27,11 +27,11 @@ export class GameApp {
     }
     this.ctx = ctx;
 
-    this.spriteBank.preload(platform);
+    const saveManager = new SaveManager(platform);
+    this.spriteBank.preload(platform, saveManager.getData().selectedBiome);
     this.worldRenderer = new WorldRenderer(this.spriteBank);
     this.uiRenderer = new UiRenderer(this.spriteBank);
 
-    const saveManager = new SaveManager(platform);
     const audio = new SynthAudio(platform, saveManager.getData().muted);
     this.engine = new GameEngine(platform, audio, saveManager);
 
@@ -47,6 +47,7 @@ export class GameApp {
 
     platform.onLifecycle(
       () => {
+        this.engine.resetPointerInput();
         if (this.engine.phase === 'PLAYING') {
           this.engine.phaseBeforePause = 'PLAYING';
           this.engine.phase = 'PAUSED';

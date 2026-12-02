@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - main
+      - 'feat/control-*'
   workflow_dispatch:
 
 permissions:
@@ -19,8 +20,16 @@ jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout repository
+      - name: Checkout main repository
         uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+
+      - name: Fetch remote control preview branches
+        run: |
+          git config remote.origin.fetch '+refs/heads/*:refs/remotes/origin/*'
+          git fetch origin --prune
 
       - name: Setup Node.js
         uses: actions/setup-node@v4
@@ -28,22 +37,253 @@ jobs:
           node-version: 20
           cache: npm
 
-      - name: Install dependencies
-        run: npm ci
+      - name: Build root (main) and control preview branches
+        shell: bash
+        run: |
+          set -euo pipefail
 
-      - name: Typecheck
-        run: npm run typecheck
+          echo "::group::Building root / (main)"
+          npm ci
+          npm run typecheck
+          npm test
+          npm run build
+          rm -rf pages-dist
+          mkdir -p pages-dist
+          cp -r dist/browser/. pages-dist/
+          echo "::endgroup::"
 
-      - name: Run tests
-        run: npm test
+          for entry in "a:feat/control-a-auto-ring" "b:feat/control-b-stop-burst" "c:feat/control-c-dual-thumb"; do
+            slug="${entry%%:*}"
+            branch="${entry#*:}"
+            if git show-ref --verify --quiet "refs/remotes/origin/$branch"; then
+              echo "::group::Building preview /$slug/ ($branch)"
+              rm -rf "/tmp/wt-$slug"
+              git worktree prune
+              git worktree add --detach "/tmp/wt-$slug" "origin/$branch"
+              ln -s "$GITHUB_WORKSPACE/node_modules" "/tmp/wt-$slug/node_modules"
+              (cd "/tmp/wt-$slug" && npm run typecheck && npm test && npm run build)
+              mkdir -p "pages-dist/$slug"
+              cp -r "/tmp/wt-$slug/dist/browser/." "pages-dist/$slug/"
+              node -e '
+                const fs = require("node:fs");
+                const htmlPath = "pages-dist/'"$slug"'/index.html";
+                let html = fs.readFileSync(htmlPath, "utf8");
+                html = html.replace("<meta charset=\"UTF-8\" />", "<meta charset=\"UTF-8\" />\n    <meta name=\"asset-base\" content=\"../\" />");
+                html = html.replace("./assets/brand/favicon-64.png", "../assets/brand/favicon-64.png");
+                html = html.replace("./assets/brand/app-icon-512.png", "../assets/brand/favicon-64.png");
+                if (!html.includes("name=\"asset-base\"")) throw new Error("Failed to inject asset-base");
+                fs.writeFileSync(htmlPath, html, "utf8");
+              '
+              rm -rf "pages-dist/$slug/assets"
+              git worktree remove --force "/tmp/wt-$slug"
+              echo "::endgroup::"
+            else
+              echo "Skipping /$slug/: remote branch origin/$branch not found"
+            fi
+          done
 
-      - name: Build browser bundle
-        run: npm run build
+      - name: Generate Guofeng comparison launcher (compare.html)
+        shell: bash
+        run: |
+          cat <<'EOF' > pages-dist/compare.html
+          <!doctype html>
+          <html lang="zh-CN">
+          <head>
+            <meta charset="UTF-8" />
+            <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+            <title>灵阵破煞 · 操控手感对比试玩</title>
+            <style>
+              :root {
+                --bg-deep: #090a0f;
+                --bg-card: #12151f;
+                --bg-card-hover: #181c29;
+                --gold: #dfb86c;
+                --gold-bright: #f6d98c;
+                --gold-dim: rgba(223, 184, 108, 0.28);
+                --jade: #4dd0a8;
+                --crimson: #e4635c;
+                --sky: #6fb6ff;
+                --text-main: #f3efe6;
+                --text-sub: #a8a397;
+              }
+              * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+              body {
+                margin: 0;
+                min-height: 100dvh;
+                padding: max(20px, env(safe-area-inset-top)) 16px max(28px, env(safe-area-inset-bottom));
+                font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+                color: var(--text-main);
+                background:
+                  radial-gradient(circle at 50% 0%, rgba(223, 184, 108, 0.14), transparent 52%),
+                  radial-gradient(circle at 85% 90%, rgba(77, 208, 168, 0.08), transparent 45%),
+                  var(--bg-deep);
+              }
+              .wrap {
+                max-width: 560px;
+                margin: 0 auto;
+              }
+              header {
+                text-align: center;
+                padding: 10px 8px 18px;
+                border-bottom: 1px solid var(--gold-dim);
+                margin-bottom: 18px;
+              }
+              .eyebrow {
+                display: inline-block;
+                padding: 4px 12px;
+                border-radius: 999px;
+                border: 1px solid var(--gold-dim);
+                background: rgba(223, 184, 108, 0.08);
+                color: var(--gold-bright);
+                font-size: 12px;
+                letter-spacing: 1.5px;
+                margin-bottom: 10px;
+              }
+              h1 {
+                margin: 0 0 8px;
+                font-size: 26px;
+                font-weight: 700;
+                letter-spacing: 2px;
+                color: var(--gold-bright);
+              }
+              .subtitle {
+                margin: 0;
+                font-size: 14px;
+                line-height: 1.6;
+                color: var(--text-sub);
+              }
+              .cards {
+                display: flex;
+                flex-direction: column;
+                gap: 14px;
+              }
+              .card {
+                display: block;
+                text-decoration: none;
+                color: inherit;
+                background: linear-gradient(160deg, var(--bg-card), #0d1018);
+                border: 1px solid var(--gold-dim);
+                border-radius: 14px;
+                padding: 16px;
+                transition: transform 0.14s ease, border-color 0.14s ease, background 0.14s ease;
+                box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+              }
+              .card:active, .card:hover {
+                transform: translateY(-1px);
+                border-color: var(--gold);
+                background: var(--bg-card-hover);
+              }
+              .card-head {
+                display: flex;
+                align-items: center;
+                justify-content: space-between;
+                gap: 10px;
+                margin-bottom: 8px;
+              }
+              .card-title {
+                font-size: 18px;
+                font-weight: 700;
+                color: var(--text-main);
+              }
+              .badge {
+                flex-shrink: 0;
+                font-size: 12px;
+                font-weight: 600;
+                padding: 3px 10px;
+                border-radius: 999px;
+                border: 1px solid currentColor;
+              }
+              .badge-a { color: var(--jade); background: rgba(77, 208, 168, 0.1); }
+              .badge-b { color: var(--gold-bright); background: rgba(223, 184, 108, 0.12); }
+              .badge-c { color: var(--sky); background: rgba(111, 182, 255, 0.1); }
+              .badge-main { color: var(--text-sub); background: rgba(255, 255, 255, 0.05); }
+              .desc {
+                margin: 0 0 12px;
+                font-size: 14px;
+                line-height: 1.6;
+                color: var(--text-sub);
+              }
+              .cta {
+                display: flex;
+                align-items: center;
+                justify-content: space-between;
+                padding-top: 10px;
+                border-top: 1px dashed rgba(223, 184, 108, 0.18);
+                font-size: 14px;
+                font-weight: 600;
+                color: var(--gold);
+              }
+              footer {
+                margin-top: 20px;
+                padding: 12px 14px;
+                border-radius: 10px;
+                background: rgba(255, 255, 255, 0.03);
+                border: 1px solid rgba(255, 255, 255, 0.06);
+                font-size: 13px;
+                line-height: 1.6;
+                color: var(--text-sub);
+                text-align: center;
+              }
+            </style>
+          </head>
+          <body>
+            <main class="wrap">
+              <header>
+                <div class="eyebrow">手机手感对比测试 · MOBILE PLAYTEST</div>
+                <h1>《灵阵破煞》操控方案对比</h1>
+                <p class="subtitle">点击下方卡片直接进入对应版本试玩第 1~3 波，体验不同走位与破阵节奏。</p>
+              </header>
+
+              <section class="cards" aria-label="操控方案列表">
+                <a class="card" href="./a/">
+                  <div class="card-head">
+                    <span class="card-title">试玩 A · 自动聚灵流</span>
+                    <span class="badge badge-a">单指纯走位</span>
+                  </div>
+                  <p class="desc">单指拖动全程全速走位；灵阵自动聚气，蓄满自动金爆且无走火惩罚。抬手或点右下「提前破阵」可随时瞬爆清弹。</p>
+                  <div class="cta"><span>进入试玩 A（/a/）</span><span>立即开局 →</span></div>
+                </a>
+
+                <a class="card" href="./b/">
+                  <div class="card-head">
+                    <span class="card-title">试玩 B · 停步走A流</span>
+                    <span class="badge badge-b">急停极速连爆</span>
+                  </div>
+                  <p class="desc">按住拖动纯高速躲弹（不蓄力）；松手停步瞬间原地结印，约 0.72 秒极速蓄满自动金爆并连续连爆，移动即灵活走位。</p>
+                  <div class="cta"><span>进入试玩 B（/b/）</span><span>立即开局 →</span></div>
+                </a>
+
+                <a class="card" href="./c/">
+                  <div class="card-head">
+                    <span class="card-title">试玩 C · 双指分离流</span>
+                    <span class="badge badge-c">摇杆 + 破阵键</span>
+                  </div>
+                  <p class="desc">左区滑动浮动八卦摇杆全速走位，右手大拇指按住右下「聚灵破阵」键独立蓄力，松手精准破阵，双指完全解耦。</p>
+                  <div class="cta"><span>进入试玩 C（/c/）</span><span>立即开局 →</span></div>
+                </a>
+
+                <a class="card" href="./">
+                  <div class="card-head">
+                    <span class="card-title">原版基准 · 主线版本</span>
+                    <span class="badge badge-main">Main 基准</span>
+                  </div>
+                  <p class="desc">经典单指按住蓄力拖动（蓄力时移速略降），在黄金区间松手触发天人合一破阵，蓄满过载将触发走火惩罚。</p>
+                  <div class="cta"><span>进入主线基准（/）</span><span>立即开局 →</span></div>
+                </a>
+              </section>
+
+              <footer>
+                试玩小贴士：建议在手机竖屏开启声音体验，重点对比「躲弹顺手度」与「破阵清屏爽感」。
+              </footer>
+            </main>
+          </body>
+          </html>
+          EOF
 
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v3
         with:
-          path: dist/browser
+          path: pages-dist
 
   deploy:
     environment:

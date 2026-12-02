@@ -20,6 +20,8 @@ export class BrowserAdapter implements PlatformAdapter {
   private cachedRect: DOMRect;
   private resizeCb: ((metrics: ViewportMetrics) => void) | null = null;
   private activePointerId: number | null = null;
+  private lastPointerPos = { x: 0, y: 0 };
+  private assetBase = '';
   private keyState: KeyState = {
     up: false,
     down: false,
@@ -35,6 +37,11 @@ export class BrowserAdapter implements PlatformAdapter {
     this.debugEnabled =
       typeof window !== 'undefined' &&
       new URLSearchParams(window.location.search).get('debug') === '1';
+    const metaBase =
+      typeof document !== 'undefined'
+        ? document.querySelector('meta[name="asset-base"]')?.getAttribute('content')?.trim()
+        : '';
+    this.assetBase = metaBase ? (metaBase.endsWith('/') ? metaBase : `${metaBase}/`) : '';
     this.metrics = this.measure();
     this.applyCanvasScale();
     this.cachedRect = this.canvas.getBoundingClientRect();
@@ -98,11 +105,23 @@ export class BrowserAdapter implements PlatformAdapter {
         const img = new Image();
         img.onload = () => resolve(img);
         img.onerror = () => resolve(null);
-        img.src = src;
+        const resolved =
+          this.assetBase && !/^(https?:|data:|blob:|\/|\.\.\/)/.test(src)
+            ? `${this.assetBase}${src}`
+            : src;
+        img.src = resolved;
       } catch {
         resolve(null);
       }
     });
+  }
+
+  private clearKeys(): void {
+    this.keyState.up = false;
+    this.keyState.down = false;
+    this.keyState.left = false;
+    this.keyState.right = false;
+    this.keyState.charge = false;
   }
 
   onResize(cb: (metrics: ViewportMetrics) => void): void {
@@ -115,8 +134,26 @@ export class BrowserAdapter implements PlatformAdapter {
       y: clientY - this.cachedRect.top,
     });
 
+    const forceReleaseActivePointer = () => {
+      if (this.activePointerId === null) return;
+      const id = this.activePointerId;
+      this.activePointerId = null;
+      try {
+        this.canvas.releasePointerCapture?.(id);
+      } catch {
+        // Ignore if capture was already released
+      }
+      handlers.onEnd(this.lastPointerPos.x, this.lastPointerPos.y, id);
+    };
+
     this.canvas.addEventListener('pointerdown', (ev) => {
-      if (this.activePointerId !== null) return;
+      if (this.activePointerId !== null) {
+        if (ev.isPrimary && ev.pointerId !== this.activePointerId) {
+          forceReleaseActivePointer();
+        } else {
+          return;
+        }
+      }
       this.activePointerId = ev.pointerId;
       this.cachedRect = this.canvas.getBoundingClientRect();
       try {
@@ -125,12 +162,14 @@ export class BrowserAdapter implements PlatformAdapter {
         // Ignore if unavailable in synthetic environments
       }
       const p = toLocal(ev.clientX, ev.clientY);
+      this.lastPointerPos = p;
       handlers.onStart(p.x, p.y, ev.pointerId);
     });
 
     this.canvas.addEventListener('pointermove', (ev) => {
       if (this.activePointerId !== ev.pointerId) return;
       const p = toLocal(ev.clientX, ev.clientY);
+      this.lastPointerPos = p;
       handlers.onMove(p.x, p.y, ev.pointerId);
     });
 
@@ -138,11 +177,37 @@ export class BrowserAdapter implements PlatformAdapter {
       if (this.activePointerId !== ev.pointerId) return;
       this.activePointerId = null;
       const p = toLocal(ev.clientX, ev.clientY);
+      this.lastPointerPos = p;
       handlers.onEnd(p.x, p.y, ev.pointerId);
     };
 
     this.canvas.addEventListener('pointerup', endHandler);
     this.canvas.addEventListener('pointercancel', endHandler);
+    this.canvas.addEventListener('lostpointercapture', endHandler);
+    window.addEventListener('pointerup', endHandler);
+    window.addEventListener('pointercancel', endHandler);
+
+    this.canvas.addEventListener('contextmenu', (ev) => {
+      ev.preventDefault();
+      forceReleaseActivePointer();
+    });
+    this.canvas.addEventListener(
+      'touchstart',
+      (ev) => {
+        ev.preventDefault();
+      },
+      { passive: false },
+    );
+    window.addEventListener('blur', () => {
+      this.clearKeys();
+      forceReleaseActivePointer();
+    });
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) {
+        this.clearKeys();
+        forceReleaseActivePointer();
+      }
+    });
 
     window.addEventListener('keydown', (ev) => {
       if (ev.code === 'KeyW' || ev.code === 'ArrowUp') this.keyState.up = true;
