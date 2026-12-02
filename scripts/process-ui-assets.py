@@ -57,7 +57,7 @@ def pack_single_strip(
         norm.save(slice_dir / f"{idx:02d}_{label}.png", format="PNG", optimize=True)
         strip.paste(norm, (idx * cell_size, 0), norm)
 
-    quant = strip.quantize(colors=max_colors, method=Image.Quantize.FASTOCTREE).convert("RGBA")
+    quant = strip.quantize(colors=max_colors, method=Image.Quantize.FASTOCTREE, dither=Image.Dither.NONE)
     quant.save(out_path, format="PNG", optimize=True, compress_level=9)
     b = out_path.stat().st_size
     print(f"{out_path.relative_to(ROOT)}: {quant.width}x{quant.height} ({len(items)} cells), {b / 1024:.1f} KB")
@@ -136,7 +136,7 @@ def pack_grid_atlas(
     for r_idx, row in enumerate(rows_icons):
         for c_idx, icon in enumerate(row):
             atlas.paste(icon, (c_idx * cell_size, r_idx * cell_size), icon)
-    quant = atlas.quantize(colors=max_colors, method=Image.Quantize.FASTOCTREE).convert("RGBA")
+    quant = atlas.quantize(colors=max_colors, method=Image.Quantize.FASTOCTREE, dither=Image.Dither.NONE)
     quant.save(out_path, format="PNG", optimize=True, compress_level=9)
     b = out_path.stat().st_size
     print(f"{out_path.relative_to(ROOT)}: {quant.width}x{quant.height} ({cols}x{len(rows_icons)}), {b / 1024:.1f} KB")

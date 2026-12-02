@@ -11,7 +11,7 @@
       "technical": {
         "dimensions": "640x128",
         "alpha": true,
-        "bytes": 63043,
+        "bytes": 18368,
         "anchor": "center",
         "frames": 5,
         "frame_map": ["idle_a", "idle_b", "charge", "release", "hit"],
@@ -48,7 +48,7 @@
       "technical": {
         "dimensions": "256x128",
         "alpha": true,
-        "bytes": 16380,
+        "bytes": 6044,
         "anchor": "center",
         "frames": 2,
         "frame_map": ["fly_a", "fly_b"],
@@ -84,7 +84,7 @@
       "technical": {
         "dimensions": "384x128",
         "alpha": true,
-        "bytes": 33238,
+        "bytes": 10887,
         "anchor": "center",
         "frames": 3,
         "frame_map": ["fly_a", "fly_b", "aim"],
@@ -120,7 +120,7 @@
       "technical": {
         "dimensions": "384x128",
         "alpha": true,
-        "bytes": 57735,
+        "bytes": 15974,
         "anchor": "center",
         "frames": 3,
         "frame_map": ["march_a", "march_b", "broken"],
@@ -156,7 +156,7 @@
       "technical": {
         "dimensions": "384x128",
         "alpha": true,
-        "bytes": 41135,
+        "bytes": 12448,
         "anchor": "center",
         "frames": 3,
         "frame_map": ["prowl_a", "prowl_b", "lunge"],
@@ -192,7 +192,7 @@
       "technical": {
         "dimensions": "384x128",
         "alpha": true,
-        "bytes": 35652,
+        "bytes": 11339,
         "anchor": "center",
         "frames": 3,
         "frame_map": ["float_a", "float_b", "cast"],
@@ -228,7 +228,7 @@
       "technical": {
         "dimensions": "768x192",
         "alpha": true,
-        "bytes": 149755,
+        "bytes": 41433,
         "anchor": "center",
         "frames": 4,
         "frame_map": ["hover_a", "hover_b", "cast", "weak"],
@@ -264,7 +264,7 @@
       "technical": {
         "dimensions": "384x128",
         "alpha": true,
-        "bytes": 49510,
+        "bytes": 14920,
         "anchor": "center",
         "frames": 3,
         "frame_map": ["idle_a", "idle_b", "charge"],
@@ -300,7 +300,7 @@
       "technical": {
         "dimensions": "512x128",
         "alpha": true,
-        "bytes": 59254,
+        "bytes": 17349,
         "anchor": "center",
         "frames": 4,
         "frame_map": ["idle_a", "idle_b", "charge", "release"],
@@ -336,7 +336,7 @@
       "technical": {
         "dimensions": "512x128",
         "alpha": true,
-        "bytes": 68714,
+        "bytes": 19488,
         "anchor": "center",
         "frames": 4,
         "frame_map": ["idle_a", "idle_b", "charge", "release"],
@@ -372,7 +372,7 @@
       "technical": {
         "dimensions": "768x128",
         "alpha": true,
-        "bytes": 85118,
+        "bytes": 25414,
         "anchor": "center",
         "frames": 6,
         "frame_map": ["seal_start", "event_spring", "event_ore_full", "event_ore_cracked", "proj_sword", "entity_decoy"],
@@ -403,7 +403,7 @@
       "technical": {
         "dimensions": "384x128",
         "alpha": true,
-        "bytes": 42754,
+        "bytes": 13055,
         "anchor": "center",
         "frames": 3,
         "frame_map": ["mortal", "crimson", "celestial"],
@@ -434,7 +434,7 @@
       "technical": {
         "dimensions": "480x96",
         "alpha": true,
-        "bytes": 41478,
+        "bytes": 13230,
         "anchor": "center",
         "frames": 5,
         "frame_map": ["stone", "iron", "crystal", "core", "charm"],
@@ -465,7 +465,7 @@
       "technical": {
         "dimensions": "480x288",
         "alpha": true,
-        "bytes": 131219,
+        "bytes": 39415,
         "anchor": "center",
         "frames": 15,
         "frame_map": [
@@ -500,7 +500,7 @@
       "technical": {
         "dimensions": "576x288",
         "alpha": true,
-        "bytes": 169231,
+        "bytes": 48389,
         "anchor": "center",
         "frames": 18,
         "frame_map": [
@@ -565,7 +565,7 @@
       "technical": {
         "dimensions": "500x400",
         "alpha": false,
-        "bytes": 58604,
+        "bytes": 47501,
         "anchor": "center",
         "frames": 1,
         "filtering": "linear"
@@ -595,7 +595,7 @@
       "technical": {
         "dimensions": "384x288",
         "alpha": true,
-        "bytes": 110241,
+        "bytes": 33134,
         "anchor": "center",
         "frames": 12,
         "frame_map": [
@@ -644,7 +644,7 @@
       "technical": {
         "dimensions": "256x128",
         "alpha": true,
-        "bytes": 21480,
+        "bytes": 7559,
         "anchor": "center",
         "frames": 2,
         "frame_map": ["hammer", "anvil"],
@@ -680,7 +680,7 @@
       "technical": {
         "dimensions": "288x192",
         "alpha": true,
-        "bytes": 57800,
+        "bytes": 17519,
         "anchor": "center",
         "frames": 6,
         "frame_map": [

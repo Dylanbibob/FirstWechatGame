@@ -326,7 +326,7 @@ def pack_grid_atlas(
         r_idx = idx // cols
         c_idx = idx % cols
         atlas.paste(icon, (c_idx * cell_size, r_idx * cell_size), icon)
-    quant = atlas.quantize(colors=max_colors, method=Image.Quantize.FASTOCTREE).convert("RGBA")
+    quant = atlas.quantize(colors=max_colors, method=Image.Quantize.FASTOCTREE, dither=Image.Dither.NONE)
     quant.save(out_path, format="PNG", optimize=True, compress_level=9)
     b = out_path.stat().st_size
     print(
@@ -410,7 +410,7 @@ def build_contact_sheet(
                             fill=c,
                         )
                 draw.rectangle([cx0, y, cx0 + cell - 1, y + cell - 1], outline=(76, 84, 104, 255), width=1)
-                tile = atlas.crop((c_idx * cell, r_idx * cell, (c_idx + 1) * cell, (r_idx + 1) * cell))
+                tile = atlas.crop((c_idx * cell, r_idx * cell, (c_idx + 1) * cell, (r_idx + 1) * cell)).convert("RGBA")
                 canvas.paste(tile, (cx0, y), tile)
                 draw.text(
                     (x + 2, y + cell + 3),

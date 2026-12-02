@@ -1,10 +1,12 @@
-import { copyFileSync, existsSync, mkdirSync, readdirSync, statSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, readdirSync, rmSync, statSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 
 const rootDir = resolve(process.cwd());
 const templateDir = join(rootDir, 'wechat-template');
 const publicAssetsDir = join(rootDir, 'public', 'assets');
 const outDir = join(rootDir, 'dist', 'wechat');
+
+const skipAssetFiles = new Set([join(publicAssetsDir, 'brand', 'app-icon-512.png')]);
 
 function copyDir(src, dst) {
   mkdirSync(dst, { recursive: true });
@@ -13,7 +15,7 @@ function copyDir(src, dst) {
     const dstPath = join(dst, entry.name);
     if (entry.isDirectory()) {
       copyDir(srcPath, dstPath);
-    } else {
+    } else if (!skipAssetFiles.has(srcPath)) {
       copyFileSync(srcPath, dstPath);
     }
   }
@@ -38,8 +40,10 @@ if (!existsSync(join(outDir, 'game.js'))) {
 }
 
 copyDir(templateDir, outDir);
+const outAssetsDir = join(outDir, 'assets');
+rmSync(outAssetsDir, { recursive: true, force: true });
 if (existsSync(publicAssetsDir)) {
-  copyDir(publicAssetsDir, join(outDir, 'assets'));
+  copyDir(publicAssetsDir, outAssetsDir);
 }
 
 const biomeIds = ['land', 'sea', 'crypt', 'volcano', 'heaven'];
@@ -63,7 +67,9 @@ const requiredFiles = [
   join('assets', 'ui', 'materials.png'),
   join('assets', 'ui', 'artifacts.png'),
   join('assets', 'ui', 'skills-meta.png'),
-  join('assets', 'brand', 'app-icon-512.png'),
+  join('assets', 'ui', 'variant-inlays.png'),
+  join('assets', 'ui', 'forge-tools.png'),
+  join('assets', 'ui', 'forge-relics.png'),
   join('assets', 'brand', 'share-card.jpg'),
   ...biomeIds.map((b) => join('assets', 'biomes', `tile-${b}.jpg`)),
   ...biomeIds.flatMap((b) => [
