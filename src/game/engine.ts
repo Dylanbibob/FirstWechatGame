@@ -954,32 +954,16 @@ export class GameEngine {
     const clamped = clamp(this.player.chargeRatio, 0, 1);
     const stage = this.getEvolutionConfig();
     const maxR = TUNING.maxRingRadius * (1 + stage.ringRadiusPct);
-    const base = TUNING.minRingRadius + (maxR - TUNING.minRingRadius) * clamped;
-    if (this.player.chargeRatio > 1) {
-      const wobble = Math.sin(this.player.overchargeTimer * 42) * 5;
-      return base + wobble;
-    }
-    return base;
+    return TUNING.minRingRadius + (maxR - TUNING.minRingRadius) * clamped;
   }
 
   getPlayerMoveSpeed(): number {
     const gear = this.getGearStats();
-    const stage = this.getEvolutionConfig();
-    let mult =
+    const mult =
       1 +
       this.metaLevel('shenfa') * 0.05 +
       this.skillRank('swift_step') * 0.14 +
       gear.movePct;
-    if (this.player.charging) {
-      const chargeSpeedMult = Math.min(
-        0.92,
-        TUNING.playerChargeSpeedMult + gear.chargeMobilityBonus + stage.chargeMobilityBonus,
-      );
-      mult *=
-        this.player.chargeRatio > 1
-          ? TUNING.playerOverchargeSpeedMult
-          : chargeSpeedMult;
-    }
     return TUNING.playerBaseSpeed * mult;
   }
 
@@ -1045,13 +1029,16 @@ export class GameEngine {
       if (this.pointerDragAccum >= 8) {
         this.markTutorialMoved();
       }
+      if (
+        this.phase === 'TITLE_PLAYABLE' &&
+        !this.player.charging &&
+        this.player.recoveryFrames === 0 &&
+        this.hitStopFrames === 0
+      ) {
+        this.beginCharge();
+      }
       if (this.hitStopFrames <= 0) {
-        const moveScale =
-          (this.player.charging
-            ? this.player.chargeRatio > 1
-              ? 0.56
-              : 0.78
-            : 1.0) * TUNING.dragSensitivity;
+        const moveScale = TUNING.dragSensitivity;
         const zoom = this.phase === 'PLAYING' ? Math.max(0.5, this.camera.zoom || 1) : 1;
         this.movePlayerBy((dx / zoom) * moveScale, (dy / zoom) * moveScale);
       }
@@ -1073,7 +1060,7 @@ export class GameEngine {
     if (this.adSim.active || this.adPending || this.guideModalOpen) return;
 
     if (this.phase === 'TITLE_PLAYABLE' || this.phase === 'PLAYING') {
-      if (this.player.charging || this.chargeStartBuffer > 0) {
+      if (this.player.charging && this.player.chargeRatio >= TUNING.lightThreshold) {
         this.requestChargeRelease();
       }
     }
@@ -1194,6 +1181,8 @@ export class GameEngine {
         this.phase = 'PAUSED';
       } else if (id === 'open_skill_draft') {
         this.openPendingSkillDraft();
+      } else if (id === 'manual_burst_now') {
+        this.releaseBurst();
       }
       return;
     }
@@ -2083,6 +2072,14 @@ export class GameEngine {
     if (keys.down) ky += 1;
     if (kx !== 0 || ky !== 0) {
       this.markTutorialMoved();
+      if (
+        this.phase === 'TITLE_PLAYABLE' &&
+        !this.player.charging &&
+        this.player.recoveryFrames === 0 &&
+        this.hitStopFrames === 0
+      ) {
+        this.beginCharge();
+      }
       const len = Math.hypot(kx, ky);
       const speed = this.getPlayerMoveSpeed();
       this.movePlayerBy((kx / len) * speed * FIXED_DT, (ky / len) * speed * FIXED_DT);
@@ -2092,7 +2089,7 @@ export class GameEngine {
       this.audio.unlock();
       this.requestChargeStart();
     } else if (!keys.charge && this.keyChargingLast) {
-      if (this.player.charging || this.chargeStartBuffer > 0) {
+      if (this.player.charging && this.player.chargeRatio >= TUNING.lightThreshold) {
         this.requestChargeRelease();
       }
     }
@@ -2134,6 +2131,18 @@ export class GameEngine {
     p.squashX += (1 - p.squashX) * 0.22;
     p.squashY += (1 - p.squashY) * 0.22;
 
+    // Control Scheme A: automatically begin expanding the Qi ring during PLAYING
+    if (
+      this.phase === 'PLAYING' &&
+      !p.charging &&
+      p.recoveryFrames === 0 &&
+      this.hitStopFrames === 0 &&
+      !this.pendingWaveAdvance &&
+      !(this.pendingLevelUps > 0 && this.waveTimer <= FIXED_DT)
+    ) {
+      this.beginCharge();
+    }
+
     if (p.charging) {
       const rate = FIXED_DT / this.getChargeDurationSec();
       p.chargeRatio += rate;
@@ -2165,11 +2174,24 @@ export class GameEngine {
         }
       }
 
-      // Overcharge risk countdown
-      if (p.chargeRatio > 1.0) {
-        p.overchargeTimer += FIXED_DT;
-        if (p.overchargeTimer >= TUNING.overchargeGraceSec) {
-          this.triggerOverchargeMisfire();
+      // Auto golden burst at 1.0 (no overcharge misfire punishment)
+      if (p.chargeRatio >= 1.0) {
+        p.chargeRatio = 1.0;
+        p.overchargeTimer = 0;
+        if (this.phase === 'TITLE_PLAYABLE') {
+          const seal = this.titleSeal;
+          if (
+            !seal.shattering &&
+            dist(p.x, p.y, seal.x, seal.y) <= this.getCurrentRingRadius() + seal.radius
+          ) {
+            this.releaseBurst();
+            return;
+          }
+        } else {
+          this.releaseBurst();
+          for (const e of this.enemies) e.lockedByRing = false;
+          this.boss.lockedByRing = false;
+          return;
         }
       }
 
@@ -2185,37 +2207,6 @@ export class GameEngine {
     } else {
       for (const e of this.enemies) e.lockedByRing = false;
       this.boss.lockedByRing = false;
-    }
-  }
-
-  private triggerOverchargeMisfire(): void {
-    const p = this.player;
-    p.charging = false;
-    p.chargeRatio = 0;
-    p.overchargeTimer = 0;
-    this.chargeStartBuffer = 0;
-    this.releaseBuffer = 0;
-    p.recoveryFrames = TUNING.misfireRecoveryFrames;
-    p.recoilFrames = TUNING.recoilFrames;
-    p.hurtFrames = 18;
-    p.flashFrames = 6;
-    p.squashX = 0.72;
-    p.squashY = 1.32;
-
-    this.audio.playMisfire();
-    this.vibrate('light');
-    this.triggerShake(4, 'vertical');
-    this.spawnShockwave(p.x, p.y, TUNING.misfireRadius, '#b53a32', 2.5, 16);
-    this.spawnFloatingText(p.x, p.y - 28, '灵力走火!', '#ff6e54', 15);
-
-    if (this.phase === 'PLAYING') {
-      this.applyBurstImpact(
-        p.x,
-        p.y,
-        TUNING.misfireRadius,
-        this.computeBaseBlastDamage() * TUNING.misfireDamageMult,
-        'misfire',
-      );
     }
   }
 

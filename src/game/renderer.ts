@@ -397,7 +397,7 @@ export class WorldRenderer {
     ctx.fillStyle = locked ? '#ffd463' : 'rgba(232, 220, 194, 0.86)';
     ctx.font = 'bold 13px "PingFang SC", "Microsoft YaHei", sans-serif';
     ctx.fillText(
-      locked ? '松手立即引爆破阵！' : '按住拖动靠近 · 套住封印松手',
+      locked ? '松手或蓄满立即引爆破阵！' : '单指拖动纯走位 · 蓄满自动金爆 · 松手随时瞬爆',
       0,
       r + 28,
     );
@@ -455,7 +455,7 @@ export class WorldRenderer {
       ctx.font = 'bold 13px "PingFang SC", "Microsoft YaHei", sans-serif';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillText('按住上拖', hx + 38, hy);
+      ctx.fillText('单指上拖', hx + 38, hy);
       ctx.restore();
     }
   }
@@ -468,20 +468,10 @@ export class WorldRenderer {
     const p = engine.player;
     const r = engine.getCurrentRingRadius();
     const sweet = engine.getSweetSpotThreshold();
-    const isOver = p.chargeRatio > 1.0;
     const isGolden = p.chargeRatio >= sweet;
     const isMid = p.chargeRatio >= TUNING.lightThreshold;
 
-    const ringColor = isOver
-      ? Math.floor(nowSec * 24) % 2 === 0
-        ? '#ff4f42'
-        : '#ffd463'
-      : isGolden
-        ? '#ffd463'
-        : isMid
-          ? '#6ce6c1'
-          : '#c9c2b2';
-
+    const ringColor = isGolden ? '#ffd463' : isMid ? '#6ce6c1' : '#c9c2b2';
     const fillAlpha = isGolden ? 0.14 : isMid ? 0.08 : 0.05;
 
     ctx.save();
@@ -529,16 +519,6 @@ export class WorldRenderer {
       ctx.stroke();
     }
     ctx.restore();
-
-    // Overcharge crack ticks
-    if (isOver) {
-      const overRatio = Math.min(1, p.overchargeTimer / TUNING.overchargeGraceSec);
-      ctx.strokeStyle = '#ff4f42';
-      ctx.lineWidth = 3;
-      ctx.beginPath();
-      ctx.arc(0, 0, r + 6, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * (1 - overRatio));
-      ctx.stroke();
-    }
 
     ctx.restore();
   }
@@ -1378,7 +1358,7 @@ export class WorldRenderer {
           ctx,
           '聚灵泉',
           '#9ef5dd',
-          '站入: 聚气+45%',
+          '站入: 破阵+45%',
           engine.playerInSpring ? '#ffd463' : '#6ce6c1',
           engine.playerInSpring ? '#ffd463' : '#59d2b0',
           -r - 24,

@@ -2,6 +2,7 @@ import { SECT_RIVALS, computePowerBreakdown } from '../config/artifacts';
 import { BIOME_MAP } from '../config/biomes';
 import { EVOLUTION_MAP } from '../config/evolution';
 import { META_UPGRADES, getMetaUpgradeCost } from '../config/metaUpgrades';
+import { TUNING } from '../config/params';
 import { SKILL_MAP } from '../config/skills';
 import type { GameEngine } from './engine';
 import { getCodexCount } from './forge';
@@ -204,6 +205,103 @@ export class UiRenderer {
     }
   }
 
+  private drawModePillBadge(
+    ctx: CanvasRenderingContext2D,
+    x: number,
+    y: number,
+    label = '[试玩A · 自动聚灵]',
+  ): number {
+    ctx.save();
+    ctx.font = 'bold 13px "PingFang SC", "Microsoft YaHei", sans-serif';
+    const w = Math.ceil(ctx.measureText(label).width) + 18;
+    const h = 24;
+    drawRoundRect(
+      ctx,
+      { x, y, w, h },
+      12,
+      'rgba(18, 30, 26, 0.86)',
+      'rgba(108, 230, 193, 0.58)',
+      1.2,
+    );
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = '#9ef5dd';
+    ctx.fillText(label, x + w / 2, y + h / 2 + 0.5);
+    ctx.restore();
+    return w;
+  }
+
+  private drawManualBurstButton(
+    ctx: CanvasRenderingContext2D,
+    engine: GameEngine,
+    rect: Rect,
+  ): void {
+    const p = engine.player;
+    const isPressed = !this.suppressButtons && engine.getPressedButtonId() === 'manual_burst_now';
+    if (!this.suppressButtons) {
+      this.hitboxes.push({ id: 'manual_burst_now', rect });
+    }
+
+    const ratio = p.charging ? Math.max(0, Math.min(1, p.chargeRatio)) : 0;
+    const sweet = engine.getSweetSpotThreshold();
+    const ready = p.charging && p.chargeRatio >= TUNING.lightThreshold;
+    const isGolden = p.charging && p.chargeRatio >= sweet;
+
+    const accent = isGolden
+      ? '#ffd463'
+      : ready
+        ? '#6ce6c1'
+        : 'rgba(188, 180, 164, 0.45)';
+    const fill = isGolden
+      ? 'rgba(66, 46, 14, 0.94)'
+      : ready
+        ? 'rgba(16, 44, 36, 0.94)'
+        : 'rgba(22, 22, 26, 0.76)';
+    const textColor = isGolden
+      ? '#ffd463'
+      : ready
+        ? '#c7fff0'
+        : 'rgba(214, 206, 190, 0.52)';
+
+    const cx = rect.x + rect.w / 2;
+    const cy = rect.y + rect.h / 2;
+    const r = (rect.w / 2 - 4) - (isPressed ? 2 : 0);
+
+    ctx.save();
+    // Subtle outer backing + progress track
+    ctx.fillStyle = fill;
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.14)';
+    ctx.lineWidth = 3.2;
+    ctx.beginPath();
+    ctx.arc(cx, cy, r, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    // Inner rim
+    ctx.strokeStyle = accent;
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.arc(cx, cy, r - 4, 0, Math.PI * 2);
+    ctx.stroke();
+
+    // Outer charge progress arc
+    if (ratio > 0) {
+      ctx.strokeStyle = accent;
+      ctx.lineWidth = 3.6;
+      ctx.beginPath();
+      ctx.arc(cx, cy, r, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * ratio);
+      ctx.stroke();
+    }
+
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = textColor;
+    ctx.font = 'bold 14px "PingFang SC", "Microsoft YaHei", sans-serif';
+    ctx.fillText('提前', cx, cy - 9);
+    ctx.fillText('破阵', cx, cy + 9);
+    ctx.restore();
+  }
+
   private drawTitleUi(ctx: CanvasRenderingContext2D, engine: GameEngine): void {
     const { width, height, safeTop, safeBottom, capsuleLeft, capsuleBottom } = engine.viewport;
     const save = engine.saveManager.getData();
@@ -228,6 +326,7 @@ export class UiRenderer {
     // Guide (?), Sound & Haptic quick toggles kept cleanly below BOTH subtitle and WeChat capsule
     const toggleY = Math.max(safeTop + 76, capsuleBottom + 8);
     const toggleX = Math.max(18, width - 152);
+    this.drawModePillBadge(ctx, 22, toggleY + 7);
     this.addButton(
       ctx,
       engine,
@@ -257,7 +356,7 @@ export class UiRenderer {
       ctx.textAlign = 'center';
       ctx.fillStyle = '#ffd463';
       ctx.font = 'bold 15px "PingFang SC", "Microsoft YaHei", sans-serif';
-      ctx.fillText('请按住久一点，让灵阵套住「破阵开局」再松手！', width / 2, height * 0.52);
+      ctx.fillText('单指拖动靠近「破阵开局」，等灵阵套住即可破阵！', width / 2, height * 0.52);
     }
 
     // Bottom navigation bar: 炼器坊 / 仙器图鉴 / 灵根修炼 / 战力榜
@@ -428,6 +527,17 @@ export class UiRenderer {
     ctx.fillStyle = engine.pendingLevelUps > 0 ? '#ffd463' : '#59d2b0';
     ctx.fillRect(18, safeTop + 50, barW * Math.min(1, p.xp / Math.max(1, p.xpToNext)), 5);
 
+    // Pause button & Scheme A pill badge placed safely below WeChat capsule
+    const pauseY = Math.max(safeTop + 8, capsuleBottom + 4);
+    const pauseX = width - 64;
+    ctx.save();
+    ctx.font = 'bold 13px "PingFang SC", "Microsoft YaHei", sans-serif';
+    const modePillW = Math.ceil(ctx.measureText('[试玩A · 自动聚灵]').width) + 18;
+    ctx.restore();
+    const modePillX = Math.max(18, pauseX - modePillW - 8);
+    const modePillY = Math.max(safeTop + 56, capsuleBottom + 6);
+    this.drawModePillBadge(ctx, modePillX, modePillY);
+
     // Left row 3+: Evolution Stage tag + Spring status
     const stageCfg = engine.getEvolutionConfig();
     const nextEvoLv = engine.getNextEvolutionLevel();
@@ -435,13 +545,18 @@ export class UiRenderer {
     let hudExtraY = safeTop + 68;
     ctx.fillStyle = stageCfg.accentColor;
     ctx.font = 'bold 13px "PingFang SC", sans-serif';
-    ctx.fillText(`${stageCfg.tag}·${stageCfg.name} · ${stageSub}`, 18, hudExtraY);
+    ctx.fillText(
+      `${stageCfg.tag}·${stageCfg.name} · ${stageSub}`,
+      18,
+      hudExtraY,
+      Math.max(96, modePillX - 24),
+    );
 
     if (engine.playerInSpring && engine.phase === 'PLAYING') {
       hudExtraY += 18;
       ctx.fillStyle = '#6ce6c1';
       ctx.font = 'bold 13px "PingFang SC", sans-serif';
-      ctx.fillText('聚灵泉眼 · 聚气 +45%', 18, hudExtraY);
+      ctx.fillText('聚灵泉眼 · 破阵 +45%', 18, hudExtraY);
     }
 
     // Spatial Tribulation HUD banner (altar_wait / active / cooldown)
@@ -553,19 +668,24 @@ export class UiRenderer {
       }
     }
 
-    // Pause button placed safely below WeChat capsule
-    const pauseY = Math.max(safeTop + 8, capsuleBottom + 4);
-    const pauseX = width - 64;
     if (engine.phase === 'PLAYING') {
       this.addButton(ctx, engine, 'pause', { x: pauseX, y: pauseY, w: 48, h: 40 }, '停', {
         fontSize: 15,
       });
 
-      // Zero-interrupt banked level-up badge (player can tap any time or auto-opens between waves)
+      // Bottom-right dedicated circular manual early-burst button
+      this.drawManualBurstButton(ctx, engine, {
+        x: width - 92,
+        y: height - safeBottom - 92,
+        w: 74,
+        h: 74,
+      });
+
+      // Zero-interrupt banked level-up badge (shifted cleanly above manual_burst_now)
       if (engine.pendingLevelUps > 0) {
         const draftBtnRect: Rect = {
           x: width - 144,
-          y: height - safeBottom - 74,
+          y: height - safeBottom - 166,
           w: 128,
           h: 54,
         };
@@ -612,18 +732,18 @@ export class UiRenderer {
         ctx.font = 'bold 14px "PingFang SC", sans-serif';
         ctx.fillText(ext.tutorialPraiseText, width / 2, pr.y + pr.h / 2);
       } else if (!save.tutorial.completed && (!save.tutorial.charged || !save.tutorial.goldenReleased)) {
-        const rightMargin = engine.pendingLevelUps > 0 ? 156 : 18;
-        const availW = Math.max(196, width - 18 - rightMargin);
+        const rightMargin = 106;
+        const availW = Math.max(180, width - 14 - rightMargin);
         const tutH = 54;
         const tutY = height - safeBottom - 74;
         const tutRect: Rect = { x: 14, y: tutY, w: availW, h: tutH };
         drawRoundRect(ctx, tutRect, 10, 'rgba(20, 18, 16, 0.9)', '#ffd463', 1.4);
 
         const skipW = 78;
-        const textMaxW = Math.max(100, availW - skipW - 18);
-        const tutMsg = !save.tutorial.charged
-          ? '按住扩阵 · 松手引爆破煞'
-          : '闪金「天人合一」再松手！';
+        const textMaxW = Math.max(96, availW - skipW - 18);
+        const tutMsg = !save.tutorial.goldenReleased
+          ? '单指走位躲弹 · 满金自动破阵 · 松手随时瞬爆'
+          : '灵阵自动聚灵 · 走位聚怪触发连环金爆！';
         ctx.textAlign = 'left';
         ctx.textBaseline = 'middle';
         ctx.fillStyle = '#ffd463';
@@ -1270,8 +1390,8 @@ export class UiRenderer {
         atlas: 'world_objects',
         idx: WORLD_OBJECT_INDEX.seal,
         accent: '#6ce6c1',
-        title: '① 聚灵扩阵 · 临界清弹',
-        desc: '按住拖动扩张灵阵，圈住妖邪与弹幕；闪金「天人合一」松手触发暴击清弹与连环爆！',
+        title: '① 自动聚灵 · 单指走位',
+        desc: '单指走位躲弹，灵阵自动蓄满金爆；松手或点「提前破阵」随时瞬爆清弹！',
       },
       {
         atlas: 'skills_meta',
