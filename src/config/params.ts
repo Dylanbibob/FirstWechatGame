@@ -15,7 +15,7 @@ export const TUNING = {
   playerBaseSpeed: 248,
   playerChargeSpeedMult: 0.64,
   playerOverchargeSpeedMult: 0.42,
-  playerBaseMaxHp: 5,
+  playerBaseMaxHp: 4,
   playerInvulnFrames: 105, // ~1.75s post-hit or revive grace
   dragSensitivity: 1.05,
 
@@ -23,13 +23,15 @@ export const TUNING = {
   chargeDurationSec: 1.25, // Time to reach 100% base charge
   overchargeGraceSec: 0.55, // Tension window above 100% before misfire
   minRingRadius: 34,
-  maxRingRadius: 134,
+  maxRingRadius: 108,
   lightThreshold: 0.35, // <35% = 轻破
-  sweetSpotStart: 0.80, // 80%~100% = 天人合一
-  baseBlastDamage: 22,
+  sweetSpotStart: 0.82, // 82%~97% = 天人合一
+  sweetSpotEnd: 0.97,
+  baseBlastDamage: 14,
   lightDamageMult: 0.45,
   midDamageMult: 1.0,
-  goldenDamageMult: 2.05,
+  autoStandardDamageMult: 1.05,
+  goldenDamageMult: 2.0,
   misfireDamageMult: 0.38,
   misfireRadius: 64,
 
@@ -75,10 +77,23 @@ export const TUNING = {
   bloodTribulationCooldownSec: 10,
   qiVeinAnchorRadius: 72,
   qiVeinDepleteAfterBursts: 2,
-  qiVeinDepletedChargeMult: 0.65,
-  qiVeinDepletedDamageMult: 0.8,
+  qiVeinDryAfterBursts: 3,
+  qiVeinDepletedChargeMult: 0.75,
+  qiVeinDepletedDamageMult: 0.70,
+  qiVeinDryChargeMult: 0.35,
+  qiVeinDryDamageMult: 0.40,
   qiVeinMoveBoostSec: 1.5,
   qiVeinMoveBoostChargeMult: 1.22,
+  afkWindowSec: 3.5,
+  afkMinDisplacement: 60,
+  afkSpawnIntervalSec: 1.8,
+  afkEnrageRadius: 360,
+  afkEnrageSpeedMult: 1.35,
+  dragonComboMaxStacks: 3,
+  dragonComboStepDist: 55,
+  dragonComboBonusPerStack: 0.08,
+  dragonComboIdleGraceSec: 1.6,
+  dragonComboDecaySec: 1.2,
   hazardWarnFrames: 68,
   hazardFlashFrames: 14,
   hazardRadius: 46,
@@ -113,7 +128,7 @@ export const ENEMY_ARCHETYPES: Record<EnemyArchetypeId, EnemyArchetypeConfig> = 
   moth: {
     id: 'moth',
     name: '墨煞',
-    hp: 20,
+    hp: 26,
     speed: 82,
     radius: 12,
     score: 25,
@@ -125,7 +140,7 @@ export const ENEMY_ARCHETYPES: Record<EnemyArchetypeId, EnemyArchetypeConfig> = 
   feather: {
     id: 'feather',
     name: '朱羽妖',
-    hp: 32,
+    hp: 40,
     speed: 58,
     radius: 13,
     score: 45,
@@ -137,7 +152,7 @@ export const ENEMY_ARCHETYPES: Record<EnemyArchetypeId, EnemyArchetypeConfig> = 
   iron: {
     id: 'iron',
     name: '铁甲妖',
-    hp: 82,
+    hp: 98,
     speed: 44,
     radius: 17,
     score: 85,
@@ -149,7 +164,7 @@ export const ENEMY_ARCHETYPES: Record<EnemyArchetypeId, EnemyArchetypeConfig> = 
   bolt: {
     id: 'bolt',
     name: '奔雷精',
-    hp: 38,
+    hp: 46,
     speed: 74,
     radius: 13,
     score: 60,
@@ -161,7 +176,7 @@ export const ENEMY_ARCHETYPES: Record<EnemyArchetypeId, EnemyArchetypeConfig> = 
   wisp: {
     id: 'wisp',
     name: '裂阵魅',
-    hp: 46,
+    hp: 54,
     speed: 50,
     radius: 14,
     score: 70,

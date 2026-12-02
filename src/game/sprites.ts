@@ -93,6 +93,7 @@ export const SKILL_INDEX: Record<SkillId, number> = {
   armor_pierce: 9,
   quick_gather: 10,
   stone_magnet: 11,
+  spirit_focus: 0,
   myriad_swords: 2,
   heaven_thunder: 3,
   taiji_stasis: 4,

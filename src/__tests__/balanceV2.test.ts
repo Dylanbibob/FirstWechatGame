@@ -1,14 +1,18 @@
 import { describe, expect, it, vi } from 'vitest';
 import { SynthAudio } from '../audio/SynthAudio';
+import { CHAPTER_1_WAVES } from '../config/chapters';
 import { BOSS_CONFIG, ENEMY_ARCHETYPES, TUNING } from '../config/params';
 import {
   SKILL_DEFS,
   SKILL_MAP,
+  computeSkillSynergies,
+  getArmorPierceBonus,
   getSkillRarityWeights,
   rollWeightedSkillChoices,
   type SkillId,
 } from '../config/skills';
 import { GameEngine } from '../game/engine';
+import { SKILL_INDEX } from '../game/sprites';
 import { SaveManager } from '../game/storage';
 import type {
   AudioContextLike,
@@ -133,7 +137,16 @@ describe('Balance V2 · 崩溃回归、Boss 二阶段、无缝下一关、防挂
     dmgFn(100, 'golden', engine.player.x, engine.player.y);
     const nonWeakLoss = hpBefore - engine.boss.hp;
     expect(nonWeakLoss).toBeCloseTo(100 * BOSS_CONFIG.nonWeakDamageMult, 1);
-    expect(engine.boss.stagger).toBeGreaterThan(38);
+    // +48% armor_pierce => 38 * 1.48 = 56.24
+    expect(engine.boss.stagger).toBeCloseTo(38 * (1 + getArmorPierceBonus(3)), 2);
+
+    // Boss stagger break escalates breakCount and multiplies maxStagger by 1.35x
+    const initialMaxStagger = engine.boss.maxStagger;
+    engine.boss.stagger = initialMaxStagger - 5;
+    dmgFn(50, 'golden', engine.player.x, engine.player.y);
+    expect(engine.boss.breakCount).toBe(1);
+    expect(engine.boss.maxStagger).toBe(Math.round(initialMaxStagger * 1.35));
+    expect(engine.boss.weakFrames).toBeGreaterThan(0);
 
     // Enormous single hit must be capped by maxSingleHitRatio (16% of maxHp)
     const hpBeforeBigHit = engine.boss.hp;
@@ -471,5 +484,159 @@ describe('Balance V2 · 崩溃回归、Boss 二阶段、无缝下一关、防挂
     engine.pendingLevelUps = 1;
     engine.openPendingSkillDraft();
     expect(chimeSpy).toHaveBeenCalled();
+  });
+
+  it('Phase 1 核心调优：初始数值下调、主动触发天人合一、功法羁绊、三阶灵脉与煞气锁身 (#1, #4, #9)', () => {
+    // 1. Initial stats & Wave 1-5 speed scaling (#1)
+    expect(TUNING.playerBaseMaxHp).toBe(4);
+    expect(TUNING.baseBlastDamage).toBe(14);
+    expect(TUNING.maxRingRadius).toBe(108);
+    expect(ENEMY_ARCHETYPES.moth.hp).toBe(26);
+    expect(ENEMY_ARCHETYPES.feather.hp).toBe(40);
+    expect(ENEMY_ARCHETYPES.bolt.hp).toBe(46);
+    expect(ENEMY_ARCHETYPES.wisp.hp).toBe(54);
+    expect(ENEMY_ARCHETYPES.iron.hp).toBe(98);
+    expect(CHAPTER_1_WAVES[0].enemySpeedStartMult).toBe(0.78);
+
+    const { engine } = createBalanceTestEnv();
+    engine.startNewRun('chapter1', 'land');
+    engine.spawnCooldown = 999;
+
+    // 2. Stationary auto-burst at 100% -> standard 成阵 (1.05x, NO armor break)
+    const iron = {
+      id: 501,
+      archetype: 'iron' as const,
+      x: engine.player.x + 60,
+      y: engine.player.y,
+      vx: 0,
+      vy: 0,
+      radius: 17,
+      hp: 200,
+      maxHp: 200,
+      speed: 0,
+      armorBroken: false,
+      hitFlashFrames: 0,
+      aiTimer: 10,
+      telegraphFrames: 0,
+      telegraphAngle: 0,
+      dashingFrames: 0,
+      dashVx: 0,
+      dashVy: 0,
+      lockedByRing: false,
+    };
+    engine.enemies = [iron];
+    engine.player.charging = true;
+    engine.player.chargeRatio = 1.0;
+    const autoTier = (engine as unknown as { releaseBurst: (auto?: boolean) => string | null }).releaseBurst(true);
+    expect(autoTier).toBe('mid');
+    expect(iron.armorBroken).toBe(false);
+
+    // 3. Actively earned Golden Burst via >= 3 enemies inside ring -> 2.0x + armor break
+    engine.enemies = [
+      { ...iron, id: 502, armorBroken: false, hp: 200 },
+      { ...iron, id: 503, archetype: 'moth', x: engine.player.x - 40, hp: 50 },
+      { ...iron, id: 504, archetype: 'moth', x: engine.player.x, y: engine.player.y + 40, hp: 50 },
+    ];
+    engine.player.charging = true;
+    engine.player.chargeRatio = 1.0;
+    const crowdTier = (engine as unknown as { releaseBurst: (auto?: boolean) => string | null }).releaseBurst(true);
+    expect(crowdTier).toBe('golden');
+    expect(engine.enemies.find((e) => e.id === 502)?.armorBroken).toBe(true);
+
+    // 4. Skill rarity, spirit_focus & 4 Synergy Bonds (#4)
+    expect(SKILL_MAP.armor_pierce.rarity).toBe('treasure');
+    expect(SKILL_MAP.spirit_focus.rarity).toBe('common');
+    expect(SKILL_INDEX.spirit_focus).toBeGreaterThanOrEqual(0);
+
+    // armor_pierce rank 2 must NOT auto-shatter armor on light/mid bursts
+    engine.skillRanks = { armor_pierce: 2 };
+    const iron2 = { ...iron, id: 505, armorBroken: false, hp: 200 };
+    engine.enemies = [iron2];
+    engine.player.charging = true;
+    engine.player.chargeRatio = 0.5;
+    expect(engine.releaseBurst()).toBe('mid');
+    expect(iron2.armorBroken).toBe(false);
+
+    const syn3 = computeSkillSynergies({
+      sword_echo: 1,
+      bullet_needle: 1,
+      spirit_focus: 1,
+      thunder_chain: 1,
+      quick_gather: 1,
+      swift_step: 1,
+      spirit_vortex: 1,
+      golden_bell: 1,
+      ink_decoy: 1,
+    });
+    expect(syn3.tiers.sword).toBe(3);
+    expect(syn3.extraBurstSwords).toBe(2);
+    expect(syn3.tiers.thunder).toBe(2);
+    expect(syn3.tiers.stride).toBe(2);
+    expect(syn3.tiers.ward).toBe(2);
+
+    // 5. 3-tier Qi Vein depletion & Dragon Combo stacks & Global AFK Hunter (#9)
+    engine.startNewRun('chapter1', 'land');
+    engine.spawnCooldown = 999;
+    engine.enemies = [
+      {
+        ...iron,
+        id: 601,
+        archetype: 'moth',
+        x: engine.player.x + 40,
+        y: engine.player.y,
+        hp: 1,
+        maxHp: 26,
+        speed: 40,
+      },
+    ];
+    // Burst 1 -> normal, Burst 2 -> mild (0.75x charge), Burst 3 -> dry (0.35x charge, disables golden & chains)
+    const normalCharge = engine.getChargeDurationSec();
+    engine.player.charging = true;
+    engine.player.chargeRatio = 0.88;
+    expect(engine.releaseBurst()).toBe('golden');
+    expect(engine.qiVeinTier).toBe(0);
+
+    engine.player.charging = true;
+    engine.player.chargeRatio = 0.88;
+    engine.releaseBurst();
+    expect(engine.qiVeinTier).toBe(1);
+    expect(engine.getChargeDurationSec()).toBeCloseTo(normalCharge / 0.75, 2);
+
+    engine.pendingChains = [];
+    engine.player.charging = true;
+    engine.player.chargeRatio = 0.88;
+    const dryTier = engine.releaseBurst();
+    expect(engine.qiVeinTier).toBe(2);
+    expect(dryTier).toBe('mid'); // Golden Crit disabled!
+    expect(engine.pendingChains.length).toBe(0); // Domino Chains disabled!
+    expect(engine.getChargeDurationSec()).toBeCloseTo(normalCharge / 0.35, 2);
+
+    // Sustained movement builds 游龙连步 stacks (1..3) and clears Qi Vein depletion
+    (engine as unknown as { movePlayerBy: (dx: number, dy: number) => void }).movePlayerBy(175, 0);
+    expect(engine.qiVeinTier).toBe(0);
+    expect(engine.dragonComboStacks).toBe(3);
+
+    // Standing idle decays 游龙连步 gently and triggers AFK hunter after 3.5s
+    engine.enemies = [
+      {
+        ...iron,
+        id: 602,
+        archetype: 'moth',
+        x: engine.player.x + 120,
+        y: engine.player.y,
+        hp: 100,
+        maxHp: 100,
+        speed: 40,
+      },
+    ];
+    engine.groundHazards = [];
+    engine.player.invulnFrames = 999;
+    for (let f = 0; f < 245; f++) {
+      engine.stepFixed();
+    }
+    expect(engine.dragonComboStacks).toBeLessThan(3);
+    expect(engine.afkLockedActive).toBe(true);
+    expect(engine.groundHazards.some((h) => h.source === 'afk')).toBe(true);
+    expect((engine.enemies[0]?.enragedFrames ?? 0) > 0).toBe(true);
   });
 });

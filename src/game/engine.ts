@@ -33,7 +33,17 @@ import {
   computeXpToNext,
   type EnemyArchetypeId,
 } from '../config/params';
-import { SKILL_DEFS, SKILL_MAP, rollWeightedSkillChoices, type SkillId } from '../config/skills';
+import {
+  SKILL_DEFS,
+  SKILL_MAP,
+  SYNERGY_MAP,
+  computeSkillSynergies,
+  getArmorPierceBonus,
+  rollWeightedSkillChoices,
+  type SkillId,
+  type SkillSynergySummary,
+  type SynergyId,
+} from '../config/skills';
 import type { SynthAudio } from '../audio/SynthAudio';
 import type { AdPlacement, HapticTier, PlatformAdapter, ViewportMetrics } from '../platform/types';
 import {
@@ -134,8 +144,18 @@ export class GameEngine {
   qiVeinAnchorX = 0;
   qiVeinAnchorY = 0;
   qiVeinBurstCount = 0;
+  qiVeinTier: 0 | 1 | 2 = 0;
   qiVeinDepleted = false;
   qiVeinBoostTimer = 0;
+  dragonComboStacks = 0;
+  private dragonComboDist = 0;
+  private dragonComboIdleGrace = 0;
+  private dragonComboDecayTimer = 0;
+  afkLockedActive = false;
+  private afkAnchorX = 0;
+  private afkAnchorY = 0;
+  private afkIdleTimerSec = 0;
+  private afkHazardCooldownSec = 0;
   bulletSlowTimer = 0;
   stasisEmpowered = false;
   dragonStrideDist = 0;
@@ -319,6 +339,8 @@ export class GameEngine {
 
   // Input state
   private pointerDown = false;
+  private pointerDownX = 0;
+  private pointerDownY = 0;
   private lastPointerX = 0;
   private lastPointerY = 0;
   private pointerDragAccum = 0;
@@ -386,6 +408,7 @@ export class GameEngine {
       scaleWave: 1,
       phase2: false,
       hazardCooldownSec: 3.2,
+      breakCount: 0,
     };
   }
 
@@ -415,6 +438,10 @@ export class GameEngine {
 
   skillRank(id: SkillId): number {
     return this.skillRanks[id] || 0;
+  }
+
+  getSkillSynergies(): SkillSynergySummary {
+    return computeSkillSynergies(this.skillRanks);
   }
 
   invalidateGearCache(): void {
@@ -654,8 +681,18 @@ export class GameEngine {
     this.qiVeinAnchorX = 0;
     this.qiVeinAnchorY = 0;
     this.qiVeinBurstCount = 0;
+    this.qiVeinTier = 0;
     this.qiVeinDepleted = false;
     this.qiVeinBoostTimer = 0;
+    this.dragonComboStacks = 0;
+    this.dragonComboDist = 0;
+    this.dragonComboIdleGrace = 0;
+    this.dragonComboDecayTimer = 0;
+    this.afkLockedActive = false;
+    this.afkAnchorX = 0;
+    this.afkAnchorY = 0;
+    this.afkIdleTimerSec = 0;
+    this.afkHazardCooldownSec = 0;
     this.bulletSlowTimer = 0;
     this.stasisEmpowered = false;
     this.dragonStrideDist = 0;
@@ -853,6 +890,8 @@ export class GameEngine {
     this.clearCombatEntities();
     this.qiVeinAnchorX = this.player.x;
     this.qiVeinAnchorY = this.player.y;
+    this.afkAnchorX = this.player.x;
+    this.afkAnchorY = this.player.y;
     this.generateWorldProps();
     this.worldEvents = [];
     this.playerInSpring = false;
@@ -926,11 +965,13 @@ export class GameEngine {
     this.waveBannerText = `${biomeCfg.shortName} · ${def.title}`;
     this.waveBannerTimer = 2.4;
 
-    // 护体金钟 + 法袍自带波次护盾刷新
+    // 护体金钟 + 法袍自带波次护盾刷新 + 护道3件羁绊
     const bellRank = this.skillRank('golden_bell');
     const gearShield = this.getGearStats().waveShield;
     const heroShield = this.getSelectedHero().shieldBonus;
-    const waveShieldTotal = (bellRank > 0 ? (bellRank >= 3 ? 2 : 1) : 0) + gearShield + heroShield;
+    const syShield = this.getSkillSynergies().waveShieldBonus;
+    const waveShieldTotal =
+      (bellRank > 0 ? (bellRank >= 3 ? 2 : 1) : 0) + gearShield + heroShield + syShield;
     if (waveShieldTotal > 0) {
       this.player.shield = Math.max(this.player.shield, waveShieldTotal);
     }
@@ -990,6 +1031,7 @@ export class GameEngine {
       scaleWave,
       phase2: false,
       hazardCooldownSec: 3.2,
+      breakCount: 0,
     };
   }
 
@@ -1004,17 +1046,26 @@ export class GameEngine {
   getChargeDurationSec(): number {
     const gearCharge = this.getGearStats().chargePct;
     const stage = this.getEvolutionConfig();
-    const qiVeinMult = this.qiVeinDepleted
-      ? TUNING.qiVeinDepletedChargeMult
-      : this.qiVeinBoostTimer > 0
-        ? TUNING.qiVeinMoveBoostChargeMult
-        : 1;
+    const sy = this.getSkillSynergies();
+    const qiVeinMult =
+      this.qiVeinTier >= 2
+        ? TUNING.qiVeinDryChargeMult
+        : this.qiVeinTier === 1
+          ? TUNING.qiVeinDepletedChargeMult
+          : this.qiVeinBoostTimer > 0
+            ? TUNING.qiVeinMoveBoostChargeMult
+            : 1;
+    const dragonComboBonus =
+      this.dragonComboStacks * TUNING.dragonComboBonusPerStack +
+      (this.dragonComboStacks > 0 ? sy.strideComboBonus : 0);
     const speedBonus =
       (1 +
         this.metaLevel('juling') * 0.07 +
-        this.skillRank('quick_gather') * 0.14 +
+        this.skillRank('quick_gather') * 0.1 +
         gearCharge +
         stage.chargeSpeedBonus +
+        sy.chargeSpeedBonus +
+        dragonComboBonus +
         (this.playerInSpring ? TUNING.springChargeBonus : 0)) *
       qiVeinMult *
       this.getSelectedHero().chargeSpeedMult;
@@ -1024,20 +1075,23 @@ export class GameEngine {
   getCurrentRingRadius(): number {
     const clamped = clamp(this.player.chargeRatio, 0, 1);
     const stage = this.getEvolutionConfig();
+    const sy = this.getSkillSynergies();
     const maxR =
       TUNING.maxRingRadius *
-      (1 + stage.ringRadiusPct) *
+      (1 + stage.ringRadiusPct + sy.ringRadiusBonus) *
       this.getSelectedHero().ringRadiusMult;
     return TUNING.minRingRadius + (maxR - TUNING.minRingRadius) * clamped;
   }
 
   getPlayerMoveSpeed(): number {
     const gear = this.getGearStats();
+    const sy = this.getSkillSynergies();
     const mult =
       1 +
       this.metaLevel('shenfa') * 0.05 +
-      this.skillRank('swift_step') * 0.14 +
-      gear.movePct;
+      this.skillRank('swift_step') * 0.1 +
+      gear.movePct +
+      sy.moveSpeedBonus;
     return TUNING.playerBaseSpeed * mult * this.getSelectedHero().moveSpeedMult;
   }
 
@@ -1046,6 +1100,8 @@ export class GameEngine {
   onPointerStart(x: number, y: number): void {
     this.audio.unlock();
     this.pointerDown = true;
+    this.pointerDownX = x;
+    this.pointerDownY = y;
     this.lastPointerX = x;
     this.lastPointerY = y;
     this.pointerDragAccum = 0;
@@ -1084,20 +1140,32 @@ export class GameEngine {
 
   onPointerMove(x: number, y: number): void {
     if (!this.pointerDown) return;
-    const dx = x - this.lastPointerX;
-    const dy = y - this.lastPointerY;
-    this.lastPointerX = x;
-    this.lastPointerY = y;
-
     if (
-      this.pressedButtonId !== null ||
       this.adSim.active ||
       this.adPending ||
       this.guideModalOpen ||
       this.heroModalOpen
     ) {
+      this.lastPointerX = x;
+      this.lastPointerY = y;
       return;
     }
+
+    if (this.pressedButtonId !== null) {
+      if (
+        this.phase === 'PLAYING' &&
+        Math.hypot(x - this.pointerDownX, y - this.pointerDownY) > 10
+      ) {
+        this.pressedButtonId = null;
+      } else {
+        return;
+      }
+    }
+
+    const dx = x - this.lastPointerX;
+    const dy = y - this.lastPointerY;
+    this.lastPointerX = x;
+    this.lastPointerY = y;
 
     if (this.phase === 'TITLE_PLAYABLE' || this.phase === 'PLAYING') {
       this.pointerDragAccum += Math.hypot(dx, dy);
@@ -2185,6 +2253,7 @@ export class GameEngine {
     if (this.wispHazardCooldownSec > 0) {
       this.wispHazardCooldownSec = Math.max(0, this.wispHazardCooldownSec - FIXED_DT);
     }
+    this.updateMovementAndAfk();
     this.updateCamera();
     this.updateWorldEvents();
     this.updateTribulation();
@@ -2257,6 +2326,28 @@ export class GameEngine {
 
     if (this.phase === 'PLAYING') {
       const moved = Math.hypot(dx, dy);
+      if (moved > 0.5) {
+        this.dragonComboIdleGrace = TUNING.dragonComboIdleGraceSec;
+        this.dragonComboDecayTimer = 0;
+        this.dragonComboDist += moved;
+        while (
+          this.dragonComboDist >= TUNING.dragonComboStepDist &&
+          this.dragonComboStacks < TUNING.dragonComboMaxStacks
+        ) {
+          this.dragonComboDist -= TUNING.dragonComboStepDist;
+          this.dragonComboStacks += 1;
+          this.spawnFloatingText(
+            this.player.x,
+            this.player.y - 36,
+            `游龙连步 ${this.dragonComboStacks}重 (+${this.dragonComboStacks * 8}%)`,
+            '#6ce6c1',
+            13,
+          );
+        }
+        if (this.dragonComboStacks >= TUNING.dragonComboMaxStacks) {
+          this.dragonComboDist = Math.min(this.dragonComboDist, TUNING.dragonComboStepDist);
+        }
+      }
       if (moved > 0 && this.skillRank('dragon_stride') > 0 && !this.dragonStrideReady) {
         this.dragonStrideDist += moved;
         if (this.dragonStrideDist >= TUNING.dragonStrideTriggerDist) {
@@ -2281,7 +2372,57 @@ export class GameEngine {
           );
         }
         this.qiVeinBurstCount = 0;
+        this.qiVeinTier = 0;
         this.qiVeinDepleted = false;
+      }
+    }
+  }
+
+  private updateMovementAndAfk(): void {
+    if (this.dragonComboIdleGrace > 0) {
+      this.dragonComboIdleGrace = Math.max(0, this.dragonComboIdleGrace - FIXED_DT);
+    } else if (this.dragonComboStacks > 0) {
+      this.dragonComboDecayTimer += FIXED_DT;
+      if (this.dragonComboDecayTimer >= TUNING.dragonComboDecaySec) {
+        this.dragonComboDecayTimer = 0;
+        this.dragonComboStacks = Math.max(0, this.dragonComboStacks - 1);
+        this.dragonComboDist = 0;
+      }
+    }
+
+    if (this.waveNumber >= 1) {
+      const netDisp = dist(this.player.x, this.player.y, this.afkAnchorX, this.afkAnchorY);
+      if (netDisp >= TUNING.afkMinDisplacement) {
+        this.afkAnchorX = this.player.x;
+        this.afkAnchorY = this.player.y;
+        this.afkIdleTimerSec = 0;
+        this.afkHazardCooldownSec = 0;
+        this.afkLockedActive = false;
+      } else {
+        this.afkIdleTimerSec += FIXED_DT;
+        if (this.afkIdleTimerSec >= TUNING.afkWindowSec) {
+          if (!this.afkLockedActive) {
+            this.afkLockedActive = true;
+            this.afkHazardCooldownSec = 0;
+            this.spawnFloatingText(
+              this.player.x,
+              this.player.y - 46,
+              '煞气锁身 · 久驻引劫!',
+              '#ff4d6d',
+              15,
+            );
+          }
+          this.afkHazardCooldownSec -= FIXED_DT;
+          if (this.afkHazardCooldownSec <= 0) {
+            this.afkHazardCooldownSec = TUNING.afkSpawnIntervalSec;
+            this.spawnGroundHazard(this.player.x, this.player.y, 'afk');
+            for (const e of this.enemies) {
+              if (e && dist(e.x, e.y, this.player.x, this.player.y) <= TUNING.afkEnrageRadius) {
+                e.enragedFrames = Math.max(e.enragedFrames ?? 0, 140);
+              }
+            }
+          }
+        }
       }
     }
   }
@@ -2369,7 +2510,7 @@ export class GameEngine {
             return;
           }
         } else {
-          this.releaseBurst();
+          this.releaseBurst(true);
           for (const e of this.enemies) e.lockedByRing = false;
           this.boss.lockedByRing = false;
           return;
@@ -2393,14 +2534,41 @@ export class GameEngine {
 
   private computeBaseBlastDamage(): number {
     const gear = this.getGearStats();
+    const sy = this.getSkillSynergies();
     return (
       TUNING.baseBlastDamage *
-      (1 + this.metaLevel('zhenwei') * 0.1 + gear.blastPct) *
+      (1 +
+        this.metaLevel('zhenwei') * 0.1 +
+        this.skillRank('spirit_focus') * 0.1 +
+        gear.blastPct +
+        sy.blastDmgBonus) *
       this.getSelectedHero().damageMult
     );
   }
 
-  releaseBurst(): ChargeTier | null {
+  isGoldenEarnedNow(ratio = this.player.chargeRatio, autoTriggered = false): boolean {
+    const sweet = this.getSweetSpotThreshold();
+    if (this.phase === 'TITLE_PLAYABLE') {
+      return ratio >= sweet;
+    }
+    if (this.qiVeinTier >= 2) {
+      return false;
+    }
+    const hasMovementStack = this.dragonComboStacks >= 1 || this.qiVeinBoostTimer > 0;
+    const inSpring = this.playerInSpring;
+    const radius = this.getCurrentRingRadius();
+    let enemiesInRing = 0;
+    for (const e of this.enemies) {
+      if (e && dist(this.player.x, this.player.y, e.x, e.y) <= radius + e.radius) {
+        enemiesInRing += 1;
+        if (enemiesInRing >= 3) break;
+      }
+    }
+    const manualSweetSpot = !autoTriggered && ratio >= sweet && ratio <= TUNING.sweetSpotEnd;
+    return hasMovementStack || inSpring || enemiesInRing >= 3 || manualSweetSpot;
+  }
+
+  releaseBurst(autoTriggered = false): ChargeTier | null {
     const p = this.player;
     if (!p.charging) return null;
 
@@ -2408,10 +2576,49 @@ export class GameEngine {
     let radius = this.getCurrentRingRadius();
     const sweet = this.getSweetSpotThreshold();
 
+    if (this.phase === 'PLAYING') {
+      if (dist(p.x, p.y, this.qiVeinAnchorX, this.qiVeinAnchorY) < TUNING.qiVeinAnchorRadius) {
+        this.qiVeinBurstCount += 1;
+        if (this.qiVeinBurstCount >= TUNING.qiVeinDryAfterBursts) {
+          this.qiVeinTier = 2;
+          this.qiVeinDepleted = true;
+          this.spawnFloatingText(p.x, p.y - 42, '灵脉焦枯 · 金爆连破失效!', '#ff4d6d', 14);
+        } else if (this.qiVeinBurstCount >= TUNING.qiVeinDepleteAfterBursts && !this.qiVeinDepleted) {
+          this.qiVeinTier = 1;
+          this.qiVeinDepleted = true;
+          this.spawnFloatingText(p.x, p.y - 42, '灵脉渐衰 · 移步恢复!', '#ff964f', 14);
+        }
+      } else {
+        if (this.qiVeinDepleted) {
+          this.spawnFloatingText(p.x, p.y - 34, '游龙聚气 · 活力恢复!', '#6ce6c1', 14);
+        }
+        if (this.qiVeinDepleted || this.qiVeinBurstCount >= 1) {
+          this.qiVeinBoostTimer = TUNING.qiVeinMoveBoostSec;
+        }
+        this.qiVeinAnchorX = p.x;
+        this.qiVeinAnchorY = p.y;
+        this.qiVeinBurstCount = 1;
+        this.qiVeinTier = 0;
+        this.qiVeinDepleted = false;
+      }
+    }
+
     let tier: ChargeTier;
-    if (ratio >= sweet) tier = 'golden';
-    else if (ratio >= TUNING.lightThreshold) tier = 'mid';
-    else tier = 'light';
+    let isAutoStandardFull = false;
+    if (ratio >= sweet) {
+      if (this.isGoldenEarnedNow(ratio, autoTriggered)) {
+        tier = 'golden';
+      } else {
+        tier = 'mid';
+        if (autoTriggered || ratio > TUNING.sweetSpotEnd) {
+          isAutoStandardFull = true;
+        }
+      }
+    } else if (ratio >= TUNING.lightThreshold) {
+      tier = 'mid';
+    } else {
+      tier = 'light';
+    }
 
     p.charging = false;
     p.chargeRatio = 0;
@@ -2437,18 +2644,20 @@ export class GameEngine {
     const gear = this.getGearStats();
     const hero = this.getSelectedHero();
     const stage = this.getEvolutionConfig();
+    const sy = this.getSkillSynergies();
     const baseDmg = this.computeBaseBlastDamage();
     const goldenMult =
       TUNING.goldenDamageMult +
       this.skillRank('golden_window') * 0.25 +
       gear.critBonus +
       stage.goldenCritBonus +
+      sy.goldenCritBonus +
       hero.critChanceBonus;
     let dmg =
       tier === 'golden'
         ? baseDmg * goldenMult
         : tier === 'mid'
-          ? baseDmg * TUNING.midDamageMult
+          ? baseDmg * (isAutoStandardFull ? TUNING.autoStandardDamageMult : TUNING.midDamageMult)
           : baseDmg * TUNING.lightDamageMult;
     if (tier !== 'golden' && hero.critChanceBonus > 0 && this.rand() < hero.critChanceBonus) {
       dmg *= 1.45;
@@ -2458,27 +2667,14 @@ export class GameEngine {
     }
 
     if (this.phase === 'PLAYING') {
-      if (dist(p.x, p.y, this.qiVeinAnchorX, this.qiVeinAnchorY) < TUNING.qiVeinAnchorRadius) {
-        this.qiVeinBurstCount += 1;
-        if (this.qiVeinBurstCount >= TUNING.qiVeinDepleteAfterBursts && !this.qiVeinDepleted) {
-          this.qiVeinDepleted = true;
-          this.spawnFloatingText(p.x, p.y - 42, '灵脉枯竭 · 移步恢复!', '#ff964f', 14);
-        }
-      } else {
-        if (this.qiVeinDepleted) {
-          this.spawnFloatingText(p.x, p.y - 34, '游龙聚气 · 活力恢复!', '#6ce6c1', 14);
-        }
-        if (this.qiVeinDepleted || this.qiVeinBurstCount >= 1) {
-          this.qiVeinBoostTimer = TUNING.qiVeinMoveBoostSec;
-        }
-        this.qiVeinAnchorX = p.x;
-        this.qiVeinAnchorY = p.y;
-        this.qiVeinBurstCount = 1;
-        this.qiVeinDepleted = false;
+      if (this.qiVeinTier >= 2) {
+        dmg *= TUNING.qiVeinDryDamageMult;
+      } else if (this.qiVeinTier === 1) {
+        dmg *= TUNING.qiVeinDepletedDamageMult;
       }
 
-      if (this.qiVeinDepleted) {
-        dmg *= TUNING.qiVeinDepletedDamageMult;
+      if (this.dragonComboStacks > 0) {
+        dmg *= 1 + this.dragonComboStacks * TUNING.dragonComboBonusPerStack + sy.strideComboBonus;
       }
 
       if (this.stasisEmpowered) {
@@ -2549,8 +2745,8 @@ export class GameEngine {
       this.spawnSpark(p.x, p.y, '#d7ceb8', 6, 'streak');
     }
 
-    // 剑阵盘法宝 + 角色高阶（御剑道君/九天仙尊）破阵追踪飞剑
-    const totalBurstSwords = gear.burstSwords + stage.burstSwords;
+    // 剑阵盘法宝 + 角色高阶（御剑道君/九天仙尊）+ 剑意3件羁绊破阵追踪飞剑
+    const totalBurstSwords = gear.burstSwords + stage.burstSwords + sy.extraBurstSwords;
     if (totalBurstSwords > 0 && (tier === 'mid' || tier === 'golden')) {
       const swordDmg = Math.round(baseDmg * 0.55);
       for (let s = 0; s < totalBurstSwords; s++) {
@@ -2672,9 +2868,13 @@ export class GameEngine {
       this.audio.playBulletErase();
       this.score += erasedBullets * 10;
       const stasisRank = this.skillRank('taiji_stasis');
-      if (erasedBullets >= 3 && stasisRank > 0) {
-        this.bulletSlowTimer = Math.max(this.bulletSlowTimer, 1.2 + stasisRank * 0.5);
-        this.stasisEmpowered = true;
+      const sy = this.getSkillSynergies();
+      if (erasedBullets >= 3 && (stasisRank > 0 || sy.wardAutoStasisOnErase)) {
+        const slowDur = stasisRank > 0 ? 1.2 + stasisRank * 0.5 : 0.8;
+        this.bulletSlowTimer = Math.max(this.bulletSlowTimer, slowDur);
+        if (stasisRank > 0) {
+          this.stasisEmpowered = true;
+        }
         this.spawnFloatingText(cx, cy - 36, '太极化煞 · 缓弹增伤!', '#7ef3ff', 14);
       }
       if (this.getSelectedHero().id === 'manong') {
@@ -2752,8 +2952,12 @@ export class GameEngine {
       this.hitStopFrames = Math.max(this.hitStopFrames, targetFreeze);
     }
 
-    // 5. 渡劫回春: heal on multi-kill (10s cooldown)
+    // 5. 渡劫回春: heal on multi-kill (cooldown reduced by 护道2件羁绊)
     const bloodRank = this.skillRank('blood_tribulation');
+    const syBloodCd = Math.max(
+      2,
+      TUNING.bloodTribulationCooldownSec - this.getSkillSynergies().bloodCooldownReductionSec,
+    );
     if (
       bloodRank > 0 &&
       this.bloodTribulationCooldownSec <= 0 &&
@@ -2761,7 +2965,7 @@ export class GameEngine {
     ) {
       if (this.player.hp < this.player.maxHp) {
         this.player.hp += 1;
-        this.bloodTribulationCooldownSec = TUNING.bloodTribulationCooldownSec;
+        this.bloodTribulationCooldownSec = syBloodCd;
         this.spawnFloatingText(this.player.x, this.player.y - 26, '+1 气血', '#76e07f', 14);
       }
     }
@@ -2785,19 +2989,19 @@ export class GameEngine {
     let finalDmg = rawDamage;
 
     // 铁甲妖 armor logic: golden bursts or chain blasts shatter armor!
+    const pierceBonus = getArmorPierceBonus(this.skillRank('armor_pierce'));
     if (cfg.armorReduction > 0 && !enemy.armorBroken) {
-      if (tier === 'golden' || chainDepth > 0 || this.skillRank('armor_pierce') >= 2) {
+      if (tier === 'golden' || chainDepth > 0) {
         enemy.armorBroken = true;
         this.crystalEarnedThisRun += 1;
         this.spawnFloatingText(enemy.x, enemy.y - 20, '破甲! 赤晶+1', '#ffd463', 13);
       } else {
-        const pierceBonus = this.skillRank('armor_pierce') * 0.15;
-        finalDmg *= Math.max(0.28, 1 - cfg.armorReduction + pierceBonus);
+        finalDmg *= Math.max(0.28, 1 - cfg.armorReduction + pierceBonus * 0.45);
       }
     }
 
     if (cfg.armorReduction > 0) {
-      finalDmg *= 1 + this.skillRank('armor_pierce') * 0.35;
+      finalDmg *= 1 + pierceBonus;
     }
 
     enemy.hp -= finalDmg;
@@ -2869,18 +3073,23 @@ export class GameEngine {
       });
     }
 
-    // Queue Domino Chain Blast (capped at 32 pending chains)
-    if (this.pendingChains.length < 32) {
+    // Queue Domino Chain Blast (disabled in Qi Vein dry tier, capped at 32 pending chains)
+    if (this.qiVeinTier < 2 && this.pendingChains.length < 32) {
       const chainRank = this.skillRank('thunder_chain');
       const gear = this.getGearStats();
       const stage = this.getEvolutionConfig();
+      const sy = this.getSkillSynergies();
       const chainRadius =
         TUNING.baseChainRadius *
         (tier === 'golden' ? TUNING.goldenChainRadiusMult : 1.0) *
-        (1 + chainRank * 0.22 + gear.chainRadiusPct + stage.chainRadiusPct);
+        (1 + chainRank * 0.22 + gear.chainRadiusPct + stage.chainRadiusPct + sy.chainRadiusBonus);
       const chainDmg =
         (TUNING.chainDamageBase + this.metaLevel('zhenwei') * 3) *
-        (1 + chainDepth * TUNING.chainComboStepMult + chainRank * 0.15 + gear.blastPct * 0.5);
+        (1 +
+          chainDepth * TUNING.chainComboStepMult +
+          chainRank * 0.15 +
+          gear.blastPct * 0.5 +
+          sy.chainDmgBonus);
 
       this.pendingChains.push({
         x: enemy.x,
@@ -2904,7 +3113,10 @@ export class GameEngine {
     if (!b.active) return;
 
     const gear = this.getGearStats();
-    const armorMult = 1 + this.skillRank('armor_pierce') * 0.35 + gear.staggerPct;
+    const armorMult = Math.min(
+      2.2,
+      1 + getArmorPierceBonus(this.skillRank('armor_pierce')) + gear.staggerPct,
+    );
     const weakMult = b.weakFrames > 0 ? BOSS_CONFIG.weakDamageMult : BOSS_CONFIG.nonWeakDamageMult;
     const maxSingleHit = Math.max(45, Math.round(b.maxHp * BOSS_CONFIG.maxSingleHitRatio));
     const dmg = Math.min(rawDamage * weakMult, maxSingleHit);
@@ -2920,6 +3132,8 @@ export class GameEngine {
       b.stagger += staggerGain;
       if (b.stagger >= b.maxStagger) {
         b.stagger = 0;
+        b.breakCount = (b.breakCount ?? 0) + 1;
+        b.maxStagger = Math.round(b.maxStagger * 1.35);
         b.weakFrames = Math.round(BOSS_CONFIG.weakDurationSec * 60);
         b.beamTelegraphFrames = 0;
         b.beamActiveFrames = 0;
@@ -3501,11 +3715,14 @@ export class GameEngine {
       if (!e) continue;
       if (e.hitFlashFrames > 0) e.hitFlashFrames -= 1;
       if ((e.slowFrames ?? 0) > 0) e.slowFrames = (e.slowFrames ?? 0) - 1;
+      if ((e.enragedFrames ?? 0) > 0) e.enragedFrames = (e.enragedFrames ?? 0) - 1;
       if ((e.attackPoseFrames ?? 0) > 0) {
         e.attackPoseFrames = (e.attackPoseFrames ?? 0) - 1;
       }
 
       const slowMult = (e.slowFrames ?? 0) > 0 ? 0.68 : 1;
+      const enrageMult = (e.enragedFrames ?? 0) > 0 ? TUNING.afkEnrageSpeedMult : 1;
+      const speedMult = slowMult * enrageMult;
       const target = this.getAggroTarget(e.x, e.y);
       const dx = target.x - e.x;
       const dy = target.y - e.y;
@@ -3514,8 +3731,8 @@ export class GameEngine {
 
       if (e.dashingFrames > 0) {
         e.dashingFrames -= 1;
-        e.x += e.dashVx * FIXED_DT * slowMult;
-        e.y += e.dashVy * FIXED_DT * slowMult;
+        e.x += e.dashVx * FIXED_DT * speedMult;
+        e.y += e.dashVy * FIXED_DT * speedMult;
         if (Math.abs(e.dashVx) > 5) {
           e.facing = e.dashVx >= 0 ? 1 : -1;
         }
@@ -3558,8 +3775,8 @@ export class GameEngine {
           const desiredDist = e.archetype === 'feather' ? 195 : 155;
           const moveDir = d > desiredDist ? 1 : d < desiredDist - 40 ? -0.6 : 0;
           const strafe = e.id % 2 === 0 ? 1 : -1;
-          const vx = ((dx / d) * moveDir - (dy / d) * 0.45 * strafe) * e.speed * slowMult;
-          const vy = ((dy / d) * moveDir + (dx / d) * 0.45 * strafe) * e.speed * slowMult;
+          const vx = ((dx / d) * moveDir - (dy / d) * 0.45 * strafe) * e.speed * speedMult;
+          const vy = ((dy / d) * moveDir + (dx / d) * 0.45 * strafe) * e.speed * speedMult;
           e.x += vx * FIXED_DT;
           e.y += vy * FIXED_DT;
           if (Math.abs(vx) > 4) {
@@ -3573,8 +3790,8 @@ export class GameEngine {
             e.telegraphAngle = angleToTarget;
           }
         } else if (e.archetype === 'bolt') {
-          e.x += (dx / d) * e.speed * FIXED_DT * slowMult;
-          e.y += (dy / d) * e.speed * FIXED_DT * slowMult;
+          e.x += (dx / d) * e.speed * FIXED_DT * speedMult;
+          e.y += (dy / d) * e.speed * FIXED_DT * speedMult;
           if (Math.abs(dx) > 4) {
             e.facing = dx >= 0 ? 1 : -1;
           }
@@ -3586,8 +3803,8 @@ export class GameEngine {
           }
         } else {
           // moth & iron march directly
-          e.x += (dx / d) * e.speed * FIXED_DT * slowMult;
-          e.y += (dy / d) * e.speed * FIXED_DT * slowMult;
+          e.x += (dx / d) * e.speed * FIXED_DT * speedMult;
+          e.y += (dy / d) * e.speed * FIXED_DT * speedMult;
           if (Math.abs(dx) > 4) {
             e.facing = dx >= 0 ? 1 : -1;
           }
@@ -3707,8 +3924,9 @@ export class GameEngine {
     }
   }
 
-  private spawnGroundHazard(x: number, y: number, source: 'wisp' | 'boss'): void {
-    if (this.groundHazards.length >= 5) return;
+  private spawnGroundHazard(x: number, y: number, source: 'wisp' | 'boss' | 'afk'): void {
+    if (source !== 'afk' && this.groundHazards.length >= 5) return;
+    if (this.groundHazards.length >= 8) return;
     const pad = WORLD_CONFIG.padding + TUNING.hazardRadius;
     const maxX = Math.max(pad, this.camera.worldWidth - pad);
     const maxY = Math.max(pad, this.camera.worldHeight - pad);
@@ -3954,12 +4172,13 @@ export class GameEngine {
     }
 
     const ang = Math.atan2(ty - y, tx - x);
+    const syNeedle = 1 + this.getSkillSynergies().needleDmgBonus;
     this.needles.push({
       x,
       y,
       vx: Math.cos(ang) * 370,
       vy: Math.sin(ang) * 370,
-      damage: damageOverride ?? 9 + rank * 5,
+      damage: Math.round((damageOverride ?? 9 + rank * 5) * syNeedle),
       lifeFrames: 75,
       kind,
       color,
@@ -4008,7 +4227,7 @@ export class GameEngine {
     const p = this.player;
     const gear = this.getGearStats();
     const magnetRadius =
-      TUNING.xpMagnetRadius * (1 + this.skillRank('stone_magnet') * 0.55 + gear.magnetPct);
+      TUNING.xpMagnetRadius * (1 + this.skillRank('stone_magnet') * 0.4 + gear.magnetPct);
 
     for (let i = this.pickups.length - 1; i >= 0; i--) {
       const orb = this.pickups[i];
@@ -4031,7 +4250,7 @@ export class GameEngine {
         const xpGain = Math.max(1, Math.round(orb.xp * (1 + this.metaLevel('lingmai') * 0.12)));
         const stoneBonus =
           1 +
-          this.skillRank('stone_magnet') * 0.25 +
+          this.skillRank('stone_magnet') * 0.18 +
           this.metaLevel('jiyuan') * 0.15 +
           gear.yieldPct;
         if (orb.stones > 0) {
@@ -4452,15 +4671,30 @@ export class GameEngine {
   applySkillChoice(id: SkillId): void {
     const def = SKILL_DEFS.find((s) => s.id === id);
     if (!def) return;
+    const prevTier = this.getSkillSynergies().tiers[def.synergy];
     const nextRank = Math.min(def.maxRank, (this.skillRanks[id] || 0) + 1);
     this.skillRanks[id] = nextRank;
+    const nextTier = this.getSkillSynergies().tiers[def.synergy];
     if (id === 'golden_bell' && this.player.shield === 0) {
       this.player.shield = 1;
+    }
+    if (def.synergy === 'ward' && nextTier === 3 && prevTier < 3) {
+      this.player.shield += 1;
     }
     this.skillDraft = null;
     this.phase = 'PLAYING';
     this.player.invulnFrames = Math.max(this.player.invulnFrames, 35);
     this.spawnFloatingText(this.player.x, this.player.y - 30, `习得「${def.name}」`, def.accent, 15);
+    if (nextTier > prevTier) {
+      const synDef = SYNERGY_MAP[def.synergy as SynergyId];
+      this.spawnFloatingText(
+        this.player.x,
+        this.player.y - 48,
+        `羁绊激活 · ${synDef.name}(${nextTier})`,
+        synDef.color,
+        14,
+      );
+    }
 
     if (this.pendingWaveAdvance) {
       if (this.pendingLevelUps > 0) {
@@ -4547,6 +4781,11 @@ export class GameEngine {
     p.chargeRatio = 0;
     this.bullets = [];
     this.groundHazards = [];
+    this.afkAnchorX = p.x;
+    this.afkAnchorY = p.y;
+    this.afkIdleTimerSec = 0;
+    this.afkHazardCooldownSec = 0;
+    this.afkLockedActive = false;
     // Push back & clear minor enemies near player
     for (let i = this.enemies.length - 1; i >= 0; i--) {
       const e = this.enemies[i];
@@ -4568,7 +4807,7 @@ export class GameEngine {
     const clearBonus = victory ? 40 : 0;
     const yieldMult =
       (1 +
-        this.skillRank('stone_magnet') * 0.25 +
+        this.skillRank('stone_magnet') * 0.18 +
         this.metaLevel('jiyuan') * 0.15 +
         gear.yieldPct +
         this.getSelectedHero().stoneDropBonus) *

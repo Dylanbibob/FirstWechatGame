@@ -140,6 +140,7 @@ export interface Enemy {
   facing?: 1 | -1;
   attackPoseFrames?: number;
   slowFrames?: number;
+  enragedFrames?: number;
 }
 
 export interface BossState {
@@ -165,6 +166,7 @@ export interface BossState {
   scaleWave: number;
   phase2?: boolean;
   hazardCooldownSec?: number;
+  breakCount?: number;
 }
 
 export interface EnemyBullet {
@@ -386,7 +388,7 @@ export interface GroundHazard {
   warnFrames: number;
   maxWarnFrames: number;
   flashFrames: number;
-  source: 'wisp' | 'boss';
+  source: 'wisp' | 'boss' | 'afk';
 }
 
 export interface TribulationStrike {

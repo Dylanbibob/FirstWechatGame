@@ -4,7 +4,7 @@ import { EVOLUTION_MAP } from '../config/evolution';
 import { HERO_DEFS, type HeroDef } from '../config/heroes';
 import { META_UPGRADES, getMetaUpgradeCost } from '../config/metaUpgrades';
 import { TUNING } from '../config/params';
-import { SKILL_MAP, SKILL_RARITY_META } from '../config/skills';
+import { SKILL_MAP, SKILL_RARITY_META, SYNERGY_MAP, computeSkillSynergies } from '../config/skills';
 import type { GameEngine } from './engine';
 import { getCodexCount } from './forge';
 import { ForgeUiRenderer, drawRoundRect, type ButtonAddFn } from './forgeUiRenderer';
@@ -30,8 +30,11 @@ type EngineUiExt = GameEngine & {
   groundHazards?: GroundHazard[];
   qiVeinAnchorX?: number;
   qiVeinAnchorY?: number;
+  qiVeinTier?: 0 | 1 | 2;
   qiVeinDepleted?: boolean;
   qiVeinBoostTimer?: number;
+  dragonComboStacks?: number;
+  afkLockedActive?: boolean;
   bulletSlowTimer?: number;
   dragonStrideReady?: boolean;
 };
@@ -231,7 +234,9 @@ export class UiRenderer {
     const ratio = p.charging ? Math.max(0, Math.min(1, p.chargeRatio)) : 0;
     const sweet = engine.getSweetSpotThreshold();
     const ready = p.charging && p.chargeRatio >= TUNING.lightThreshold;
-    const isGolden = p.charging && p.chargeRatio >= sweet;
+    const isGolden =
+      p.charging &&
+      (p.chargeRatio >= sweet && engine.isGoldenEarnedNow());
 
     const accent = isGolden
       ? '#ffd463'
@@ -530,11 +535,12 @@ export class UiRenderer {
     const pauseY = Math.max(safeTop + 8, capsuleBottom + 4);
     const pauseX = width - 64;
 
-    // Left row 3+: Evolution Stage tag + Spring status
+    // Left row 3+: Evolution Stage tag + Spring status (shifted below top-left draft badge when present)
     const stageCfg = engine.getEvolutionConfig();
     const nextEvoLv = engine.getNextEvolutionLevel();
     const stageSub = nextEvoLv ? `Lv.${nextEvoLv}引劫` : '已臻圆满';
-    let hudExtraY = safeTop + 68;
+    let hudExtraY =
+      engine.phase === 'PLAYING' && engine.pendingLevelUps > 0 ? safeTop + 116 : safeTop + 68;
     ctx.fillStyle = stageCfg.accentColor;
     ctx.font = 'bold 13px "PingFang SC", sans-serif';
     ctx.fillText(
@@ -554,12 +560,22 @@ export class UiRenderer {
     if (engine.phase === 'PLAYING') {
       let statusText = '';
       let statusColor = '';
-      if (ext.qiVeinDepleted) {
-        statusText = '⚠ 原地灵脉枯竭 · 移步恢复';
+      if (ext.afkLockedActive) {
+        statusText = '⚠ 煞气锁身 · 快移步脱离!';
+        statusColor = '#ff4d6d';
+      } else if ((ext.qiVeinTier ?? 0) >= 2) {
+        statusText = '⚠ 灵脉焦枯 · 金爆连破失效';
+        statusColor = '#ff4d6d';
+      } else if (ext.qiVeinDepleted) {
+        statusText = '⚠ 灵脉渐衰 · 移步恢复';
         statusColor = '#ff964f';
       } else if (ext.dragonStrideReady) {
         statusText = '✦ 游龙势满 · 下击范围威力UP';
         statusColor = '#ffae52';
+      } else if ((ext.dragonComboStacks ?? 0) > 0) {
+        const stacks = ext.dragonComboStacks ?? 0;
+        statusText = `⚡ 游龙连步 x${stacks} · 聚气/伤+${stacks * 8}%`;
+        statusColor = '#6ce6c1';
       } else if ((ext.qiVeinBoostTimer ?? 0) > 0) {
         statusText = '⚡ 游龙聚气 · 蓄力+22%';
         statusColor = '#6ce6c1';
@@ -698,13 +714,13 @@ export class UiRenderer {
         h: 74,
       });
 
-      // Zero-interrupt banked level-up badge (shifted cleanly above manual_burst_now)
+      // Top-left banked level-up badge (clear of WeChat capsule and thumb drag zone)
       if (engine.pendingLevelUps > 0) {
         const draftBtnRect: Rect = {
-          x: width - 144,
-          y: height - safeBottom - 166,
-          w: 128,
-          h: 54,
+          x: 14,
+          y: safeTop + 66,
+          w: 118,
+          h: 40,
         };
         this.addButton(
           ctx,
@@ -714,7 +730,6 @@ export class UiRenderer {
           `悟道 +${engine.pendingLevelUps}`,
           {
             fontSize: 15,
-            subLabel: '点选功法·波间自弹',
             fill: 'rgba(68, 46, 15, 0.94)',
             stroke: '#ffd463',
             textColor: '#ffd463',
@@ -722,11 +737,11 @@ export class UiRenderer {
         );
 
         if (!ext.seenBankedSkillTip) {
-          const bounce = Math.sin(engine.platform.now() * 0.008) * 3.5;
+          const bounce = Math.sin(engine.platform.now() * 0.008) * 2.5;
           const tipRect: Rect = {
-            x: draftBtnRect.x + 12,
-            y: draftBtnRect.y - 30 + bounce,
-            w: 104,
+            x: draftBtnRect.x + draftBtnRect.w + 8,
+            y: draftBtnRect.y + 8 + bounce,
+            w: 96,
             h: 24,
           };
           drawRoundRect(ctx, tipRect, 10, '#3e2b10', '#ffd463', 1.4);
@@ -734,7 +749,7 @@ export class UiRenderer {
           ctx.textBaseline = 'middle';
           ctx.fillStyle = '#ffd463';
           ctx.font = 'bold 13px "PingFang SC", sans-serif';
-          ctx.fillText('↓ 点此悟道!', tipRect.x + tipRect.w / 2, tipRect.y + tipRect.h / 2);
+          ctx.fillText('← 点此悟道!', tipRect.x + tipRect.w / 2, tipRect.y + tipRect.h / 2);
         }
       }
 
@@ -839,8 +854,9 @@ export class UiRenderer {
     const rerollReserve = !draft.rerolled ? 62 : 14;
     const availForCards = Math.max(296, height - safeBottom - rerollReserve - cardsTop);
     const cardGap = availForCards >= 324 ? 12 : 8;
-    const cardH = Math.max(94, Math.min(98, Math.floor((availForCards - cardGap * 2) / 3)));
+    const cardH = Math.max(96, Math.min(104, Math.floor((availForCards - cardGap * 2) / 3)));
     const startY = cardsTop;
+    const synergies = computeSkillSynergies(engine.skillRanks);
 
     draft.choices.forEach((skillId, idx) => {
       const def = SKILL_MAP[skillId];
@@ -951,9 +967,23 @@ export class UiRenderer {
 
       ctx.textAlign = 'left';
       ctx.fillStyle = '#ebe1cc';
-      ctx.font = '13.5px "PingFang SC", "Microsoft YaHei", sans-serif';
+      ctx.font = '13px "PingFang SC", "Microsoft YaHei", sans-serif';
       const maxDescW = rightEdge - textX;
-      this.drawWrappedText(ctx, def.describe(nextRank), textX, drawRect.y + 52, maxDescW, 19, 2);
+      this.drawWrappedText(ctx, def.describe(nextRank), textX, drawRect.y + 45, maxDescW, 16, 2);
+
+      // Compact Synergy Bond chip on card bottom row
+      const syn = SYNERGY_MAP[def.synergy];
+      const curSynCount = synergies.counts[def.synergy];
+      const isNewSkill = (engine.skillRanks[skillId] || 0) === 0;
+      const nextSynCount = curSynCount + (isNewSkill ? 1 : 0);
+      const triggersBond = isNewSkill && (nextSynCount === 2 || nextSynCount === 3);
+      const synLabel = triggersBond
+        ? `羁绊·${syn.shortName} ${curSynCount}→${nextSynCount}/3 ★${nextSynCount}件激活`
+        : `羁绊·${syn.shortName} ${curSynCount}/3`;
+      ctx.textAlign = 'left';
+      ctx.font = 'bold 12px "PingFang SC", sans-serif';
+      ctx.fillStyle = triggersBond ? '#ffd463' : syn.color;
+      ctx.fillText(synLabel, textX, drawRect.y + drawRect.h - 13, maxDescW);
     });
 
     if (!draft.rerolled) {

@@ -5,6 +5,7 @@ import { ENEMY_ARCHETYPES, TUNING } from '../config/params';
 import { SKILL_DEFS, SKILL_MAP } from '../config/skills';
 import { GameEngine } from '../game/engine';
 import { SaveManager } from '../game/storage';
+import { UiRenderer } from '../game/uiRenderer';
 import type {
   AdPlacement,
   AudioContextLike,
@@ -135,12 +136,20 @@ describe('《灵阵破煞》核心引擎与樱井机制测试', () => {
     for (let i = 0; i < TUNING.midRecoveryFrames + 1; i++) engine.stepFixed();
     expect(engine.player.charging).toBe(true);
 
-    // 4. Reaching 1.0 automatically triggers golden burst with zero overcharge misfire!
+    // 4. Reaching 1.0 stationary automatically triggers standard 成阵 (1.05x, no misfire)
     const goldenBefore = engine.goldenBursts;
     for (let i = 0; i < 74; i++) engine.stepFixed();
+    expect(engine.goldenBursts).toBe(goldenBefore);
+    expect(engine.player.recoveryFrames).toBeLessThanOrEqual(TUNING.midRecoveryFrames);
+    expect(engine.player.hurtFrames).toBe(0);
+
+    // 4b. Move to fresh Qi Vein & manual release inside 82%-97% sweet spot triggers Golden Burst!
+    (engine as unknown as { movePlayerBy: (dx: number, dy: number) => void }).movePlayerBy(90, 0);
+    engine.player.charging = true;
+    engine.player.chargeRatio = 0.88;
+    expect(engine.releaseBurst()).toBe('golden');
     expect(engine.goldenBursts).toBe(goldenBefore + 1);
     expect(engine.player.recoveryFrames).toBeLessThanOrEqual(TUNING.goldenRecoveryFrames);
-    expect(engine.player.hurtFrames).toBe(0);
 
     // 5. Dedicated HUD button 'manual_burst_now' triggers immediate burst on tap
     for (let i = 0; i < 20; i++) engine.stepFixed();
@@ -212,7 +221,7 @@ describe('《灵阵破煞》核心引擎与樱井机制测试', () => {
       {
         id: 1,
         archetype: 'moth',
-        x: engine.player.x + 120,
+        x: engine.player.x + 90,
         y: engine.player.y,
         vx: 0,
         vy: 0,
@@ -233,7 +242,7 @@ describe('《灵阵破煞》核心引擎与樱井机制测试', () => {
       {
         id: 2,
         archetype: 'moth',
-        x: engine.player.x + 190,
+        x: engine.player.x + 150,
         y: engine.player.y,
         vx: 0,
         vy: 0,
@@ -723,5 +732,70 @@ describe('《灵阵破煞》核心引擎与樱井机制测试', () => {
     expect(
       engine.floatingTexts.filter((ft) => ft.text === '聚灵泉加持 · 聚气+45%!').length,
     ).toBe(1);
+  });
+
+  it('悟道按钮左上布局与 >10px 拖拽无缝脱扣移动修复 (#5)', () => {
+    const { engine } = createTestEngine();
+    engine.startNewRun('chapter1');
+    engine.enemies = [];
+    engine.spawnCooldown = 999;
+    engine.pendingLevelUps = 1;
+
+    const drawnTexts: string[] = [];
+    const mockCtx = {
+      save: () => undefined,
+      restore: () => undefined,
+      beginPath: () => undefined,
+      closePath: () => undefined,
+      moveTo: () => undefined,
+      lineTo: () => undefined,
+      arcTo: () => undefined,
+      arc: () => undefined,
+      quadraticCurveTo: () => undefined,
+      fill: () => undefined,
+      stroke: () => undefined,
+      fillRect: () => undefined,
+      strokeRect: () => undefined,
+      fillText: (txt: string) => {
+        drawnTexts.push(txt);
+      },
+      measureText: (txt: string) => ({ width: txt.length * 10 }),
+      setLineDash: () => undefined,
+      fillStyle: '',
+      strokeStyle: '',
+      lineWidth: 1,
+      font: '',
+      textAlign: 'left',
+      textBaseline: 'alphabetic',
+      globalAlpha: 1,
+    } as unknown as CanvasRenderingContext2D;
+
+    const ui = new UiRenderer(null);
+    ui.render(mockCtx, engine);
+
+    // Top-left open_skill_draft hitbox clear of WeChat capsule & bottom thumb zone
+    const draftBtn = engine.uiButtons.find((b) => b.id === 'open_skill_draft');
+    expect(draftBtn?.rect).toEqual({ x: 14, y: engine.viewport.safeTop + 66, w: 118, h: 40 });
+    const draftRect = draftBtn!.rect;
+
+    // Pressing on button and dragging > 10px must clear pressedButtonId and move player cleanly
+    const startX = engine.player.x;
+    engine.onPointerStart(draftRect.x + 20, draftRect.y + 20);
+    expect(engine.getPressedButtonId()).toBe('open_skill_draft');
+
+    engine.onPointerMove(draftRect.x + 48, draftRect.y + 20); // 28px > 10px
+    expect(engine.getPressedButtonId()).toBeNull();
+    expect(engine.player.x).toBeGreaterThan(startX + 10);
+
+    engine.onPointerEnd(draftRect.x + 48, draftRect.y + 20);
+    expect(engine.phase).toBe('PLAYING'); // Did NOT open skill draft on drag-off!
+
+    // Short tap <= 10px opens skill draft normally and renders synergy badges
+    engine.onPointerStart(draftRect.x + 20, draftRect.y + 20);
+    engine.onPointerEnd(draftRect.x + 22, draftRect.y + 21);
+    expect(engine.phase).toBe('SKILL_DRAFT');
+    drawnTexts.length = 0;
+    ui.render(mockCtx, engine);
+    expect(drawnTexts.some((t) => t.startsWith('羁绊·'))).toBe(true);
   });
 });

@@ -22,8 +22,11 @@ type EngineWorldExt = GameEngine & {
   groundHazards?: GroundHazard[];
   qiVeinAnchorX?: number;
   qiVeinAnchorY?: number;
+  qiVeinTier?: 0 | 1 | 2;
   qiVeinDepleted?: boolean;
   qiVeinBoostTimer?: number;
+  dragonComboStacks?: number;
+  afkLockedActive?: boolean;
   bulletSlowTimer?: number;
   dragonStrideReady?: boolean;
 };
@@ -611,7 +614,7 @@ export class WorldRenderer {
     const stageCfg = engine.getEvolutionConfig();
     const r = engine.getCurrentRingRadius();
     const sweet = engine.getSweetSpotThreshold();
-    const isGolden = p.chargeRatio >= sweet;
+    const isGolden = p.chargeRatio >= sweet && engine.isGoldenEarnedNow();
     const isMid = p.chargeRatio >= TUNING.lightThreshold;
 
     const midColor = hero.ringStyle === 'bagua' ? '#6ce6c1' : hero.primaryColor;
@@ -817,7 +820,7 @@ export class WorldRenderer {
 
     // Movement buff / Dragon Stride wind-ring aura
     const ext = engine as EngineWorldExt;
-    const boostActive = (ext.qiVeinBoostTimer ?? 0) > 0;
+    const boostActive = (ext.qiVeinBoostTimer ?? 0) > 0 || (ext.dragonComboStacks ?? 0) > 0;
     const strideReady = Boolean(ext.dragonStrideReady);
     if (strideReady || boostActive) {
       const auraColor = strideReady ? '#ffae52' : '#6ce6c1';
@@ -1234,50 +1237,63 @@ export class WorldRenderer {
     const ext = engine as EngineWorldExt;
     const ax = ext.qiVeinAnchorX ?? 0;
     const ay = ext.qiVeinAnchorY ?? 0;
-    if (!ext.qiVeinDepleted || engine.phase !== 'PLAYING' || ax <= 0) return;
+    const tier = ext.qiVeinTier ?? (ext.qiVeinDepleted ? 1 : 0);
+    if (tier <= 0 || !ext.qiVeinDepleted || engine.phase !== 'PLAYING' || ax <= 0) return;
 
     const r = TUNING.qiVeinAnchorRadius;
     if (!this.isInView(ax, ay, r + 40, camX, camY, vw, vh)) return;
 
+    const isDry = tier >= 2;
     ctx.save();
     ctx.translate(ax, ay);
 
-    ctx.fillStyle = 'rgba(84, 58, 96, 0.14)';
+    // Scorched / depleted ground decal (zero shadowBlur)
+    ctx.fillStyle = isDry ? 'rgba(26, 12, 16, 0.42)' : 'rgba(84, 58, 96, 0.14)';
     ctx.beginPath();
     ctx.arc(0, 0, r, 0, Math.PI * 2);
     ctx.fill();
 
-    // Faint cracked vein fissures inside the depleted zone
-    ctx.strokeStyle = 'rgba(157, 104, 168, 0.34)';
-    ctx.lineWidth = 1.2;
-    for (let i = 0; i < 6; i++) {
-      const a = (i / 6) * Math.PI * 2 + 0.3;
-      const rMid = r * 0.45;
-      const rEnd = r * 0.88;
+    if (isDry) {
+      // Inner charred ember core
+      ctx.fillStyle = 'rgba(130, 32, 24, 0.24)';
       ctx.beginPath();
-      ctx.moveTo(Math.cos(a) * 14, Math.sin(a) * 14);
-      ctx.lineTo(Math.cos(a + 0.12) * rMid, Math.sin(a + 0.12) * rMid);
-      ctx.lineTo(Math.cos(a - 0.08) * rEnd, Math.sin(a - 0.08) * rEnd);
+      ctx.arc(0, 0, r * 0.56, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Cracked-ground scorch fissures
+    const crackCount = isDry ? 9 : 6;
+    ctx.strokeStyle = isDry ? 'rgba(255, 92, 64, 0.58)' : 'rgba(157, 104, 168, 0.34)';
+    ctx.lineWidth = isDry ? 1.8 : 1.2;
+    for (let i = 0; i < crackCount; i++) {
+      const a = (i / crackCount) * Math.PI * 2 + 0.3;
+      const rMid = r * 0.44;
+      const rEnd = r * (isDry ? 0.94 : 0.88);
+      ctx.beginPath();
+      ctx.moveTo(Math.cos(a) * 10, Math.sin(a) * 10);
+      ctx.lineTo(Math.cos(a + 0.14) * rMid, Math.sin(a + 0.14) * rMid);
+      ctx.lineTo(Math.cos(a - 0.1) * rEnd, Math.sin(a - 0.1) * rEnd);
       ctx.stroke();
     }
 
-    ctx.strokeStyle = '#9d68a8';
-    ctx.globalAlpha = 0.78;
-    ctx.lineWidth = 1.8;
-    ctx.setLineDash([8, 6]);
+    ctx.strokeStyle = isDry ? '#ff5a3c' : '#9d68a8';
+    ctx.globalAlpha = isDry ? 0.9 : 0.78;
+    ctx.lineWidth = isDry ? 2.2 : 1.8;
+    ctx.setLineDash(isDry ? [6, 4] : [8, 6]);
     ctx.beginPath();
     ctx.arc(0, 0, r, 0, Math.PI * 2);
     ctx.stroke();
     ctx.setLineDash([]);
 
+    const label = isDry ? '灵脉焦枯·金爆失效!' : '灵脉渐衰·移步';
     ctx.font = 'bold 13px "PingFang SC", "Microsoft YaHei", sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.globalAlpha = 0.85;
+    ctx.globalAlpha = 0.9;
     ctx.fillStyle = '#0c0b0f';
-    ctx.fillText('灵脉枯竭·移步', 1, -r - 13);
-    ctx.fillStyle = '#c496d1';
-    ctx.fillText('灵脉枯竭·移步', 0, -r - 14);
+    ctx.fillText(label, 1, -r - 13);
+    ctx.fillStyle = isDry ? '#ff7b5c' : '#c496d1';
+    ctx.fillText(label, 0, -r - 14);
 
     ctx.restore();
   }
@@ -1356,6 +1372,16 @@ export class WorldRenderer {
         ctx.arc(0, 0, hz.radius, -nowSec * 1.6, -nowSec * 1.6 + Math.PI * 2);
         ctx.stroke();
         ctx.setLineDash([]);
+
+        // Shrinking crimson lock ring for AFK hunter hazards
+        if (hz.source === 'afk') {
+          const shrinkR = hz.radius * (1.55 - 0.55 * prog);
+          ctx.strokeStyle = urgent ? '#ffffff' : '#ff3355';
+          ctx.lineWidth = 2.0;
+          ctx.beginPath();
+          ctx.arc(0, 0, shrinkR, 0, Math.PI * 2);
+          ctx.stroke();
+        }
 
         // Bold crisp X marker at center (unmistakable from golden tribulation & bullets)
         const arm = 7.5;
@@ -1499,6 +1525,15 @@ export class WorldRenderer {
       ctx.arc(0, 0, r + 5.5, 0, Math.PI * 2);
       ctx.stroke();
       ctx.setLineDash([]);
+    }
+
+    // AFK Enraged aura indicator (1.35x speed)
+    if ((e.enragedFrames ?? 0) > 0) {
+      ctx.strokeStyle = '#ff3b5c';
+      ctx.lineWidth = 2.0;
+      ctx.beginPath();
+      ctx.arc(0, 0, r + 7.5 + Math.sin(nowSec * 14) * 1.2, 0, Math.PI * 2);
+      ctx.stroke();
     }
 
     // Small HP bar if damaged
