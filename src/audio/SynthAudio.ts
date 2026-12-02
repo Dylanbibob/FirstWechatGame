@@ -21,10 +21,22 @@ export class SynthAudio {
   private lastEraseTime = 0;
   private activeVoices = 0;
   private readonly maxVoices = 14;
+  /** Optional ducking callback invoked on prominent SFX triggers (duration in ms). */
+  onSfxTrigger?: (duckMs: number) => void;
 
   constructor(platform: PlatformAdapter, muted = false) {
     this.platform = platform;
     this.muted = muted;
+  }
+
+  getAudioContext(): AudioContextLike | null {
+    return this.ctx;
+  }
+
+  private notifySfxDuck(duckMs: number): void {
+    if (!this.muted) {
+      this.onSfxTrigger?.(duckMs);
+    }
   }
 
   setMuted(muted: boolean): void {
@@ -128,11 +140,13 @@ export class SynthAudio {
   }
 
   playBurstMid(): void {
+    this.notifySfxDuck(200);
     this.tone('triangle', 340, 110, 0.18, 0.19);
     this.tone('sawtooth', 523.25, 261.63, 0.1, 0.09);
   }
 
   playBurstGolden(): void {
+    this.notifySfxDuck(320);
     // High-priority punch: sub-thump + metallic crack + pentatonic chord (#032, #165)
     this.tone('sawtooth', 190, 65, 0.24, 0.24);
     this.tone('square', 920, 280, 0.07, 0.14);
@@ -141,6 +155,7 @@ export class SynthAudio {
   }
 
   playMisfire(): void {
+    this.notifySfxDuck(220);
     // #104 Clear dull feedback on overcharge misfire
     this.tone('sawtooth', 160, 72, 0.22, 0.16);
     this.tone('square', 110, 65, 0.16, 0.09, 0.03);
@@ -171,27 +186,32 @@ export class SynthAudio {
   }
 
   playPlayerHit(): void {
+    this.notifySfxDuck(320);
     this.tone('sawtooth', 240, 68, 0.28, 0.26);
     this.tone('square', 150, 58, 0.24, 0.16, 0.02);
   }
 
   playLevelUp(): void {
+    this.notifySfxDuck(300);
     this.tone('triangle', 392.0, 392.0, 0.12, 0.13, 0);
     this.tone('triangle', 523.25, 523.25, 0.12, 0.14, 0.08);
     this.tone('sine', 659.25, 783.99, 0.24, 0.16, 0.16);
   }
 
   playBossWarning(): void {
+    this.notifySfxDuck(450);
     this.tone('sawtooth', 130, 110, 0.3, 0.18, 0);
     this.tone('sawtooth', 130, 110, 0.32, 0.2, 0.34);
   }
 
   playBossBreak(): void {
+    this.notifySfxDuck(420);
     this.tone('sawtooth', 320, 75, 0.34, 0.26);
     this.tone('triangle', 783.99, 1046.5, 0.32, 0.18, 0.03);
   }
 
   playVictory(): void {
+    this.notifySfxDuck(600);
     const notes = [392.0, 523.25, 659.25, 783.99, 1046.5];
     notes.forEach((f, i) => {
       this.tone('triangle', f, f, 0.28, 0.15, i * 0.09);
@@ -211,6 +231,7 @@ export class SynthAudio {
   }
 
   playForgeGreat(): void {
+    this.notifySfxDuck(340);
     this.tone('sawtooth', 320, 110, 0.22, 0.2);
     this.tone('triangle', 659.25, 659.25, 0.22, 0.17, 0.03);
     this.tone('sine', 1046.5, 1318.5, 0.34, 0.2, 0.08);
@@ -218,21 +239,25 @@ export class SynthAudio {
   }
 
   playForgeFail(): void {
+    this.notifySfxDuck(300);
     this.tone('sawtooth', 145, 52, 0.3, 0.24);
     this.tone('square', 96, 48, 0.24, 0.14, 0.04);
   }
 
   playTribulationStart(): void {
+    this.notifySfxDuck(380);
     this.tone('sawtooth', 110, 146.83, 0.32, 0.18, 0);
     this.tone('triangle', 392.0, 523.25, 0.26, 0.14, 0.08);
   }
 
   playTribulationBolt(): void {
+    this.notifySfxDuck(240);
     this.tone('sawtooth', 260, 72, 0.18, 0.19, 0);
     this.tone('square', 980, 220, 0.09, 0.11, 0);
   }
 
   playAscension(): void {
+    this.notifySfxDuck(520);
     const notes = [523.25, 659.25, 783.99, 1046.5, 1318.5];
     notes.forEach((f, i) => {
       this.tone('triangle', f, f * 1.04, 0.28, 0.16, i * 0.055);
@@ -250,6 +275,7 @@ export class SynthAudio {
   }
 
   playAnvilMegaCrit(): void {
+    this.notifySfxDuck(340);
     this.tone('sawtooth', 240, 88, 0.24, 0.22);
     this.tone('triangle', 659.25, 659.25, 0.22, 0.17, 0.02);
     this.tone('sine', 1046.5, 1567.98, 0.36, 0.2, 0.06);
@@ -257,6 +283,7 @@ export class SynthAudio {
   }
 
   playAnvilMutate(): void {
+    this.notifySfxDuck(260);
     const notes = [523.25, 622.25, 783.99, 1174.66];
     notes.forEach((f, i) => {
       this.tone('sine', f, f * 1.08, 0.14, 0.13, i * 0.04);
@@ -264,12 +291,14 @@ export class SynthAudio {
   }
 
   playAnvilFrenzyIgnite(): void {
+    this.notifySfxDuck(360);
     this.tone('sawtooth', 180, 520, 0.26, 0.18, 0);
     this.tone('triangle', 783.99, 1046.5, 0.28, 0.18, 0.08);
     this.tone('sine', 1567.98, 1567.98, 0.25, 0.12, 0.15);
   }
 
   playAnvilShatter(): void {
+    this.notifySfxDuck(380);
     this.tone('sawtooth', 190, 50, 0.34, 0.25);
     this.tone('square', 420, 68, 0.18, 0.15, 0.02);
     this.tone('triangle', 110, 44, 0.28, 0.16, 0.05);
@@ -277,6 +306,7 @@ export class SynthAudio {
 
   /** Four-note golden pentatonic arpeggio announcing an immortal skill draft card. */
   playLegendaryChime(): void {
+    this.notifySfxDuck(340);
     const notes = [523.25, 659.25, 783.99, 1046.5];
     notes.forEach((f, i) => {
       this.tone('triangle', f, f * 1.02, 0.24, 0.14, i * 0.055);
