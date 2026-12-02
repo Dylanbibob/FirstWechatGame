@@ -397,9 +397,10 @@ export class WorldRenderer {
     ctx.fillStyle = locked ? '#ffd463' : 'rgba(232, 220, 194, 0.86)';
     ctx.font = 'bold 13px "PingFang SC", "Microsoft YaHei", sans-serif';
     ctx.fillText(
-      locked ? '松手立即引爆破阵！' : '按住拖动靠近 · 套住封印松手',
+      locked ? '松开右下「破阵」引爆破阵！' : '左区滑动摇杆纯走位 · 右下按住「破阵」蓄满松手！',
       0,
       r + 28,
+      Math.max(220, engine.viewport.width - 28),
     );
     ctx.restore();
 
@@ -455,7 +456,7 @@ export class WorldRenderer {
       ctx.font = 'bold 13px "PingFang SC", "Microsoft YaHei", sans-serif';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillText('按住上拖', hx + 38, hy);
+      ctx.fillText('左区滑动走位', hx + 46, hy);
       ctx.restore();
     }
   }

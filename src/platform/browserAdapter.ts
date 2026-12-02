@@ -19,7 +19,7 @@ export class BrowserAdapter implements PlatformAdapter {
   private metrics: ViewportMetrics;
   private cachedRect: DOMRect;
   private resizeCb: ((metrics: ViewportMetrics) => void) | null = null;
-  private activePointerId: number | null = null;
+  private activePointers = new Set<number>();
   private keyState: KeyState = {
     up: false,
     down: false,
@@ -116,8 +116,7 @@ export class BrowserAdapter implements PlatformAdapter {
     });
 
     this.canvas.addEventListener('pointerdown', (ev) => {
-      if (this.activePointerId !== null) return;
-      this.activePointerId = ev.pointerId;
+      this.activePointers.add(ev.pointerId);
       this.cachedRect = this.canvas.getBoundingClientRect();
       try {
         this.canvas.setPointerCapture(ev.pointerId);
@@ -129,14 +128,14 @@ export class BrowserAdapter implements PlatformAdapter {
     });
 
     this.canvas.addEventListener('pointermove', (ev) => {
-      if (this.activePointerId !== ev.pointerId) return;
+      if (!this.activePointers.has(ev.pointerId)) return;
       const p = toLocal(ev.clientX, ev.clientY);
       handlers.onMove(p.x, p.y, ev.pointerId);
     });
 
     const endHandler = (ev: PointerEvent) => {
-      if (this.activePointerId !== ev.pointerId) return;
-      this.activePointerId = null;
+      if (!this.activePointers.has(ev.pointerId)) return;
+      this.activePointers.delete(ev.pointerId);
       const p = toLocal(ev.clientX, ev.clientY);
       handlers.onEnd(p.x, p.y, ev.pointerId);
     };

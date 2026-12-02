@@ -223,7 +223,7 @@ const tap = (x, y) => {
 };
 
 // Visit Forge -> Craft -> Codex -> Leaderboard -> back to Title
-tap(58, 778); // open_forge
+tap(79, 726); // open_forge
 for (let i = 0; i < 4; i++) {
   fakeNowMs += 17;
   rafCallback(fakeNowMs);
@@ -238,7 +238,7 @@ for (let i = 0; i < 4; i++) {
   fakeNowMs += 17;
   rafCallback(fakeNowMs);
 }
-tap(332, 778); // open_rank
+tap(213, 780); // open_rank
 for (let i = 0; i < 4; i++) {
   fakeNowMs += 17;
   rafCallback(fakeNowMs);
@@ -249,19 +249,27 @@ for (let i = 0; i < 4; i++) {
   rafCallback(fakeNowMs);
 }
 
-// Simulate finger touch down -> drag upward -> charge 70 frames -> release to shatter title seal
+// Scheme C simultaneous multi-touch:
+// Finger 1 (left/center) drags virtual joystick upward toward title seal
+// Finger 2 (bottom-right) holds 'dual_charge_btn' at (328, 726) for 70 frames, then lifts to shatter seal
 touchListeners.start.forEach((fn) =>
-  fn({ changedTouches: [{ identifier: 1, clientX: 195, clientY: 540 }] }),
+  fn({ changedTouches: [{ identifier: 1, clientX: 120, clientY: 540 }] }),
 );
 touchListeners.move.forEach((fn) =>
-  fn({ changedTouches: [{ identifier: 1, clientX: 195, clientY: 450 }] }),
+  fn({ changedTouches: [{ identifier: 1, clientX: 120, clientY: 480 }] }),
+);
+touchListeners.start.forEach((fn) =>
+  fn({ changedTouches: [{ identifier: 2, clientX: 328, clientY: 726 }] }),
 );
 for (let i = 0; i < 70; i++) {
   fakeNowMs += 17;
   rafCallback(fakeNowMs);
 }
 touchListeners.end.forEach((fn) =>
-  fn({ changedTouches: [{ identifier: 1, clientX: 195, clientY: 450 }] }),
+  fn({ changedTouches: [{ identifier: 2, clientX: 328, clientY: 726 }] }),
+);
+touchListeners.end.forEach((fn) =>
+  fn({ changedTouches: [{ identifier: 1, clientX: 120, clientY: 480 }] }),
 );
 
 // Run 180 frames through transition + active Wave 1 combat

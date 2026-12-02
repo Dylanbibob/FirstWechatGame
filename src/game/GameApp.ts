@@ -40,9 +40,9 @@ export class GameApp {
     });
 
     platform.onPointer({
-      onStart: (x, y) => this.engine.onPointerStart(x, y),
-      onMove: (x, y) => this.engine.onPointerMove(x, y),
-      onEnd: (x, y) => this.engine.onPointerEnd(x, y),
+      onStart: (x, y, id) => this.engine.onPointerStart(x, y, id),
+      onMove: (x, y, id) => this.engine.onPointerMove(x, y, id),
+      onEnd: (x, y, id) => this.engine.onPointerEnd(x, y, id),
     });
 
     platform.onLifecycle(

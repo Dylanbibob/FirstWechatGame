@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { SynthAudio } from '../audio/SynthAudio';
 import { WORLD_CONFIG } from '../config/biomes';
-import { ENEMY_ARCHETYPES, TUNING } from '../config/params';
+import { ENEMY_ARCHETYPES, FIXED_DT, TUNING } from '../config/params';
 import { SKILL_DEFS, SKILL_MAP } from '../config/skills';
 import { GameEngine } from '../game/engine';
 import { SaveManager } from '../game/storage';
@@ -72,16 +72,24 @@ function createTestEngine(): { engine: GameEngine; haptics: HapticTier[] } {
   return { engine, haptics };
 }
 
+const DUAL_CHARGE_BTN = {
+  id: 'dual_charge_btn',
+  rect: { x: 284, y: 682, w: 88, h: 88 },
+};
+
 describe('《灵阵破煞》核心引擎与樱井机制测试', () => {
-  it('可游玩标题画面：蓄力并套住封印松手后碎裂进入第1波', () => {
+  it('可游玩标题画面：双指分离走位并蓄力套住封印松手后碎裂进入第1波', () => {
     const { engine } = createTestEngine();
     expect(engine.phase).toBe('TITLE_PLAYABLE');
+    engine.uiButtons = [DUAL_CHARGE_BTN];
 
-    // Drag up slightly while holding to cover title seal
-    engine.onPointerStart(195, 540);
-    engine.onPointerMove(195, 450);
+    // Finger 1 drags joystick upward toward title seal while Finger 2 holds dual_charge_btn
+    engine.onPointerStart(120, 540, 1);
+    engine.onPointerMove(120, 480, 1);
+    engine.onPointerStart(328, 726, 2);
     for (let i = 0; i < 65; i++) engine.stepFixed();
-    engine.onPointerEnd(195, 450);
+    engine.onPointerEnd(328, 726, 2);
+    engine.onPointerEnd(120, 480, 1);
 
     expect(engine.titleSeal.shattering).toBe(true);
     expect(engine.phase).toBe('TRANSITION_TO_PLAY');
@@ -97,43 +105,49 @@ describe('《灵阵破煞》核心引擎与樱井机制测试', () => {
     engine.startNewRun('chapter1');
     engine.enemies = [];
     engine.spawnCooldown = 999;
+    engine.uiButtons = [DUAL_CHARGE_BTN];
 
     // Light burst (< 35%)
-    engine.onPointerStart(100, 400);
+    engine.onPointerStart(328, 726, 2);
     for (let i = 0; i < 8; i++) engine.stepFixed();
     expect(engine.releaseBurst()).toBe('light');
+    engine.onPointerEnd(328, 726, 2);
     expect(engine.player.recoveryFrames).toBe(TUNING.lightRecoveryFrames);
 
     // Clear recovery
     for (let i = 0; i < 15; i++) engine.stepFixed();
 
     // Mid burst (35%..79%)
-    engine.onPointerStart(100, 400);
+    engine.onPointerStart(328, 726, 2);
     for (let i = 0; i < 36; i++) engine.stepFixed();
     expect(engine.releaseBurst()).toBe('mid');
+    engine.onPointerEnd(328, 726, 2);
 
     for (let i = 0; i < 12; i++) engine.stepFixed();
 
     // Golden sweet-spot (80%..100%)
-    engine.onPointerStart(100, 400);
+    engine.onPointerStart(328, 726, 2);
     for (let i = 0; i < 66; i++) engine.stepFixed();
     expect(engine.player.sweetSpotAnnounced).toBe(true);
     expect(engine.releaseBurst()).toBe('golden');
+    engine.onPointerEnd(328, 726, 2);
     expect(engine.goldenBursts).toBe(1);
 
     for (let i = 0; i < 12; i++) engine.stepFixed();
 
     // Overcharge misfire (> 100% + 0.55s = ~105 frames)
-    engine.onPointerStart(100, 400);
+    engine.onPointerStart(328, 726, 2);
     for (let i = 0; i < 107; i++) engine.stepFixed();
     expect(engine.player.charging).toBe(false);
     expect(engine.player.recoveryFrames).toBeGreaterThan(20);
+    engine.onPointerEnd(328, 726, 2);
   });
 
   it('命中顿帧冻结实体并在 6 帧输入缓冲期内保留松手操作', () => {
     const { engine } = createTestEngine();
     engine.startNewRun('chapter1');
     engine.spawnCooldown = 999;
+    engine.uiButtons = [DUAL_CHARGE_BTN];
     engine.enemies = [
       {
         id: 901,
@@ -158,9 +172,9 @@ describe('《灵阵破煞》核心引擎与樱井机制测试', () => {
       },
     ];
 
-    engine.onPointerStart(200, 400);
+    engine.onPointerStart(328, 726, 2);
     for (let i = 0; i < 65; i++) engine.stepFixed();
-    engine.onPointerEnd(200, 400);
+    engine.onPointerEnd(328, 726, 2);
 
     expect(engine.hitStopFrames).toBe(TUNING.hitStopGolden);
     const frozenX = engine.enemies[0].x;
@@ -168,11 +182,13 @@ describe('《灵阵破煞》核心引擎与樱井机制测试', () => {
     // During hit-stop, enemy must remain frozen
     expect(engine.enemies[0].x).toBe(frozenX);
 
-    // Simulate release input buffered during hit-stop
+    // Clear hit-stop & recovery, then simulate release input buffered during hit-stop
+    for (let i = 0; i < 20; i++) engine.stepFixed();
+    engine.onPointerStart(328, 726, 2);
+    for (let i = 0; i < 30; i++) engine.stepFixed();
+    expect(engine.player.charging).toBe(true);
     engine.hitStopFrames = 2;
-    engine.player.charging = true;
-    engine.player.chargeRatio = 0.5;
-    engine.onPointerEnd(200, 400);
+    engine.onPointerEnd(328, 726, 2);
     expect(engine.player.charging).toBe(true); // Waiting for hit-stop to end
     engine.stepFixed();
     engine.stepFixed();
@@ -405,38 +421,62 @@ describe('《灵阵破煞》核心引擎与樱井机制测试', () => {
     expect(SKILL_MAP.ink_decoy.describe(3)).toContain('3.0 秒');
   });
 
-  it('镜头缩放与 1:1 拖拽映射：标题 zoom=1.0/seal=48，战斗 zoom=1.24 且拖拽位移按 zoom 缩放', () => {
+  it('方案C双指分离：虚拟摇杆全速走位与右下破阵键真多点并发互不干扰', () => {
     const { engine } = createTestEngine();
     expect(engine.camera.zoom).toBe(1.0);
     expect(engine.titleSeal.radius).toBe(48);
 
-    // Drag on title (zoom = 1)
-    const titleStartX = engine.player.x;
-    engine.onPointerStart(100, 500);
-    engine.onPointerMove(162, 500);
-    const titleMoved = engine.player.x - titleStartX;
-    engine.onPointerEnd(162, 500);
-    expect(titleMoved).toBeCloseTo(62 * TUNING.dragSensitivity * 0.78, 3);
-
-    // Start combat run -> zoom = 1.24
+    // Start combat run -> zoom = 1.24, check camera bounds
     engine.startNewRun('chapter1');
+    engine.enemies = [];
+    engine.spawnCooldown = 999;
+    engine.uiButtons = [DUAL_CHARGE_BTN];
     expect(engine.camera.zoom).toBe(WORLD_CONFIG.combatCameraZoom);
 
-    // Verify camera bounds respect viewW/viewH
     const viewW = engine.viewport.width / engine.camera.zoom;
     const viewH = engine.viewport.height / engine.camera.zoom;
     expect(engine.camera.x).toBeGreaterThanOrEqual(0);
     expect(engine.camera.x).toBeLessThanOrEqual(engine.camera.worldWidth - viewW + 0.01);
     expect(engine.camera.y).toBeLessThanOrEqual(engine.camera.worldHeight - viewH + 0.01);
 
-    // Drag on combat (zoom = 1.24) -> world delta divided by zoom
-    const combatStartX = engine.player.x;
-    engine.onPointerStart(100, 400);
-    engine.onPointerMove(162, 400);
-    const combatMoved = engine.player.x - combatStartX;
-    engine.onPointerEnd(162, 400);
-    expect(combatMoved).toBeCloseTo((62 / WORLD_CONFIG.combatCameraZoom) * TUNING.dragSensitivity * 0.78, 3);
-    expect(combatMoved).toBeLessThan(titleMoved);
+    const fullSpeed = engine.getPlayerMoveSpeed();
+    expect(fullSpeed).toBe(TUNING.playerBaseSpeed);
+
+    // Pointer 1 activates floating joystick and drags half radius (22px -> dirX = 0.5)
+    engine.onPointerStart(100, 500, 1);
+    expect(engine.joystick.active).toBe(true);
+    expect(engine.player.charging).toBe(false);
+    engine.onPointerMove(122, 500, 1);
+    expect(engine.joystick.dirX).toBeCloseTo(0.5, 4);
+    expect(engine.joystick.dirY).toBeCloseTo(0, 4);
+
+    // Drag beyond 44px clamps knob and normalizes magnitude to 1.0
+    engine.onPointerMove(180, 500, 1);
+    expect(engine.joystick.knobX).toBeCloseTo(144, 4);
+    expect(engine.joystick.dirX).toBeCloseTo(1, 4);
+
+    // Simultaneously, Pointer 2 presses dual_charge_btn without canceling joystick!
+    engine.onPointerStart(328, 726, 2);
+    expect(engine.player.charging).toBe(true);
+    expect(engine.joystick.active).toBe(true);
+    // 100% full movement speed while charging!
+    expect(engine.getPlayerMoveSpeed()).toBe(fullSpeed);
+
+    const startX = engine.player.x;
+    for (let i = 0; i < 10; i++) engine.stepFixed();
+    expect(engine.player.x - startX).toBeCloseTo(fullSpeed * FIXED_DT * 10, 2);
+    expect(engine.player.chargeRatio).toBeGreaterThan(0.15);
+
+    // Release Pointer 2 -> bursts while Pointer 1 joystick stays active!
+    engine.onPointerEnd(328, 726, 2);
+    expect(engine.player.charging).toBe(false);
+    expect(engine.joystick.active).toBe(true);
+
+    // Release Pointer 1 -> clears joystick
+    engine.onPointerEnd(180, 500, 1);
+    expect(engine.joystick.active).toBe(false);
+    expect(engine.joystick.dirX).toBe(0);
+    expect(engine.joystick.dirY).toBe(0);
   });
 
   it('四步新手指引推进、速览弹窗屏蔽底层蓄力与一键跳过指引', () => {
@@ -454,28 +494,36 @@ describe('《灵阵破煞》核心引擎与樱井机制测试', () => {
     engine.uiButtons = [
       { id: 'open_guide', rect: { x: 200, y: 20, w: 42, h: 38 } },
       { id: 'close_guide', rect: { x: 100, y: 700, w: 180, h: 46 } },
+      DUAL_CHARGE_BTN,
     ];
-    engine.onPointerStart(210, 30);
-    engine.onPointerEnd(210, 30);
+    engine.onPointerStart(210, 30, 1);
+    engine.onPointerEnd(210, 30, 1);
     expect(engine.guideModalOpen).toBe(true);
 
-    // Tapping empty space must NOT start charge while modal is open
-    engine.onPointerStart(150, 400);
+    // Tapping dual_charge_btn or empty space must NOT start charge/joystick while modal is open
+    engine.onPointerStart(328, 726, 2);
     expect(engine.player.charging).toBe(false);
-    engine.onPointerEnd(150, 400);
+    engine.onPointerEnd(328, 726, 2);
+    engine.onPointerStart(150, 400, 1);
+    expect(engine.joystick.active).toBe(false);
+    engine.onPointerEnd(150, 400, 1);
 
     // Close modal via close_guide button
-    engine.onPointerStart(150, 720);
-    engine.onPointerEnd(150, 720);
+    engine.onPointerStart(150, 720, 1);
+    engine.onPointerEnd(150, 720, 1);
     expect(engine.guideModalOpen).toBe(false);
 
-    // Beat 1 & 2: drag & charge on title
-    engine.uiButtons = [];
-    engine.onPointerStart(195, 540);
-    engine.onPointerMove(195, 500);
+    // Beat 1 & 2: joystick move (pointer 1) + dual_charge_btn press (pointer 2) on title
+    engine.uiButtons = [DUAL_CHARGE_BTN];
+    engine.onPointerStart(120, 540, 1);
+    engine.onPointerMove(120, 500, 1);
     expect(save.tutorial.moved).toBe(true);
+    expect(save.tutorial.charged).toBe(false);
+
+    engine.onPointerStart(328, 726, 2);
     expect(save.tutorial.charged).toBe(true);
-    engine.onPointerEnd(195, 500);
+    engine.onPointerEnd(328, 726, 2);
+    engine.onPointerEnd(120, 500, 1);
 
     // Beat 3: golden burst in PLAYING sets goldenReleased + praise text
     engine.startNewRun('chapter1');

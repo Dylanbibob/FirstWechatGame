@@ -291,12 +291,20 @@ export class GameEngine {
   screenFlashColor = '#ffffff';
   titleHintBannerTimer = 0;
 
-  // Input state
-  private pointerDown = false;
-  private lastPointerX = 0;
-  private lastPointerY = 0;
-  private pointerDragAccum = 0;
-  private pressedButtonId: string | null = null;
+  // Input state (Scheme C: True Multi-Touch Dual-Thumb)
+  private pressedButtonsByPointer = new Map<number, string>();
+  private movePointerId: number | null = null;
+  private chargePointerId: number | null = null;
+  private joystickMoved = false;
+  joystick = {
+    active: false,
+    baseX: 0,
+    baseY: 0,
+    knobX: 0,
+    knobY: 0,
+    dirX: 0,
+    dirY: 0,
+  };
   private keyChargingLast = false;
   private chargeStartBuffer = 0;
   private releaseBuffer = 0;
@@ -594,6 +602,7 @@ export class GameEngine {
     this.shakeTimer = 0;
     this.screenFlashFrames = 0;
     this.titleHintBannerTimer = 0;
+    this.clearPointerInputs();
   }
 
   private clearCombatEntities(): void {
@@ -829,6 +838,7 @@ export class GameEngine {
     this.hitStopFrames = 0;
     this.shakeTimer = 0;
     this.screenFlashFrames = 0;
+    this.clearPointerInputs();
 
     // 机缘灵根 Lv>=1 grants 1 random starting perk!
     if (this.metaLevel('jiyuan') >= 1) {
@@ -964,41 +974,49 @@ export class GameEngine {
 
   getPlayerMoveSpeed(): number {
     const gear = this.getGearStats();
-    const stage = this.getEvolutionConfig();
-    let mult =
+    const mult =
       1 +
       this.metaLevel('shenfa') * 0.05 +
       this.skillRank('swift_step') * 0.14 +
       gear.movePct;
-    if (this.player.charging) {
-      const chargeSpeedMult = Math.min(
-        0.92,
-        TUNING.playerChargeSpeedMult + gear.chargeMobilityBonus + stage.chargeMobilityBonus,
-      );
-      mult *=
-        this.player.chargeRatio > 1
-          ? TUNING.playerOverchargeSpeedMult
-          : chargeSpeedMult;
-    }
     return TUNING.playerBaseSpeed * mult;
   }
 
   // ---- Input Handling ----
 
-  onPointerStart(x: number, y: number): void {
+  private clearPointerInputs(): void {
+    this.pressedButtonsByPointer.clear();
+    this.movePointerId = null;
+    this.chargePointerId = null;
+    this.joystickMoved = false;
+    this.joystick.active = false;
+    this.joystick.dirX = 0;
+    this.joystick.dirY = 0;
+  }
+
+  onPointerStart(x: number, y: number, pointerId = 0): void {
     this.audio.unlock();
-    this.pointerDown = true;
-    this.lastPointerX = x;
-    this.lastPointerY = y;
-    this.pointerDragAccum = 0;
 
     if (this.adSim.active || this.adPending) return;
 
-    // Check UI buttons first when menus/overlays or HUD pause are visible
+    // Check UI buttons first (including dedicated 'dual_charge_btn')
     for (let i = this.uiButtons.length - 1; i >= 0; i--) {
       const btn = this.uiButtons[i];
       if (pointInRect(x, y, btn.rect)) {
-        this.pressedButtonId = btn.id;
+        if (btn.id === 'dual_charge_btn') {
+          if (
+            (this.phase === 'TITLE_PLAYABLE' || this.phase === 'PLAYING') &&
+            !this.guideModalOpen &&
+            this.chargePointerId === null
+          ) {
+            this.chargePointerId = pointerId;
+            this.audio.playUiClick();
+            this.vibrate('light');
+            this.requestChargeStart();
+          }
+          return;
+        }
+        this.pressedButtonsByPointer.set(pointerId, btn.id);
         this.audio.playUiClick();
         this.vibrate('light');
         return;
@@ -1020,19 +1038,23 @@ export class GameEngine {
     }
 
     if (this.phase === 'TITLE_PLAYABLE' || this.phase === 'PLAYING') {
-      this.requestChargeStart();
+      if (this.movePointerId === null) {
+        this.movePointerId = pointerId;
+        this.joystickMoved = false;
+        this.joystick.active = true;
+        this.joystick.baseX = x;
+        this.joystick.baseY = y;
+        this.joystick.knobX = x;
+        this.joystick.knobY = y;
+        this.joystick.dirX = 0;
+        this.joystick.dirY = 0;
+      }
     }
   }
 
-  onPointerMove(x: number, y: number): void {
-    if (!this.pointerDown) return;
-    const dx = x - this.lastPointerX;
-    const dy = y - this.lastPointerY;
-    this.lastPointerX = x;
-    this.lastPointerY = y;
-
+  onPointerMove(x: number, y: number, pointerId = 0): void {
     if (
-      this.pressedButtonId !== null ||
+      this.pressedButtonsByPointer.has(pointerId) ||
       this.adSim.active ||
       this.adPending ||
       this.guideModalOpen
@@ -1040,47 +1062,77 @@ export class GameEngine {
       return;
     }
 
-    if (this.phase === 'TITLE_PLAYABLE' || this.phase === 'PLAYING') {
-      this.pointerDragAccum += Math.hypot(dx, dy);
-      if (this.pointerDragAccum >= 8) {
-        this.markTutorialMoved();
-      }
-      if (this.hitStopFrames <= 0) {
-        const moveScale =
-          (this.player.charging
-            ? this.player.chargeRatio > 1
-              ? 0.56
-              : 0.78
-            : 1.0) * TUNING.dragSensitivity;
-        const zoom = this.phase === 'PLAYING' ? Math.max(0.5, this.camera.zoom || 1) : 1;
-        this.movePlayerBy((dx / zoom) * moveScale, (dy / zoom) * moveScale);
+    if (pointerId === this.chargePointerId) {
+      return;
+    }
+
+    if (
+      pointerId === this.movePointerId &&
+      (this.phase === 'TITLE_PLAYABLE' || this.phase === 'PLAYING')
+    ) {
+      const maxR = 44;
+      const dx = x - this.joystick.baseX;
+      const dy = y - this.joystick.baseY;
+      const d = Math.hypot(dx, dy);
+      if (d > 0.001) {
+        const clamped = Math.min(d, maxR);
+        this.joystick.knobX = this.joystick.baseX + (dx / d) * clamped;
+        this.joystick.knobY = this.joystick.baseY + (dy / d) * clamped;
+        const mag = clamped / maxR;
+        this.joystick.dirX = (dx / d) * mag;
+        this.joystick.dirY = (dy / d) * mag;
+        if (!this.joystickMoved && d >= 8) {
+          this.joystickMoved = true;
+          this.markTutorialMoved();
+        }
+        if (Math.abs(this.joystick.dirX) > 0.08) {
+          this.player.facing = this.joystick.dirX >= 0 ? 1 : -1;
+        }
+      } else {
+        this.joystick.knobX = this.joystick.baseX;
+        this.joystick.knobY = this.joystick.baseY;
+        this.joystick.dirX = 0;
+        this.joystick.dirY = 0;
       }
     }
   }
 
-  onPointerEnd(x: number, y: number): void {
-    this.pointerDown = false;
-    if (this.pressedButtonId !== null) {
-      const id = this.pressedButtonId;
-      this.pressedButtonId = null;
-      const target = this.uiButtons.find((b) => b.id === id);
+  onPointerEnd(x: number, y: number, pointerId = 0): void {
+    const pressedBtn = this.pressedButtonsByPointer.get(pointerId);
+    if (pressedBtn !== undefined) {
+      this.pressedButtonsByPointer.delete(pointerId);
+      const target = this.uiButtons.find((b) => b.id === pressedBtn);
       if (target && pointInRect(x, y, target.rect)) {
-        this.handleButtonAction(id);
+        this.handleButtonAction(pressedBtn);
       }
       return;
     }
 
-    if (this.adSim.active || this.adPending || this.guideModalOpen) return;
-
-    if (this.phase === 'TITLE_PLAYABLE' || this.phase === 'PLAYING') {
-      if (this.player.charging || this.chargeStartBuffer > 0) {
-        this.requestChargeRelease();
+    if (pointerId === this.chargePointerId) {
+      this.chargePointerId = null;
+      if (this.adSim.active || this.adPending || this.guideModalOpen) return;
+      if (this.phase === 'TITLE_PLAYABLE' || this.phase === 'PLAYING') {
+        if (this.player.charging || this.chargeStartBuffer > 0) {
+          this.requestChargeRelease();
+        }
       }
+      return;
+    }
+
+    if (pointerId === this.movePointerId) {
+      this.movePointerId = null;
+      this.joystickMoved = false;
+      this.joystick.active = false;
+      this.joystick.dirX = 0;
+      this.joystick.dirY = 0;
     }
   }
 
   getPressedButtonId(): string | null {
-    return this.pressedButtonId;
+    for (const id of this.pressedButtonsByPointer.values()) {
+      return id;
+    }
+    return null;
   }
 
   private markTutorialMoved(): void {
@@ -1190,6 +1242,7 @@ export class GameEngine {
 
     if (this.phase === 'PLAYING') {
       if (id === 'pause') {
+        this.clearPointerInputs();
         this.phaseBeforePause = 'PLAYING';
         this.phase = 'PAUSED';
       } else if (id === 'open_skill_draft') {
@@ -2123,6 +2176,18 @@ export class GameEngine {
   }
 
   private updatePlayerState(): void {
+    if (
+      this.joystick.active &&
+      (this.joystick.dirX !== 0 || this.joystick.dirY !== 0) &&
+      (this.phase === 'TITLE_PLAYABLE' || this.phase === 'PLAYING')
+    ) {
+      const speed = this.getPlayerMoveSpeed();
+      this.movePlayerBy(
+        this.joystick.dirX * speed * FIXED_DT,
+        this.joystick.dirY * speed * FIXED_DT,
+      );
+    }
+
     const p = this.player;
     if (p.invulnFrames > 0) p.invulnFrames -= 1;
     if (p.recoveryFrames > 0) p.recoveryFrames -= 1;
@@ -3614,6 +3679,7 @@ export class GameEngine {
           rerolled: false,
           fromLevel: Math.max(2, p.level - this.pendingLevelUps),
         };
+        this.clearPointerInputs();
         this.phase = 'SKILL_DRAFT';
         return true;
       }
@@ -3706,6 +3772,7 @@ export class GameEngine {
 
     if (p.hp <= 0) {
       this.spawnExplosion(p.x, p.y, '#ff5247', 1.5);
+      this.clearPointerInputs();
       if (!this.revivedThisRun) {
         this.phase = 'REVIVE_OFFER';
       } else {

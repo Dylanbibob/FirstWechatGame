@@ -261,13 +261,14 @@ describe('第二阶段：初期渐进出怪curves与四阶角色渡劫蜕变测�
     expect(TRIBULATION_CONFIG.durationSec).toBe(12);
   });
 
-  it('四阶形态实际加成：灵珠高蓄力移速、御剑追击飞剑、仙尊高聚灵速与最大阵半径', () => {
+  it('四阶形态实际加成：蓄力不减速、御剑追击飞剑、仙尊高聚灵速与最大阵半径', () => {
     const engine = createPhase2Engine();
     engine.startNewRun('chapter1', 'land');
     engine.enemies = [];
     engine.spawnCooldown = 999;
 
-    // Stage 1: faster charge mobility & smaller hitbox
+    // Stage 1: full move speed while charging
+    const unchargedMove = engine.getPlayerMoveSpeed();
     engine.player.charging = true;
     engine.player.chargeRatio = 0.5;
     const orbChargeMove = engine.getPlayerMoveSpeed();
@@ -289,7 +290,8 @@ describe('第二阶段：初期渐进出怪curves与四阶角色渡劫蜕变测�
 
     expect(immortalMaxRing).toBeGreaterThan(150); // 134 * 1.16 = 155.44
     expect(immortalChargeSec).toBeLessThan(orbChargeSec);
-    expect(orbChargeMove).toBeGreaterThan(immortalChargeMove);
+    expect(orbChargeMove).toBe(unchargedMove);
+    expect(immortalChargeMove).toBe(unchargedMove);
 
     engine.finalizeRun(true);
     expect(engine.runSummary?.peakStage).toBeDefined();

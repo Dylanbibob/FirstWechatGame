@@ -29,7 +29,7 @@ export class WeChatAdapter implements PlatformAdapter {
 
   private canvas: PlatformCanvas;
   private metrics: ViewportMetrics;
-  private activeTouchId: number | null = null;
+  private activeTouches = new Set<number>();
   private toastText: string | null = null;
   private toastTimer: ReturnType<typeof setTimeout> | null = null;
 
@@ -141,37 +141,32 @@ export class WeChatAdapter implements PlatformAdapter {
   }
 
   onPointer(handlers: PointerHandlers): void {
-    const pickTouch = (touches: WxTouch[], id: number): WxTouch | null => {
-      for (let i = 0; i < touches.length; i++) {
-        if (touches[i].identifier === id) return touches[i];
-      }
-      return null;
-    };
-
     wx.onTouchStart((ev: { changedTouches?: WxTouch[] }) => {
       const list = ev.changedTouches || [];
-      if (this.activeTouchId !== null || list.length === 0) return;
-      const t = list[0];
-      this.activeTouchId = t.identifier;
-      handlers.onStart(t.clientX, t.clientY, t.identifier);
+      for (let i = 0; i < list.length; i++) {
+        const t = list[i];
+        this.activeTouches.add(t.identifier);
+        handlers.onStart(t.clientX, t.clientY, t.identifier);
+      }
     });
 
-    wx.onTouchMove((ev: { changedTouches?: WxTouch[]; touches?: WxTouch[] }) => {
-      if (this.activeTouchId === null) return;
-      const t =
-        pickTouch(ev.changedTouches || [], this.activeTouchId) ||
-        pickTouch(ev.touches || [], this.activeTouchId);
-      if (!t) return;
-      handlers.onMove(t.clientX, t.clientY, t.identifier);
+    wx.onTouchMove((ev: { changedTouches?: WxTouch[] }) => {
+      const list = ev.changedTouches || [];
+      for (let i = 0; i < list.length; i++) {
+        const t = list[i];
+        if (!this.activeTouches.has(t.identifier)) continue;
+        handlers.onMove(t.clientX, t.clientY, t.identifier);
+      }
     });
 
     const finish = (ev: { changedTouches?: WxTouch[] }) => {
-      if (this.activeTouchId === null) return;
-      const t = pickTouch(ev.changedTouches || [], this.activeTouchId);
-      if (!t) return;
-      const id = this.activeTouchId;
-      this.activeTouchId = null;
-      handlers.onEnd(t.clientX, t.clientY, id);
+      const list = ev.changedTouches || [];
+      for (let i = 0; i < list.length; i++) {
+        const t = list[i];
+        if (!this.activeTouches.has(t.identifier)) continue;
+        this.activeTouches.delete(t.identifier);
+        handlers.onEnd(t.clientX, t.clientY, t.identifier);
+      }
     };
 
     wx.onTouchEnd(finish);

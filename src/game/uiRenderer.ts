@@ -225,9 +225,25 @@ export class UiRenderer {
       Math.max(180, width - 44),
     );
 
-    // Guide (?), Sound & Haptic quick toggles kept cleanly below BOTH subtitle and WeChat capsule
+    // Scheme C Pill Badge (clear of WeChat capsule and quick toggles)
     const toggleY = Math.max(safeTop + 76, capsuleBottom + 8);
     const toggleX = Math.max(18, width - 152);
+    const pillW = Math.min(146, Math.max(120, toggleX - 26));
+    drawRoundRect(
+      ctx,
+      { x: 18, y: toggleY + 4, w: pillW, h: 28 },
+      14,
+      'rgba(19, 34, 31, 0.92)',
+      '#6ce6c1',
+      1.4,
+    );
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = '#6ce6c1';
+    ctx.font = 'bold 13px "PingFang SC", "Microsoft YaHei", sans-serif';
+    ctx.fillText('试玩C · 双指分离', 18 + pillW / 2, toggleY + 18, pillW - 10);
+
+    // Guide (?), Sound & Haptic quick toggles kept cleanly below BOTH subtitle and WeChat capsule
     this.addButton(
       ctx,
       engine,
@@ -257,21 +273,32 @@ export class UiRenderer {
       ctx.textAlign = 'center';
       ctx.fillStyle = '#ffd463';
       ctx.font = 'bold 15px "PingFang SC", "Microsoft YaHei", sans-serif';
-      ctx.fillText('请按住久一点，让灵阵套住「破阵开局」再松手！', width / 2, height * 0.52);
+      ctx.fillText(
+        '请靠近「破阵开局」，按住右下「破阵」蓄满再松手！',
+        width / 2,
+        height * 0.52,
+        width - 28,
+      );
     }
 
-    // Bottom navigation bar: 炼器坊 / 仙器图鉴 / 灵根修炼 / 战力榜
-    const btnY = height - safeBottom - 64;
-    const selY = btnY - (save.endlessUnlocked ? 108 : 56);
+    // Bottom-left 2x2 navigation + biome selector (leaves bottom-right clear for dual_charge_btn)
+    const leftX = 16;
+    const leftW = Math.max(186, width - 130);
+    const gap = 8;
+    const colW = (leftW - gap) / 2;
+    const navH = 48;
+    const row2Y = height - safeBottom - 54;
+    const row1Y = row2Y - (navH + 6);
+    const selY = row1Y - 52;
     const biomeCfg = BIOME_MAP[save.selectedBiome];
     const isCleared = Boolean(save.clearedBiomes[biomeCfg.id]);
     const clearedCount = Object.values(save.clearedBiomes).filter(Boolean).length;
 
-    this.addButton(ctx, engine, 'biome_prev', { x: 18, y: selY, w: 42, h: 48 }, '◀', {
+    this.addButton(ctx, engine, 'biome_prev', { x: leftX, y: selY, w: 36, h: 44 }, '◀', {
       fontSize: 15,
       stroke: biomeCfg.borderColor,
     });
-    const centerRect: Rect = { x: 66, y: selY, w: width - 132, h: 48 };
+    const centerRect: Rect = { x: leftX + 40, y: selY, w: leftW - 80, h: 44 };
     drawRoundRect(
       ctx,
       centerRect,
@@ -283,33 +310,42 @@ export class UiRenderer {
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillStyle = biomeCfg.borderColor;
-    ctx.font = 'bold 15px "PingFang SC", "Microsoft YaHei", sans-serif';
+    ctx.font = 'bold 14px "PingFang SC", "Microsoft YaHei", sans-serif';
     ctx.fillText(
-      `[${biomeCfg.elementTag}] ${biomeCfg.name}${isCleared ? ' ✓已破' : ''}`,
+      `[${biomeCfg.elementTag}] ${biomeCfg.name}${isCleared ? ' ✓' : ''}`,
       centerRect.x + centerRect.w / 2,
-      centerRect.y + 16,
+      centerRect.y + 15,
+      centerRect.w - 10,
     );
     ctx.fillStyle = 'rgba(229, 212, 178, 0.78)';
     ctx.font = '13px "PingFang SC", sans-serif';
     ctx.fillText(
-      `推荐:${biomeCfg.recommendRealm} · 收益${biomeCfg.rewardMult.toFixed(2).replace(/0$/, '')}x (${clearedCount}/5)`,
+      `推荐:${biomeCfg.recommendRealm} · ${biomeCfg.rewardMult.toFixed(2).replace(/0$/, '')}x (${clearedCount}/5)`,
       centerRect.x + centerRect.w / 2,
-      centerRect.y + 36,
+      centerRect.y + 33,
+      centerRect.w - 10,
     );
-    this.addButton(ctx, engine, 'biome_next', { x: width - 60, y: selY, w: 42, h: 48 }, '▶', {
-      fontSize: 15,
-      stroke: biomeCfg.borderColor,
-    });
+    this.addButton(
+      ctx,
+      engine,
+      'biome_next',
+      { x: leftX + leftW - 36, y: selY, w: 36, h: 44 },
+      '▶',
+      {
+        fontSize: 15,
+        stroke: biomeCfg.borderColor,
+      },
+    );
 
     if (save.endlessUnlocked) {
       this.addButton(
         ctx,
         engine,
         'start_endless',
-        { x: (width - 196) / 2, y: btnY - 52, w: 196, h: 44 },
-        '无尽渡劫挑战',
+        { x: width - 106, y: height - safeBottom - 180, w: 88, h: 44 },
+        '无尽渡劫',
         {
-          fontSize: 15,
+          fontSize: 14,
           fill: 'rgba(60, 34, 72, 0.92)',
           stroke: '#eb6ad2',
           textColor: '#f6d8ff',
@@ -317,11 +353,9 @@ export class UiRenderer {
       );
     }
 
-    const gap = 8;
-    const bw = (width - 36 - gap * 3) / 4;
     const codexCount = getCodexCount(save);
-    this.addButton(ctx, engine, 'open_forge', { x: 18, y: btnY, w: bw, h: 56 }, '炼器坊', {
-      fontSize: 15,
+    this.addButton(ctx, engine, 'open_forge', { x: leftX, y: row1Y, w: colW, h: navH }, '炼器坊', {
+      fontSize: 14,
       subLabel: `玄铁 ${save.materials.iron}`,
       fill: 'rgba(48, 34, 20, 0.94)',
       stroke: '#ffd463',
@@ -331,10 +365,10 @@ export class UiRenderer {
       ctx,
       engine,
       'open_codex',
-      { x: 18 + (bw + gap), y: btnY, w: bw, h: 56 },
+      { x: leftX + colW + gap, y: row1Y, w: colW, h: navH },
       '仙器图鉴',
       {
-        fontSize: 15,
+        fontSize: 14,
         subLabel: `${codexCount}/15`,
       },
     );
@@ -342,10 +376,10 @@ export class UiRenderer {
       ctx,
       engine,
       'open_meta',
-      { x: 18 + (bw + gap) * 2, y: btnY, w: bw, h: 56 },
+      { x: leftX, y: row2Y, w: colW, h: navH },
       '灵根修炼',
       {
-        fontSize: 15,
+        fontSize: 14,
         subLabel: `${save.spiritStones}石`,
       },
     );
@@ -353,10 +387,10 @@ export class UiRenderer {
       ctx,
       engine,
       'open_rank',
-      { x: 18 + (bw + gap) * 3, y: btnY, w: bw, h: 56 },
+      { x: leftX + colW + gap, y: row2Y, w: colW, h: navH },
       '战力榜',
       {
-        fontSize: 15,
+        fontSize: 14,
         subLabel: '双榜',
       },
     );
@@ -371,8 +405,8 @@ export class UiRenderer {
     ) {
       const bounce = Math.sin(engine.platform.now() * 0.007) * 3.5;
       const badgeRect: Rect = {
-        x: 18 + Math.max(0, (bw - 72) / 2),
-        y: btnY - 24 + bounce,
+        x: leftX + Math.max(0, (colW - 72) / 2),
+        y: row1Y - 24 + bounce,
         w: 72,
         h: 24,
       };
@@ -382,6 +416,10 @@ export class UiRenderer {
       ctx.fillStyle = '#ffd463';
       ctx.font = 'bold 13px "PingFang SC", sans-serif';
       ctx.fillText('去打铁!', badgeRect.x + badgeRect.w / 2, badgeRect.y + badgeRect.h / 2);
+    }
+
+    if (!this.suppressButtons) {
+      this.drawDualThumbControls(ctx, engine);
     }
   }
 
@@ -561,11 +599,27 @@ export class UiRenderer {
         fontSize: 15,
       });
 
-      // Zero-interrupt banked level-up badge (player can tap any time or auto-opens between waves)
+      if (topBannerBottom <= pauseY + 42) {
+        drawRoundRect(
+          ctx,
+          { x: width - 154, y: pauseY + 46, w: 138, h: 26 },
+          13,
+          'rgba(19, 34, 31, 0.88)',
+          '#6ce6c1',
+          1.2,
+        );
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillStyle = '#6ce6c1';
+        ctx.font = 'bold 13px "PingFang SC", "Microsoft YaHei", sans-serif';
+        ctx.fillText('试玩C · 双指分离', width - 85, pauseY + 59);
+      }
+
+      // Zero-interrupt banked level-up badge (shifted cleanly above dual_charge_btn)
       if (engine.pendingLevelUps > 0) {
         const draftBtnRect: Rect = {
           x: width - 144,
-          y: height - safeBottom - 74,
+          y: height - safeBottom - 188,
           w: 128,
           h: 54,
         };
@@ -612,32 +666,36 @@ export class UiRenderer {
         ctx.font = 'bold 14px "PingFang SC", sans-serif';
         ctx.fillText(ext.tutorialPraiseText, width / 2, pr.y + pr.h / 2);
       } else if (!save.tutorial.completed && (!save.tutorial.charged || !save.tutorial.goldenReleased)) {
-        const rightMargin = engine.pendingLevelUps > 0 ? 156 : 18;
-        const availW = Math.max(196, width - 18 - rightMargin);
-        const tutH = 54;
+        const rightMargin = 118;
+        const availW = Math.max(188, width - 14 - rightMargin);
+        const tutH = 56;
         const tutY = height - safeBottom - 74;
         const tutRect: Rect = { x: 14, y: tutY, w: availW, h: tutH };
         drawRoundRect(ctx, tutRect, 10, 'rgba(20, 18, 16, 0.9)', '#ffd463', 1.4);
 
-        const skipW = 78;
-        const textMaxW = Math.max(100, availW - skipW - 18);
+        const skipW = 74;
+        const textMaxW = Math.max(96, availW - skipW - 18);
         const tutMsg = !save.tutorial.charged
-          ? '按住扩阵 · 松手引爆破煞'
-          : '闪金「天人合一」再松手！';
+          ? '左区滑摇杆走位 · 右下按住「破阵」'
+          : '右下按住闪金「天人合一」再松手！';
         ctx.textAlign = 'left';
         ctx.textBaseline = 'middle';
         ctx.fillStyle = '#ffd463';
         ctx.font = 'bold 13px "PingFang SC", sans-serif';
-        this.drawWrappedText(ctx, tutMsg, tutRect.x + 10, tutRect.y + 18, textMaxW, 18, 2);
+        this.drawWrappedText(ctx, tutMsg, tutRect.x + 10, tutRect.y + 19, textMaxW, 18, 2);
 
         this.addButton(
           ctx,
           engine,
           'skip_tutorial',
-          { x: tutRect.x + tutRect.w - skipW - 6, y: tutRect.y + 10, w: skipW, h: 34 },
+          { x: tutRect.x + tutRect.w - skipW - 6, y: tutRect.y + 11, w: skipW, h: 34 },
           '跳过指引',
           { fontSize: 13, stroke: 'rgba(255,255,255,0.28)', textColor: '#d8cfb8' },
         );
+      }
+
+      if (!this.suppressButtons) {
+        this.drawDualThumbControls(ctx, engine);
       }
     }
 
@@ -652,6 +710,184 @@ export class UiRenderer {
       ctx.fillText(engine.waveBannerText, width / 2, topBannerBottom + 24);
       ctx.restore();
     }
+  }
+
+  private drawDualThumbControls(ctx: CanvasRenderingContext2D, engine: GameEngine): void {
+    const { width, height, safeBottom } = engine.viewport;
+
+    // 1. Sleek Floating Bagua Virtual Joystick (left/center open area)
+    if (engine.joystick.active) {
+      const { baseX, baseY, knobX, knobY } = engine.joystick;
+      const baseR = 44;
+
+      ctx.save();
+      ctx.fillStyle = 'rgba(12, 18, 22, 0.56)';
+      ctx.beginPath();
+      ctx.arc(baseX, baseY, baseR, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Bagua octagonal rim + inner guide ring
+      ctx.strokeStyle = 'rgba(216, 179, 102, 0.65)';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      for (let i = 0; i < 8; i++) {
+        const a = (i / 8) * Math.PI * 2 + Math.PI / 8;
+        const px = baseX + Math.cos(a) * baseR;
+        const py = baseY + Math.sin(a) * baseR;
+        if (i === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      }
+      ctx.closePath();
+      ctx.stroke();
+
+      ctx.strokeStyle = 'rgba(108, 230, 193, 0.42)';
+      ctx.lineWidth = 1.4;
+      for (let i = 0; i < 8; i++) {
+        const a = (i / 8) * Math.PI * 2;
+        ctx.beginPath();
+        ctx.moveTo(baseX + Math.cos(a) * (baseR - 7), baseY + Math.sin(a) * (baseR - 7));
+        ctx.lineTo(baseX + Math.cos(a) * baseR, baseY + Math.sin(a) * baseR);
+        ctx.stroke();
+      }
+
+      ctx.strokeStyle = 'rgba(108, 230, 193, 0.24)';
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.arc(baseX, baseY, 22, 0, Math.PI * 2);
+      ctx.stroke();
+
+      // Tether line
+      ctx.strokeStyle = 'rgba(108, 230, 193, 0.48)';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(baseX, baseY);
+      ctx.lineTo(knobX, knobY);
+      ctx.stroke();
+
+      // Thumb knob (r=18)
+      ctx.fillStyle = 'rgba(108, 230, 193, 0.2)';
+      ctx.beginPath();
+      ctx.arc(knobX, knobY, 22, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = '#1b2b27';
+      ctx.strokeStyle = '#6ce6c1';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(knobX, knobY, 18, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = '#ffd463';
+      ctx.beginPath();
+      ctx.arc(knobX, knobY, 6, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    // 2. Bottom-right Circular 'dual_charge_btn'
+    const cx = width - 62;
+    const cy = height - safeBottom - 84;
+    const radius = 42;
+    this.hitboxes.push({
+      id: 'dual_charge_btn',
+      rect: { x: cx - 44, y: cy - 44, w: 88, h: 88 },
+    });
+
+    const p = engine.player;
+    const isCharging = p.charging;
+    const ratio = isCharging ? p.chargeRatio : 0;
+    const sweet = engine.getSweetSpotThreshold();
+    const isOver = isCharging && ratio > 1.0;
+    const isGolden = isCharging && ratio >= sweet && ratio <= 1.0;
+    const flashOn = Math.floor(engine.platform.now() / 85) % 2 === 0;
+
+    ctx.save();
+    // Outer soft aura (zero shadowBlur)
+    if (isCharging) {
+      ctx.fillStyle = isOver
+        ? flashOn
+          ? 'rgba(255, 79, 69, 0.28)'
+          : 'rgba(255, 130, 66, 0.16)'
+        : isGolden
+          ? 'rgba(255, 212, 99, 0.28)'
+          : 'rgba(108, 230, 193, 0.18)';
+      ctx.beginPath();
+      ctx.arc(cx, cy, radius + 7, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Main circular button body
+    ctx.fillStyle = isOver
+      ? 'rgba(66, 20, 18, 0.94)'
+      : isGolden
+        ? 'rgba(64, 45, 13, 0.94)'
+        : isCharging
+          ? 'rgba(18, 44, 38, 0.94)'
+          : 'rgba(21, 22, 27, 0.9)';
+    ctx.beginPath();
+    ctx.arc(cx, cy, radius, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Inner decorative circle
+    ctx.strokeStyle = isGolden
+      ? 'rgba(255, 212, 99, 0.45)'
+      : 'rgba(216, 179, 102, 0.26)';
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.arc(cx, cy, radius - 8, 0, Math.PI * 2);
+    ctx.stroke();
+
+    // Base track ring
+    ctx.strokeStyle = isCharging ? 'rgba(255, 255, 255, 0.18)' : 'rgba(216, 179, 102, 0.72)';
+    ctx.lineWidth = isCharging ? 4.5 : 2.4;
+    ctx.beginPath();
+    ctx.arc(cx, cy, radius, 0, Math.PI * 2);
+    ctx.stroke();
+
+    // Sweet-spot threshold marker tick
+    const sweetAng = -Math.PI / 2 + sweet * Math.PI * 2;
+    ctx.strokeStyle = 'rgba(255, 212, 99, 0.85)';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(cx + Math.cos(sweetAng) * (radius - 4), cy + Math.sin(sweetAng) * (radius - 4));
+    ctx.lineTo(cx + Math.cos(sweetAng) * (radius + 4), cy + Math.sin(sweetAng) * (radius + 4));
+    ctx.stroke();
+
+    // Outer circular progress ring (jade -> blazing gold -> flashing red)
+    if (isCharging) {
+      const sweep = Math.min(1, Math.max(0.02, ratio)) * Math.PI * 2;
+      ctx.strokeStyle = isOver
+        ? flashOn
+          ? '#ff4f45'
+          : '#ff964f'
+        : isGolden
+          ? '#ffd463'
+          : '#5ce8be';
+      ctx.lineWidth = 5.5;
+      ctx.beginPath();
+      ctx.arc(cx, cy, radius, -Math.PI / 2, -Math.PI / 2 + sweep);
+      ctx.stroke();
+    }
+
+    // Bold 15px 2-line label
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.font = 'bold 15px "PingFang SC", "Microsoft YaHei", sans-serif';
+    ctx.fillStyle = isOver
+      ? flashOn
+        ? '#ff938a'
+        : '#ffd463'
+      : isGolden
+        ? '#ffd463'
+        : isCharging
+          ? '#8ef5d4'
+          : '#f2e6cf';
+    const line1 = isCharging ? '松手' : '聚灵';
+    const line2 = isCharging ? '破阵!' : '破阵';
+    ctx.fillText(line1, cx, cy - 10);
+    ctx.fillText(line2, cx, cy + 10);
+    ctx.restore();
   }
 
   private drawSkillDraft(ctx: CanvasRenderingContext2D, engine: GameEngine): void {
@@ -1270,8 +1506,8 @@ export class UiRenderer {
         atlas: 'world_objects',
         idx: WORLD_OBJECT_INDEX.seal,
         accent: '#6ce6c1',
-        title: '① 聚灵扩阵 · 临界清弹',
-        desc: '按住拖动扩张灵阵，圈住妖邪与弹幕；闪金「天人合一」松手触发暴击清弹与连环爆！',
+        title: '① 双指分离 · 走位破阵',
+        desc: '左区滑摇杆纯走位（蓄力不减速）；按住右下「破阵」扩阵，闪金松手清弹连爆！',
       },
       {
         atlas: 'skills_meta',
@@ -1348,7 +1584,7 @@ export class UiRenderer {
         rowRect.y + Math.min(42, rowH * 0.54),
         tw,
         17,
-        2,
+        3,
       );
     });
 
