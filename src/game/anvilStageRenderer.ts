@@ -24,6 +24,7 @@ import {
   type ButtonAddFn,
   type EngineForgeView,
 } from './forgeUiRenderer';
+import { drawPlaqueRect, drawRecessedWell } from './uiPrimitives';
 import {
   FORGE_RELIC_INDEX,
   FORGE_TOOL_INDEX,
@@ -239,57 +240,98 @@ export class AnvilStageRenderer {
       });
     }
 
-    // 3. Live Ticket Board (天机签盘, 7 crisp probability chips including slip)
+    // 3. Focused Risk-Reward Duo Capsules + 48x44 '?' 7-Outcome Detail Toggle
     const boardY = meterY + 34;
     const board = computeTicketBoard(session, save);
-    const chipH = 28;
-    const rowGap = 6;
-    const shortLabels: Record<string, string> = {
-      mega_success: '神成',
-      great_success: '大成',
-      success: '成器',
-      mutate: '奇变',
-      steady: '稳火',
-      slip: '滑锤',
-      shatter: '炸炉',
-    };
+    const getProb = (outcome: string) =>
+      board.find((e) => e.outcome === outcome)?.probability ?? 0;
+    const successTotalPct = Math.round(
+      (getProb('mega_success') + getProb('great_success') + getProb('success') + getProb('mutate')) * 100,
+    );
+    const mutatePct = Math.round(getProb('mutate') * 100);
+    const slipPct = Math.round(getProb('slip') * 100);
+    const shatterPct = inFrenzy ? 0 : Math.round(getProb('shatter') * 100);
+    const riskTotalPct = slipPct + shatterPct;
+    const detailOpen = Boolean(eng.anvilOddsDetailOpen);
 
-    board.forEach((entry, idx) => {
-      const row = idx < 4 ? 0 : 1;
-      const colsInRow = row === 0 ? 4 : 3;
-      const col = row === 0 ? idx : idx - 4;
-      const chipGap = row === 0 ? 5 : 6;
-      const chipW = (width - 36 - chipGap * (colsInRow - 1)) / colsInRow;
-      const cx = 18 + col * (chipW + chipGap);
-      const cy = boardY + row * (chipH + rowGap);
-      const pct = Math.round(entry.probability * 100);
-      const isFrenzyZeroShatter = inFrenzy && entry.outcome === 'shatter';
+    const toggleBtnW = 48;
+    const duoGap = 8;
+    const duoAreaW = width - 36 - toggleBtnW - duoGap;
+    const leftPillW = Math.floor((duoAreaW - duoGap) * 0.52);
+    const rightPillW = duoAreaW - duoGap - leftPillW;
+    const pillH = 44;
 
-      const chipFill = isFrenzyZeroShatter ? 'rgba(42, 74, 58, 0.85)' : 'rgba(22, 20, 25, 0.9)';
-      const chipStroke = isFrenzyZeroShatter ? '#6ce6c1' : entry.color;
-      drawRoundRect(
-        ctx,
-        { x: cx, y: cy, w: chipW, h: chipH },
-        8,
-        chipFill,
-        chipStroke,
-        isFrenzyZeroShatter ? 1.8 : 1.2,
-      );
-
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillStyle = isFrenzyZeroShatter ? '#6ce6c1' : entry.color;
-      ctx.font = 'bold 12px "PingFang SC", "Microsoft YaHei", sans-serif';
-      const label = shortLabels[entry.outcome] ?? entry.label.slice(0, 2);
-      ctx.fillText(
-        isFrenzyZeroShatter ? '炸炉 0%!' : `${label}${pct}%`,
-        cx + chipW / 2,
-        cy + chipH / 2,
-        chipW - 6,
-      );
+    drawRecessedWell(ctx, { x: 18, y: boardY, w: leftPillW, h: pillH }, {
+      radius: 10,
+      fill: 'rgba(14, 24, 20, 0.9)',
+      stroke: 'rgba(108, 230, 193, 0.55)',
+      lineWidth: 1.3,
     });
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = '#6ce6c1';
+    ctx.font = 'bold 14px "PingFang SC", "Microsoft YaHei", sans-serif';
+    ctx.fillText(
+      `成器升阶 ${successTotalPct}%`,
+      18 + leftPillW / 2,
+      boardY + 15,
+      leftPillW - 10,
+    );
+    ctx.fillStyle = mutatePct >= 5 ? '#c28bff' : 'rgba(229, 212, 178, 0.72)';
+    ctx.font = '13px "PingFang SC", sans-serif';
+    ctx.fillText(
+      mutatePct >= 5 ? `含天外奇变 ${mutatePct}%` : `稳火守炉 ${Math.round(getProb('steady') * 100)}%`,
+      18 + leftPillW / 2,
+      boardY + 33,
+      leftPillW - 10,
+    );
 
-    const boardBottom = boardY + chipH * 2 + rowGap;
+    const rightPillX = 18 + leftPillW + duoGap;
+    const hasHighShatter = !inFrenzy && shatterPct >= 15;
+    drawRecessedWell(ctx, { x: rightPillX, y: boardY, w: rightPillW, h: pillH }, {
+      radius: 10,
+      fill: inFrenzy
+        ? 'rgba(18, 42, 32, 0.92)'
+        : hasHighShatter
+          ? 'rgba(46, 16, 16, 0.92)'
+          : 'rgba(22, 18, 16, 0.9)',
+      stroke: inFrenzy
+        ? '#6ce6c1'
+        : hasHighShatter
+          ? '#ff5d47'
+          : 'rgba(255, 150, 79, 0.5)',
+      lineWidth: 1.3,
+    });
+    ctx.fillStyle = inFrenzy ? '#6ce6c1' : hasHighShatter ? '#ff6e54' : '#ff964f';
+    ctx.font = 'bold 14px "PingFang SC", "Microsoft YaHei", sans-serif';
+    ctx.fillText(
+      inFrenzy ? '🛡 免碎连敲' : riskTotalPct === 0 ? '🛡 稳健无碎' : `风险总计 ${riskTotalPct}%`,
+      rightPillX + rightPillW / 2,
+      boardY + 15,
+      rightPillW - 10,
+    );
+    ctx.fillStyle = inFrenzy ? '#d7fff2' : 'rgba(235, 218, 192, 0.78)';
+    ctx.font = '13px "PingFang SC", sans-serif';
+    ctx.fillText(
+      inFrenzy ? `炸炉0% · 滑锤${slipPct}%` : `滑锤${slipPct}% · 炸炉${shatterPct}%`,
+      rightPillX + rightPillW / 2,
+      boardY + 33,
+      rightPillW - 10,
+    );
+
+    addButton(
+      'anvil_toggle_odds',
+      { x: 18 + duoAreaW + duoGap, y: boardY, w: toggleBtnW, h: pillH },
+      '',
+      {
+        icon: 'guide_q',
+        variant: detailOpen ? 'primary' : 'secondary',
+        stroke: detailOpen ? '#ffd463' : 'rgba(216, 179, 102, 0.55)',
+        textColor: '#ffd463',
+      },
+    );
+
+    const boardBottom = boardY + pillH;
 
     // 4. Bottom zones layout calculations
     const actionZoneY = height - safeBottom - 122;
@@ -436,21 +478,19 @@ export class AnvilStageRenderer {
       }
     }
 
-    // 6. Artifact Name & Live Valuation Strip
+    // 6. Artifact Name & Live Valuation Strip (recessed panel contrasting convex action buttons)
     const val = computeSessionValuation(session, save);
     const valBorder = session.shattered
       ? '#ff5d47'
       : val.orderMatched
         ? '#ffd463'
         : RARITY_META[def.rarity].color;
-    drawRoundRect(
-      ctx,
-      { x: 18, y: valStripY, w: width - 36, h: valStripH },
-      12,
-      val.orderMatched ? 'rgba(46, 36, 18, 0.92)' : 'rgba(20, 18, 22, 0.92)',
-      valBorder,
-      val.orderMatched ? 2 : 1.5,
-    );
+    drawRecessedWell(ctx, { x: 18, y: valStripY, w: width - 36, h: valStripH }, {
+      radius: 12,
+      fill: val.orderMatched ? 'rgba(40, 30, 14, 0.94)' : 'rgba(13, 12, 16, 0.94)',
+      stroke: valBorder,
+      lineWidth: val.orderMatched ? 1.8 : 1.3,
+    });
 
     const titleText = formatSessionArtifactTitle(session);
     const affixTag = session.affix ? ` · 觉醒「${AWAKENED_AFFIXES[session.affix].name}」` : '';
@@ -502,6 +542,59 @@ export class AnvilStageRenderer {
 
     // 7. Bottom Anti-Misclick Action Zone (y >= height - safeBottom - 122)
     this.drawBottomActionZone(ctx, width, actionZoneY, session, inFrenzy, val, fx?.cashOutNotice || '', addButton);
+
+    // Optional expanded 7-outcome probability drawer (on-demand via 48x44 '?')
+    if (detailOpen) {
+      const popRect: Rect = { x: 18, y: boardBottom + 6, w: width - 36, h: 78 };
+      drawPlaqueRect(ctx, popRect, {
+        radius: 10,
+        topFill: 'rgba(28, 25, 32, 0.98)',
+        bottomFill: 'rgba(16, 14, 20, 0.98)',
+        plinthColor: '#08070a',
+        plinthDepth: 3,
+        stroke: '#ffd463',
+        lineWidth: 1.4,
+      });
+      const shortLabels: Record<string, string> = {
+        mega_success: '神成',
+        great_success: '大成',
+        success: '成器',
+        mutate: '奇变',
+        steady: '稳火',
+        slip: '滑锤',
+        shatter: '炸炉',
+      };
+      board.forEach((entry, idx) => {
+        const row = idx < 4 ? 0 : 1;
+        const colsInRow = row === 0 ? 4 : 3;
+        const col = row === 0 ? idx : idx - 4;
+        const chipGap = 6;
+        const innerW = popRect.w - 16;
+        const chipW = (innerW - chipGap * (colsInRow - 1)) / colsInRow;
+        const cx = popRect.x + 8 + col * (chipW + chipGap);
+        const cy = popRect.y + 8 + row * 32;
+        const pct = Math.round(entry.probability * 100);
+        const isZeroShatter = inFrenzy && entry.outcome === 'shatter';
+        drawRoundRect(
+          ctx,
+          { x: cx, y: cy, w: chipW, h: 26 },
+          6,
+          isZeroShatter ? 'rgba(30, 58, 44, 0.9)' : 'rgba(12, 11, 15, 0.88)',
+          isZeroShatter ? '#6ce6c1' : entry.color,
+          1,
+        );
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillStyle = isZeroShatter ? '#6ce6c1' : entry.color;
+        ctx.font = 'bold 13px "PingFang SC", sans-serif';
+        ctx.fillText(
+          `${shortLabels[entry.outcome] ?? entry.label}${isZeroShatter ? '0%' : `${pct}%`}`,
+          cx + chipW / 2,
+          cy + 13,
+          chipW - 4,
+        );
+      });
+    }
   }
 
   private drawEmberHearth(
@@ -728,6 +821,12 @@ export class AnvilStageRenderer {
     addButton: ButtonAddFn,
   ): void {
     const gap = 10;
+    drawRecessedWell(ctx, { x: 12, y: zoneY - 5, w: width - 24, h: 109 }, {
+      radius: 14,
+      fill: 'rgba(10, 9, 14, 0.82)',
+      stroke: 'rgba(216, 179, 102, 0.22)',
+      lineWidth: 1,
+    });
 
     if (session.shattered) {
       const hasNotice = Boolean(cashOutNotice);
@@ -760,6 +859,7 @@ export class AnvilStageRenderer {
         '不服！再来一炉！',
         {
           fontSize: 15,
+          variant: 'primary',
           fill: '#4b2c19',
           stroke: '#ff964f',
           textColor: '#ffd463',
@@ -802,6 +902,7 @@ export class AnvilStageRenderer {
         '趁热打铁 · 再开一炉',
         {
           fontSize: 15,
+          variant: 'primary',
           fill: '#4b3719',
           stroke: '#ffd463',
           textColor: '#ffd463',
@@ -875,6 +976,7 @@ export class AnvilStageRenderer {
         `宗门纳贡 +${val.stones}石/+${val.tributePoints}贡`,
         {
           fontSize: 14,
+          variant: 'primary',
           fill: '#4b3719',
           stroke: '#ffd463',
           textColor: '#ffd463',

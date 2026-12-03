@@ -5,6 +5,7 @@ import { ENEMY_ARCHETYPES, TUNING } from '../config/params';
 import { SKILL_DEFS, SKILL_MAP } from '../config/skills';
 import { GameEngine } from '../game/engine';
 import { SaveManager } from '../game/storage';
+import { computeBossHudLayout } from '../game/uiPrimitives';
 import { UiRenderer } from '../game/uiRenderer';
 import type {
   AdPlacement,
@@ -745,6 +746,9 @@ describe('《灵阵破煞》核心引擎与樱井机制测试', () => {
     const mockCtx = {
       save: () => undefined,
       restore: () => undefined,
+      translate: () => undefined,
+      rotate: () => undefined,
+      scale: () => undefined,
       beginPath: () => undefined,
       closePath: () => undefined,
       moveTo: () => undefined,
@@ -759,6 +763,7 @@ describe('《灵阵破煞》核心引擎与樱井机制测试', () => {
       fillText: (txt: string) => {
         drawnTexts.push(txt);
       },
+      strokeText: () => undefined,
       measureText: (txt: string) => ({ width: txt.length * 10 }),
       setLineDash: () => undefined,
       fillStyle: '',
@@ -804,5 +809,150 @@ describe('《灵阵破煞》核心引擎与樱井机制测试', () => {
     drawnTexts.length = 0;
     ui.render(mockCtx, engine);
     expect(drawnTexts.some((t) => t.startsWith('羁绊·'))).toBe(true);
+  });
+
+  it('全UI界面按钮高度>=44px、Boss HUD零重叠、铁砧7签浮层可开关与击打自动收起', () => {
+    const createMockCtx = () =>
+      ({
+        save: () => undefined,
+        restore: () => undefined,
+        translate: () => undefined,
+        rotate: () => undefined,
+        scale: () => undefined,
+        beginPath: () => undefined,
+        closePath: () => undefined,
+        moveTo: () => undefined,
+        lineTo: () => undefined,
+        arcTo: () => undefined,
+        arc: () => undefined,
+        ellipse: () => undefined,
+        quadraticCurveTo: () => undefined,
+        fill: () => undefined,
+        stroke: () => undefined,
+        fillRect: () => undefined,
+        strokeRect: () => undefined,
+        fillText: () => undefined,
+        strokeText: () => undefined,
+        measureText: (txt: string) => ({ width: txt.length * 10 }),
+        setLineDash: () => undefined,
+        fillStyle: '',
+        strokeStyle: '',
+        lineWidth: 1,
+        font: '',
+        textAlign: 'left',
+        textBaseline: 'alphabetic',
+        globalAlpha: 1,
+      }) as unknown as CanvasRenderingContext2D;
+
+    const assertAllButtonsAtLeast44 = (engine: GameEngine, ui: UiRenderer, label: string) => {
+      ui.render(createMockCtx(), engine);
+      for (const btn of engine.uiButtons) {
+        if (btn.id === 'manual_burst_now') continue; // circular 74x74 button
+        expect(btn.rect.h, `${label}:${btn.id} height`).toBeGreaterThanOrEqual(44);
+      }
+    };
+
+    const viewports: ViewportMetrics[] = [
+      { width: 390, height: 844, dpr: 2, safeTop: 44, safeBottom: 34, capsuleLeft: 296, capsuleBottom: 80 },
+      { width: 360, height: 740, dpr: 2, safeTop: 14, safeBottom: 12, capsuleLeft: 344, capsuleBottom: 46 },
+    ];
+
+    for (const vp of viewports) {
+      const bossLayout = computeBossHudLayout(vp);
+      const xpTop = vp.safeTop + 50;
+      const xpBottom = xpTop + 5;
+      const stageBottom = vp.safeTop + 65 + 7;
+      // Boss HUD panel sits strictly below XP bar and Evolution tag
+      expect(bossLayout.panelRect.y).toBeGreaterThanOrEqual(xpBottom);
+      expect(bossLayout.panelRect.y).toBeGreaterThanOrEqual(stageBottom);
+
+      // Clear of Pause button (width - 62, pauseY .. pauseY + 46)
+      const pauseX = vp.width - 62;
+      expect(bossLayout.panelRect.x + bossLayout.panelRect.w).toBeLessThanOrEqual(pauseX);
+
+      // Clear of WeChat capsule vertically or horizontally
+      const overlapsCapsuleY = bossLayout.panelRect.y < vp.capsuleBottom;
+      if (overlapsCapsuleY) {
+        expect(bossLayout.panelRect.x + bossLayout.panelRect.w).toBeLessThanOrEqual(vp.capsuleLeft);
+      }
+
+      const { engine } = createTestEngine();
+      engine.viewport = vp;
+      const ui = new UiRenderer(null);
+
+      // Title
+      assertAllButtonsAtLeast44(engine, ui, `title@${vp.width}`);
+      // Hero select modal
+      engine.heroModalOpen = true;
+      assertAllButtonsAtLeast44(engine, ui, `heroes@${vp.width}`);
+      engine.heroModalOpen = false;
+      // Meta Shop, Codex, Leaderboard
+      engine.phase = 'META_SHOP';
+      assertAllButtonsAtLeast44(engine, ui, `meta@${vp.width}`);
+      engine.phase = 'CODEX';
+      assertAllButtonsAtLeast44(engine, ui, `codex@${vp.width}`);
+      engine.phase = 'LEADERBOARD';
+      assertAllButtonsAtLeast44(engine, ui, `rank@${vp.width}`);
+      // Forge tabs & Anvil Stage
+      const save = engine.saveManager.getData();
+      save.spiritStones = 500;
+      save.materials.iron = 50;
+      engine.phase = 'FORGE';
+      engine.forgeTab = 'craft';
+      assertAllButtonsAtLeast44(engine, ui, `forge-craft@${vp.width}`);
+      engine.forgeTab = 'relics';
+      assertAllButtonsAtLeast44(engine, ui, `forge-relics@${vp.width}`);
+      engine.forgeTab = 'temper';
+      assertAllButtonsAtLeast44(engine, ui, `forge-temper@${vp.width}`);
+
+      engine.forgeTab = 'craft';
+      ui.render(createMockCtx(), engine);
+      const openAnvilBtn = engine.uiButtons.find((b) => b.id === 'forge_open_anvil')!;
+      engine.onPointerStart(openAnvilBtn.rect.x + 10, openAnvilBtn.rect.y + 10);
+      engine.onPointerEnd(openAnvilBtn.rect.x + 10, openAnvilBtn.rect.y + 10);
+      expect(engine.anvilSession).not.toBeNull();
+      assertAllButtonsAtLeast44(engine, ui, `anvil@${vp.width}`);
+
+      const toggleBtn = engine.uiButtons.find((b) => b.id === 'anvil_toggle_odds')!;
+      expect(toggleBtn.rect.w).toBeGreaterThanOrEqual(44);
+      expect(engine.anvilOddsDetailOpen).toBe(false);
+      engine.onPointerStart(toggleBtn.rect.x + 10, toggleBtn.rect.y + 10);
+      engine.onPointerEnd(toggleBtn.rect.x + 10, toggleBtn.rect.y + 10);
+      expect(engine.anvilOddsDetailOpen).toBe(true);
+
+      // Hammer strike closes odds detail popover cleanly
+      engine.triggerAnvilHammerStrike();
+      expect(engine.anvilOddsDetailOpen).toBe(false);
+      engine.anvilSession = null;
+
+      // Playing, Pause, Revive, Result
+      engine.startNewRun('chapter1');
+      assertAllButtonsAtLeast44(engine, ui, `playing@${vp.width}`);
+      engine.phase = 'PAUSED';
+      assertAllButtonsAtLeast44(engine, ui, `paused@${vp.width}`);
+      engine.phase = 'REVIVE_OFFER';
+      assertAllButtonsAtLeast44(engine, ui, `revive@${vp.width}`);
+      engine.phase = 'RESULT';
+      engine.runSummary = {
+        victory: true,
+        mode: 'chapter1',
+        biomeId: 'land',
+        nextBiomeId: 'sea',
+        firstClearBonusApplied: true,
+        score: 1200,
+        wave: 5,
+        kills: 40,
+        maxChain: 9,
+        goldenBursts: 6,
+        tribulationsCleared: 3,
+        peakStage: 4,
+        stonesEarned: 80,
+        ironEarned: 8,
+        crystalEarned: 2,
+        coreEarned: 1,
+        doubled: false,
+      };
+      assertAllButtonsAtLeast44(engine, ui, `result-victory@${vp.width}`);
+    }
   });
 });

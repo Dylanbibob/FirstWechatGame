@@ -34,6 +34,13 @@ import {
   type SpriteBank,
 } from './sprites';
 import type { AnvilSessionState, AnvilVfxState, Rect } from './types';
+import {
+  drawRecessedWell,
+  drawRoundRect,
+  type UiVectorIconKind,
+} from './uiPrimitives';
+
+export { drawRoundRect } from './uiPrimitives';
 
 export interface AnvilStageFxState {
   hitStopFrames: number;
@@ -77,6 +84,7 @@ export type EngineForgeView = Omit<GameEngine, 'forgeTab' | 'codexFilter'> & {
   forgeTab: 'craft' | 'relics' | 'temper';
   codexFilter: 'all' | ArtifactSlot | 'variants';
   anvilSession?: AnvilSessionState | null;
+  anvilOddsDetailOpen?: boolean;
   anvilVfx?: AnvilVfxState;
   anvilStageFx?: AnvilStageFxState;
   forgeNoticeText?: string;
@@ -89,10 +97,18 @@ export type ButtonAddFn = (
   label: string,
   opts?: {
     fill?: string;
+    topFill?: string;
+    bottomFill?: string;
+    plinthColor?: string;
     stroke?: string;
     textColor?: string;
+    subColor?: string;
     fontSize?: number;
     subLabel?: string;
+    variant?: 'primary' | 'secondary' | 'subtle';
+    icon?: UiVectorIconKind;
+    radius?: number;
+    innerGlowStroke?: string;
   },
 ) => void;
 
@@ -109,34 +125,7 @@ export interface DrawArtifactWithInlaysOpts {
   alpha?: number;
 }
 
-export function drawRoundRect(
-  ctx: CanvasRenderingContext2D,
-  r: Rect,
-  radius: number,
-  fill: string,
-  stroke?: string,
-  lineWidth = 1.5,
-): void {
-  const rad = Math.min(radius, r.w / 2, r.h / 2);
-  ctx.beginPath();
-  ctx.moveTo(r.x + rad, r.y);
-  ctx.lineTo(r.x + r.w - rad, r.y);
-  ctx.arcTo(r.x + r.w, r.y, r.x + r.w, r.y + rad, rad);
-  ctx.lineTo(r.x + r.w, r.y + r.h - rad);
-  ctx.arcTo(r.x + r.w, r.y + r.h, r.x + r.w - rad, r.y + r.h, rad);
-  ctx.lineTo(r.x + rad, r.y + r.h);
-  ctx.arcTo(r.x, r.y + r.h, r.x, r.y + r.h - rad, rad);
-  ctx.lineTo(r.x, r.y + rad);
-  ctx.arcTo(r.x, r.y, r.x + rad, r.y, rad);
-  ctx.closePath();
-  ctx.fillStyle = fill;
-  ctx.fill();
-  if (stroke) {
-    ctx.strokeStyle = stroke;
-    ctx.lineWidth = lineWidth;
-    ctx.stroke();
-  }
-}
+// Re-exported from ./uiPrimitives for callers importing forgeUiRenderer
 
 export function drawWrappedText(
   ctx: CanvasRenderingContext2D,
@@ -529,16 +518,14 @@ export class ForgeUiRenderer {
     ctx.font = 'bold 13px "PingFang SC", "Microsoft YaHei", sans-serif';
     ctx.fillText(`道行战力 ${powerInfo.totalPower} · ${powerInfo.realm.name}`, 20, safeTop + 48);
 
-    // Enlarged material bar (34px tall, 22px icons, 13px bold text)
+    // Material strip in recessed well so non-clickable counters recede cleanly
     const matY = Math.max(safeTop + 60, capsuleBottom + 6);
-    drawRoundRect(
-      ctx,
-      { x: 18, y: matY, w: width - 36, h: 34 },
-      9,
-      '#1a1815',
-      'rgba(216,179,102,0.32)',
-      1.2,
-    );
+    drawRecessedWell(ctx, { x: 18, y: matY, w: width - 36, h: 34 }, {
+      radius: 9,
+      fill: '#0c0b0f',
+      stroke: 'rgba(216,179,102,0.28)',
+      lineWidth: 1.1,
+    });
     const matAtlas = this.sprites?.getAtlas('materials');
     if (matAtlas) {
       const items = [
@@ -582,19 +569,21 @@ export class ForgeUiRenderer {
       const active = eng.forgeTab === t.id;
       addButton(
         `forge_tab_${t.id}`,
-        { x: 18 + idx * (tabW + tabGap), y: tabY, w: tabW, h: 36 },
+        { x: 18 + idx * (tabW + tabGap), y: tabY, w: tabW, h: 44 },
         t.label,
         {
           fontSize: 14,
-          fill: active ? '#3a2b18' : '#1b1916',
-          stroke: active ? '#ffd463' : 'rgba(255,255,255,0.18)',
+          variant: active ? 'primary' : 'subtle',
+          topFill: active ? '#4a3619' : '#1b191d',
+          bottomFill: active ? '#2b1e0d' : '#121115',
+          stroke: active ? '#ffd463' : 'rgba(255,255,255,0.16)',
           textColor: active ? '#ffd463' : '#b7b3a8',
         },
       );
     });
 
-    const bodyY = tabY + 44;
-    const footerY = height - safeBottom - 48;
+    const bodyY = tabY + 50;
+    const footerY = height - safeBottom - 54;
     const bodyBottom = footerY - 10;
 
     if (eng.forgeTab === 'craft') {
@@ -605,12 +594,12 @@ export class ForgeUiRenderer {
       this.drawTemperBody(ctx, engine, addButton, bodyY, bodyBottom);
     }
 
-    // Footer nav
+    // Footer nav (>= 44px touch floor)
     const fw = (width - 46) / 2;
-    addButton('close_subpage', { x: 18, y: footerY, w: fw, h: 40 }, '返回山门', { fontSize: 14 });
+    addButton('close_subpage', { x: 18, y: footerY, w: fw, h: 46 }, '返回山门', { fontSize: 14 });
     addButton(
       'goto_codex',
-      { x: 28 + fw, y: footerY, w: fw, h: 40 },
+      { x: 28 + fw, y: footerY, w: fw, h: 46 },
       `仙器图鉴 (${getCodexCount(save)}/15)`,
       {
         fontSize: 14,
@@ -647,30 +636,33 @@ export class ForgeUiRenderer {
     const { width } = engine.viewport;
     const save = engine.saveManager.getData();
 
-    // Today's tributeOrder bounty banner
-    const bannerH = 50;
+    // Today's tributeOrder condensed into 1 crisp recessed line to open breathing room
+    const bannerH = 34;
     const order = save.tributeOrder;
-    drawRoundRect(
-      ctx,
-      { x: 18, y: topY, w: width - 36, h: bannerH },
-      10,
-      '#221b14',
-      '#ffd463',
-      1.4,
-    );
+    drawRecessedWell(ctx, { x: 18, y: topY, w: width - 36, h: bannerH }, {
+      radius: 9,
+      fill: 'rgba(28, 21, 14, 0.9)',
+      stroke: 'rgba(255, 212, 99, 0.45)',
+      lineWidth: 1.2,
+    });
     ctx.textAlign = 'left';
     ctx.textBaseline = 'middle';
     ctx.fillStyle = '#ffd463';
-    ctx.font = 'bold 13.5px "PingFang SC", "Microsoft YaHei", sans-serif';
-    ctx.fillText(`悬赏贡单 · ${order.title}`, 28, topY + 17, width - 56);
-
-    ctx.fillStyle = '#6ce6c1';
-    ctx.font = '13px "PingFang SC", sans-serif';
+    ctx.font = 'bold 13px "PingFang SC", "Microsoft YaHei", sans-serif';
     ctx.fillText(
-      `赏赐: 灵石+${order.bonusStones} · 天工贡+${order.bonusTributePoints} · 赤晶+${order.bonusCrystal} (已兑${order.completedCount}单)`,
+      `悬赏: ${order.title}`,
       28,
-      topY + 37,
-      width - 56,
+      topY + 17,
+      Math.max(120, (width - 56) * 0.56),
+    );
+    ctx.textAlign = 'right';
+    ctx.fillStyle = '#6ce6c1';
+    ctx.font = 'bold 13px "PingFang SC", sans-serif';
+    ctx.fillText(
+      `+${order.bonusStones}石 +${order.bonusCrystal}晶 · 已兑${order.completedCount}`,
+      width - 28,
+      topY + 17,
+      Math.max(110, (width - 56) * 0.44),
     );
 
     // Slot pills (14px)
@@ -681,24 +673,26 @@ export class ForgeUiRenderer {
       const selected = engine.forgeSlot === slot;
       addButton(
         `forge_slot_${slot}`,
-        { x: 18 + idx * (pillW + 8), y: slotY, w: pillW, h: 34 },
+        { x: 18 + idx * (pillW + 8), y: slotY, w: pillW, h: 44 },
         `铸${SLOT_LABELS[slot]}`,
         {
           fontSize: 14,
-          fill: selected ? '#2a3d34' : '#1b1916',
-          stroke: selected ? '#6ce6c1' : 'rgba(255,255,255,0.16)',
+          variant: selected ? 'secondary' : 'subtle',
+          topFill: selected ? '#31493f' : '#1b191d',
+          bottomFill: selected ? '#1d2d26' : '#131216',
+          stroke: selected ? '#6ce6c1' : 'rgba(255,255,255,0.14)',
           textColor: selected ? '#d7fff2' : '#b7b3a8',
         },
       );
     });
 
     // 3 Furnace Recipe cards + equipped relic strip + giant forge_open_anvil
-    const cardTop = slotY + 42;
+    const cardTop = slotY + 52;
     const relicStripH = 34;
-    const openBtnH = 52;
-    const availForCards = Math.max(174, bottomY - cardTop - relicStripH - openBtnH - 18);
-    const gap = 7;
-    const cardH = Math.min(72, Math.floor((availForCards - gap * 2) / 3));
+    const openBtnH = 56;
+    const availForCards = Math.max(180, bottomY - cardTop - relicStripH - openBtnH - 20);
+    const gap = 10;
+    const cardH = Math.min(78, Math.floor((availForCards - gap * 2) / 3));
 
     FURNACE_RECIPES.forEach((rec, idx) => {
       const y = cardTop + idx * (cardH + gap);
@@ -708,27 +702,29 @@ export class ForgeUiRenderer {
       const rect: Rect = { x: 18, y, w: width - 36, h: cardH };
 
       addButton(`forge_furnace_${rec.id}`, rect, '', {
-        fill: selected ? '#262119' : '#181614',
-        stroke: selected ? rec.accent : 'rgba(255,255,255,0.16)',
+        variant: selected ? 'secondary' : 'subtle',
+        topFill: selected ? '#352a1d' : '#18161a',
+        bottomFill: selected ? '#211910' : '#121115',
+        stroke: selected ? rec.accent : 'rgba(255,255,255,0.14)',
       });
 
       const fAtlas = this.sprites?.getAtlas('forge_furnaces');
-      const textX = fAtlas ? rect.x + 56 : rect.x + 14;
+      const textX = fAtlas ? rect.x + 58 : rect.x + 14;
       if (fAtlas) {
-        drawAtlasIcon(ctx, fAtlas, FURNACE_INDEX[rec.id], rect.x + 30, rect.y + cardH / 2, 40);
+        drawAtlasIcon(ctx, fAtlas, FURNACE_INDEX[rec.id], rect.x + 31, rect.y + cardH / 2, 42);
       }
 
       ctx.textAlign = 'left';
       ctx.textBaseline = 'middle';
-      ctx.fillStyle = rec.accent;
-      ctx.font = 'bold 14px "PingFang SC", sans-serif';
+      ctx.fillStyle = selected ? rec.accent : '#ddd3be';
+      ctx.font = 'bold 14.5px "PingFang SC", sans-serif';
       ctx.fillText(
         `${rec.name} (${RARITY_META[preset.startRarity].label}胚起)`,
         textX,
         rect.y + Math.round(cardH * 0.34),
       );
 
-      ctx.fillStyle = 'rgba(235, 224, 198, 0.85)';
+      ctx.fillStyle = selected ? 'rgba(235, 224, 198, 0.85)' : 'rgba(210, 200, 180, 0.6)';
       ctx.font = '13px "PingFang SC", sans-serif';
       ctx.fillText(
         `纳贡基数 ${preset.baseTributeStones}石/${preset.baseTributePoints}贡`,
@@ -741,20 +737,18 @@ export class ForgeUiRenderer {
       if (rec.coreCost > 0) costParts.push(`${rec.coreCost}丹`);
       ctx.textAlign = 'right';
       ctx.fillStyle = affordable ? '#ffd463' : '#ff7b5c';
-      ctx.font = 'bold 13px "PingFang SC", sans-serif';
+      ctx.font = 'bold 13.5px "PingFang SC", sans-serif';
       ctx.fillText(costParts.join(' '), rect.x + rect.w - 12, rect.y + Math.round(cardH * 0.5));
     });
 
-    // Equipped relic icon strip (up to 3)
-    const relicStripY = cardTop + 3 * (cardH + gap) + 2;
-    drawRoundRect(
-      ctx,
-      { x: 18, y: relicStripY, w: width - 36, h: relicStripH },
-      9,
-      '#171514',
-      'rgba(255, 212, 99, 0.25)',
-      1,
-    );
+    // Equipped relic icon strip (recessed well)
+    const relicStripY = cardTop + 3 * (cardH + gap);
+    drawRecessedWell(ctx, { x: 18, y: relicStripY, w: width - 36, h: relicStripH }, {
+      radius: 9,
+      fill: '#0e0d11',
+      stroke: 'rgba(255, 212, 99, 0.2)',
+      lineWidth: 1,
+    });
     const eqRelics = save.equippedForgeRelics.slice(0, 3);
     const relicAtlas = this.sprites?.getAtlas('forge_relics');
     ctx.textAlign = 'left';
@@ -783,7 +777,7 @@ export class ForgeUiRenderer {
       });
     }
 
-    // Giant forge_open_anvil button
+    // Giant forge_open_anvil primary button
     const selectedRecipe = FURNACE_RECIPES.find((f) => f.id === engine.forgeFurnace) || FURNACE_RECIPES[0];
     const canForge = canAffordCraft(save, selectedRecipe);
     const openBtnY = Math.min(bottomY - openBtnH, relicStripY + relicStripH + 8);
@@ -792,9 +786,11 @@ export class ForgeUiRenderer {
       { x: 18, y: openBtnY, w: width - 36, h: openBtnH },
       canForge ? '上砧开锤！（全屏打铁）' : '材料或灵石不足（闯关可自动获取）',
       {
-        fontSize: canForge ? 16 : 14,
-        fill: canForge ? '#4b3719' : '#252220',
-        stroke: canForge ? '#ffd463' : 'rgba(255,255,255,0.2)',
+        fontSize: canForge ? 16.5 : 14,
+        variant: canForge ? 'primary' : 'subtle',
+        topFill: canForge ? '#5c4119' : '#1e1c20',
+        bottomFill: canForge ? '#34220a' : '#141317',
+        stroke: canForge ? '#ffd463' : 'rgba(255,255,255,0.18)',
         textColor: canForge ? '#ffd463' : '#9c927d',
       },
     );
@@ -810,15 +806,13 @@ export class ForgeUiRenderer {
     const { width } = engine.viewport;
     const save = engine.saveManager.getData();
 
-    // Tribute points header
-    drawRoundRect(
-      ctx,
-      { x: 18, y: topY, w: width - 36, h: 32 },
-      9,
-      '#1c1814',
-      'rgba(255, 212, 99, 0.35)',
-      1.2,
-    );
+    // Tribute points recessed header
+    drawRecessedWell(ctx, { x: 18, y: topY, w: width - 36, h: 32 }, {
+      radius: 9,
+      fill: '#0e0d12',
+      stroke: 'rgba(255, 212, 99, 0.28)',
+      lineWidth: 1.1,
+    });
     ctx.textBaseline = 'middle';
     ctx.textAlign = 'left';
     ctx.fillStyle = '#ffd463';
@@ -865,8 +859,8 @@ export class ForgeUiRenderer {
         ctx.fill();
       }
 
-      const btnW = 84;
-      const btnH = Math.min(40, cardH - 12);
+      const btnW = 86;
+      const btnH = Math.max(44, Math.min(48, cardH - 8));
       const textX = cardRect.x + 58;
       const textMaxW = cardRect.w - 58 - btnW - 14;
 
@@ -925,7 +919,12 @@ export class ForgeUiRenderer {
           : outcome
             ? '#ff6e54'
             : 'rgba(216,179,102,0.32)';
-    drawRoundRect(ctx, { x: 18, y: topY, w: width - 36, h: statusH }, 10, '#181614', statusStroke, 1.4);
+    drawRecessedWell(ctx, { x: 18, y: topY, w: width - 36, h: statusH }, {
+      radius: 10,
+      fill: '#0d0c10',
+      stroke: statusStroke,
+      lineWidth: 1.3,
+    });
     ctx.textAlign = 'left';
     ctx.textBaseline = 'middle';
     if (anim.active) {
@@ -969,7 +968,7 @@ export class ForgeUiRenderer {
       const equipped = save.equipped[def.slot] === item.id;
       addButton(
         `temper_select_${item.id}`,
-        { x: 18 + idx * (chipW + 6), y: chipY, w: chipW, h: 42 },
+        { x: 18 + idx * (chipW + 6), y: chipY, w: chipW, h: 44 },
         `${def.name.slice(0, 3)}+${item.level}`,
         {
           fontSize: 13,
@@ -987,7 +986,7 @@ export class ForgeUiRenderer {
     const isEquipped = save.equipped[def.slot] === def.id;
 
     // Selected artifact card (with drawArtifactWithInlays 48px!)
-    const cardY = chipY + 50;
+    const cardY = chipY + 52;
     const cardH = 84;
     drawRoundRect(
       ctx,
@@ -1000,7 +999,7 @@ export class ForgeUiRenderer {
     drawArtifactWithInlays(ctx, def, target, 52, cardY + cardH / 2, 48, true, this.sprites, nowSec);
 
     const vPrefix = target.variant ? ARTIFACT_VARIANT_MAP[target.variant]?.prefix ?? '' : '';
-    const rightSpace = isEquipped ? 16 : 80;
+    const rightSpace = isEquipped ? 16 : 88;
     const infoMaxW = width - 36 - 70 - rightSpace;
 
     ctx.textAlign = 'left';
@@ -1033,9 +1032,9 @@ export class ForgeUiRenderer {
     if (!isEquipped) {
       addButton(
         'forge_equip_selected',
-        { x: width - 82, y: cardY + 14, w: 58, h: 34 },
+        { x: width - 86, y: cardY + 12, w: 62, h: 44 },
         '穿戴',
-        { fontSize: 13, fill: '#2a3d34', stroke: '#6ce6c1' },
+        { fontSize: 13.5, fill: '#2a3d34', stroke: '#6ce6c1' },
       );
     }
 
@@ -1116,7 +1115,7 @@ export class ForgeUiRenderer {
       );
     }
 
-    const btnY = Math.min(bottomY - 50, infoY + 24);
+    const btnY = Math.min(bottomY - 54, infoY + 24);
     const btnLabel = engine.forgeAnim.active
       ? '淬炼中...（点按跳过）'
       : preview.maxed
@@ -1126,11 +1125,13 @@ export class ForgeUiRenderer {
           : `消耗不足（需 ${preview.costStones}灵石 ${preview.costIron}玄铁）`;
     addButton(
       'forge_do_temper',
-      { x: 18, y: btnY, w: width - 36, h: 50 },
+      { x: 18, y: btnY, w: width - 36, h: 54 },
       btnLabel,
       {
         fontSize: 15,
-        fill: preview.canAfford ? '#4b3719' : '#252220',
+        variant: preview.canAfford ? 'primary' : 'subtle',
+        topFill: preview.canAfford ? '#563e1a' : '#1e1c20',
+        bottomFill: preview.canAfford ? '#32220c' : '#141317',
         stroke: preview.canAfford ? '#ffd463' : 'rgba(255,255,255,0.2)',
         textColor: preview.canAfford ? '#ffd463' : '#9c927d',
       },
@@ -1170,7 +1171,7 @@ export class ForgeUiRenderer {
       const ready = !claimed && unlockedCount >= ms.target;
       addButton(
         `codex_claim_${ms.target}`,
-        { x: 18 + idx * (msW + 6), y: msY, w: msW, h: 40 },
+        { x: 18 + idx * (msW + 6), y: msY, w: msW, h: 44 },
         `${ms.target}件奖`,
         {
           fontSize: 13,
@@ -1183,7 +1184,7 @@ export class ForgeUiRenderer {
     });
 
     // 5 Filter tabs (including codex_filter_variants)
-    const filterY = msY + 46;
+    const filterY = msY + 50;
     const filters: { id: 'all' | ArtifactSlot | 'variants'; label: string }[] = [
       { id: 'all', label: '全部' },
       { id: 'disk', label: '阵盘' },
@@ -1197,7 +1198,7 @@ export class ForgeUiRenderer {
       const active = eng.codexFilter === f.id;
       addButton(
         `codex_filter_${f.id}`,
-        { x: 18 + idx * (fw + fGap), y: filterY, w: fw, h: 34 },
+        { x: 18 + idx * (fw + fGap), y: filterY, w: fw, h: 44 },
         f.label,
         {
           fontSize: 13,
@@ -1208,20 +1209,20 @@ export class ForgeUiRenderer {
       );
     });
 
-    const footerY = height - safeBottom - 48;
-    const inspectorH = 116;
+    const footerY = height - safeBottom - 54;
+    const inspectorH = 114;
     const inspY = footerY - inspectorH - 8;
 
     if (eng.codexFilter === 'variants') {
-      this.drawVariantsCodexBody(ctx, engine, addButton, filterY + 42, inspY, inspectorH, nowSec);
+      this.drawVariantsCodexBody(ctx, engine, addButton, filterY + 52, inspY, inspectorH, nowSec);
     } else {
-      this.drawArtifactsCodexBody(ctx, engine, addButton, filterY + 42, inspY, inspectorH, nowSec);
+      this.drawArtifactsCodexBody(ctx, engine, addButton, filterY + 52, inspY, inspectorH, nowSec);
     }
 
-    // Footer
+    // Footer (>= 44px touch floor)
     const botW = (width - 46) / 2;
-    addButton('close_subpage', { x: 18, y: footerY, w: botW, h: 40 }, '返回山门', { fontSize: 14 });
-    addButton('goto_forge', { x: 28 + botW, y: footerY, w: botW, h: 40 }, '前往炼器坊', {
+    addButton('close_subpage', { x: 18, y: footerY, w: botW, h: 46 }, '返回山门', { fontSize: 14 });
+    addButton('goto_forge', { x: 28 + botW, y: footerY, w: botW, h: 46 }, '前往炼器坊', {
       fontSize: 14,
       fill: '#3d2f18',
       stroke: '#ffd463',
@@ -1311,14 +1312,12 @@ export class ForgeUiRenderer {
     const selEquipped = save.equipped[selDef.slot] === selDef.id;
     const inspRect: Rect = { x: 18, y: inspY, w: width - 36, h: inspectorH };
 
-    drawRoundRect(
-      ctx,
-      inspRect,
-      12,
-      '#1a1815',
-      selUnlocked ? RARITY_META[selDef.rarity].color : 'rgba(255,255,255,0.16)',
-      1.5,
-    );
+    drawRecessedWell(ctx, inspRect, {
+      radius: 12,
+      fill: '#0f0e13',
+      stroke: selUnlocked ? RARITY_META[selDef.rarity].color : 'rgba(255,255,255,0.16)',
+      lineWidth: 1.4,
+    });
     drawArtifactWithInlays(
       ctx,
       selDef,
@@ -1364,23 +1363,23 @@ export class ForgeUiRenderer {
     const subInfo = selUnlocked
       ? `图鉴+战力${selDef.codexPower}${selOwned?.affix ? ` · 觉醒「${AWAKENED_AFFIXES[selOwned.affix].name}」` : ''}`
       : '前往「炼器坊」开炉铸器即可收录';
-    const subMaxW = selOwned ? inspRect.w - 210 : inspRect.w - 84;
-    ctx.fillText(subInfo, inspRect.x + 72, inspRect.y + inspRect.h - 20, subMaxW);
+    const subMaxW = selOwned ? inspRect.w - 222 : inspRect.w - 84;
+    ctx.fillText(subInfo, inspRect.x + 72, inspRect.y + inspRect.h - 24, subMaxW);
 
     if (selOwned) {
       if (!selEquipped) {
         addButton(
           'codex_equip',
-          { x: inspRect.x + inspRect.w - 138, y: inspRect.y + inspRect.h - 36, w: 62, h: 30 },
+          { x: inspRect.x + inspRect.w - 144, y: inspRect.y + inspRect.h - 48, w: 64, h: 44 },
           '穿戴',
-          { fontSize: 13, fill: '#2a3d34', stroke: '#6ce6c1' },
+          { fontSize: 13.5, fill: '#2a3d34', stroke: '#6ce6c1' },
         );
       }
       addButton(
         'codex_goto_temper',
-        { x: inspRect.x + inspRect.w - 70, y: inspRect.y + inspRect.h - 36, w: 62, h: 30 },
+        { x: inspRect.x + inspRect.w - 72, y: inspRect.y + inspRect.h - 48, w: 64, h: 44 },
         '淬炼',
-        { fontSize: 13, fill: '#3d2f18', stroke: '#ffd463', textColor: '#ffd463' },
+        { fontSize: 13.5, variant: 'primary', fill: '#3d2f18', stroke: '#ffd463', textColor: '#ffd463' },
       );
     }
   }
@@ -1480,14 +1479,12 @@ export class ForgeUiRenderer {
     const selUnlocked = Boolean(save.unlockedVariants?.[selVar.id]);
     const inspRect: Rect = { x: 18, y: inspY, w: width - 36, h: inspectorH };
 
-    drawRoundRect(
-      ctx,
-      inspRect,
-      12,
-      '#18171d',
-      selUnlocked ? selVar.tintColor : 'rgba(255,255,255,0.16)',
-      1.6,
-    );
+    drawRecessedWell(ctx, inspRect, {
+      radius: 12,
+      fill: '#0f0e14',
+      stroke: selUnlocked ? selVar.tintColor : 'rgba(255,255,255,0.16)',
+      lineWidth: 1.4,
+    });
 
     if (inlayAtlas && VARIANT_INLAY_INDEX[selVar.id] !== undefined) {
       drawAtlasIcon(

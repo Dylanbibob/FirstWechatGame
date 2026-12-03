@@ -24,6 +24,7 @@ import {
 import { resolvePropCollider } from './terrain';
 import type { HeartDemonState } from './tribulation';
 import type { Enemy, GroundHazard } from './types';
+import { computeBossHudLayout, drawRecessedWell, drawRoundRect } from './uiPrimitives';
 
 type EngineWorldExt = GameEngine & {
   groundHazards?: GroundHazard[];
@@ -497,25 +498,52 @@ export class WorldRenderer {
       Math.hypot(engine.player.x - seal.x, engine.player.y - seal.y) <=
         engine.getCurrentRingRadius() + seal.radius;
 
-    // Directional guide line from cultivator to seal so first-time players see the goal immediately (#171, #238)
+    // Directional guide line + flowing gold bead from cultivator to seal (#017, #238)
     if (!locked) {
+      const nowSec = engine.platform.now() * 0.001;
+      const sx = engine.player.x;
+      const sy = engine.player.y - engine.player.radius - 8;
+      const ex = seal.x;
+      const ey = seal.y + r + 8;
       ctx.save();
-      ctx.strokeStyle = 'rgba(255, 212, 99, 0.25)';
-      ctx.lineWidth = 1.5;
-      ctx.setLineDash([5, 6]);
+      ctx.strokeStyle = 'rgba(255, 212, 99, 0.45)';
+      ctx.lineWidth = 2;
+      ctx.setLineDash([6, 6]);
+      ctx.lineDashOffset = -(nowSec * 28) % 24;
       ctx.beginPath();
-      ctx.moveTo(engine.player.x, engine.player.y - engine.player.radius - 6);
-      ctx.lineTo(seal.x, seal.y + r + 6);
+      ctx.moveTo(sx, sy);
+      ctx.lineTo(ex, ey);
       ctx.stroke();
       ctx.setLineDash([]);
+
+      const beadT = (nowSec * 0.85) % 1;
+      const bx = sx + (ex - sx) * beadT;
+      const by = sy + (ey - sy) * beadT;
+      ctx.fillStyle = '#fff2bd';
+      ctx.strokeStyle = '#0c0b0f';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.arc(bx, by, 3.6, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
       ctx.restore();
     }
 
     ctx.save();
     ctx.translate(seal.x, seal.y);
 
+    // Expanding outer focus rings so central play-seal outranks bottom menu (#145)
+    const waveCycle = (seal.pulsePhase * 0.32) % 1;
+    ctx.strokeStyle = locked ? '#ffd463' : 'rgba(255, 198, 92, 0.55)';
+    ctx.globalAlpha = Math.max(0.08, (1 - waveCycle) * 0.65);
+    ctx.lineWidth = locked ? 2.4 : 1.8;
+    ctx.beginPath();
+    ctx.arc(0, 0, r + 10 + waveCycle * 18, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.globalAlpha = 1;
+
     // Outer aura (layered alpha, zero shadowBlur)
-    ctx.fillStyle = locked ? 'rgba(255, 212, 99, 0.22)' : 'rgba(224, 83, 71, 0.14)';
+    ctx.fillStyle = locked ? 'rgba(255, 212, 99, 0.26)' : 'rgba(224, 83, 71, 0.18)';
     ctx.beginPath();
     ctx.arc(0, 0, r + 14, 0, Math.PI * 2);
     ctx.fill();
@@ -646,9 +674,16 @@ export class WorldRenderer {
     ctx.fill();
     ctx.globalAlpha = 1;
 
-    // Outer primary ring
+    // Outer primary ring with dark guard rim for bright-biome contrast (#016)
+    const ringLineW = isGolden ? 3.4 : 2.3;
+    ctx.strokeStyle = 'rgba(10, 9, 13, 0.72)';
+    ctx.lineWidth = ringLineW + 2.4;
+    ctx.beginPath();
+    ctx.arc(0, 0, r, 0, Math.PI * 2);
+    ctx.stroke();
+
     ctx.strokeStyle = ringColor;
-    ctx.lineWidth = isGolden ? 3.2 : 2.2;
+    ctx.lineWidth = ringLineW;
     if (hero.ringStyle === 'rally_cone') {
       ctx.setLineDash([12, 5]);
     } else if (hero.ringStyle === 'matrix') {
@@ -679,13 +714,14 @@ export class WorldRenderer {
       ctx.restore();
     }
 
-    // Sweet-spot inner reference dashed ring while charging up
+    // Sweet-spot inner reference dashed ring + imminent golden telegraph while charging up
     if (!isGolden) {
       const maxR =
         TUNING.maxRingRadius * (1 + stageCfg.ringRadiusPct) * hero.ringRadiusMult;
       const sweetR = TUNING.minRingRadius + (maxR - TUNING.minRingRadius) * sweet;
-      ctx.strokeStyle = 'rgba(255, 212, 99, 0.28)';
-      ctx.lineWidth = 1;
+      const nearSweet = p.chargeRatio >= sweet * 0.85;
+      ctx.strokeStyle = nearSweet ? 'rgba(255, 212, 99, 0.62)' : 'rgba(255, 212, 99, 0.34)';
+      ctx.lineWidth = nearSweet ? 1.7 : 1.2;
       ctx.setLineDash([5, 6]);
       ctx.beginPath();
       ctx.arc(0, 0, sweetR, 0, Math.PI * 2);
@@ -2278,23 +2314,31 @@ export class WorldRenderer {
   private drawBossHudBar(ctx: CanvasRenderingContext2D, engine: GameEngine): void {
     const b = engine.boss;
     const bossDef = BOSS_MAP[b.bossId ?? 'boss_xuanming'];
-    const barW = Math.min(260, engine.viewport.width - 70);
-    const barX = (engine.viewport.width - barW) / 2;
-    const barY = engine.viewport.safeTop + 58;
+    const layout = computeBossHudLayout(engine.viewport);
+    const { panelRect, barX, barY, barW, titleY } = layout;
     const phaseTag = b.phase2 ? ' · 二阶狂化' : '';
+
+    drawRecessedWell(ctx, panelRect, {
+      radius: 10,
+      fill: 'rgba(11, 10, 14, 0.88)',
+      stroke: b.weakFrames > 0 ? '#ffd463' : b.phase2 ? 'rgba(255, 92, 138, 0.6)' : 'rgba(224, 79, 98, 0.45)',
+      lineWidth: 1.3,
+    });
 
     ctx.fillStyle = b.weakFrames > 0 ? '#ffd463' : b.phase2 ? '#ff8aa8' : '#f2dfba';
     ctx.font = 'bold 13px "PingFang SC", "Microsoft YaHei", sans-serif';
     ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
     ctx.fillText(
       b.weakFrames > 0
         ? `${bossDef.name}${phaseTag} · 破防虚弱!`
         : `${bossDef.title} · ${bossDef.name}${phaseTag}`,
       engine.viewport.width / 2,
-      barY - 6,
+      titleY,
+      barW + 4,
     );
 
-    ctx.fillStyle = 'rgba(0, 0, 0, 0.72)';
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.78)';
     ctx.fillRect(barX, barY, barW, 8);
     ctx.fillStyle = b.phase2 ? '#ff5c8a' : '#e04f62';
     ctx.fillRect(barX, barY, barW * Math.max(0, b.hp / b.maxHp), 8);
@@ -2306,7 +2350,7 @@ export class WorldRenderer {
     ctx.fillStyle = b.phase2 ? '#ff5c8a' : '#ffd463';
     ctx.fillRect(notchX - 0.5, barY - 1, 1.5, 10);
 
-    ctx.fillStyle = 'rgba(0, 0, 0, 0.65)';
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.7)';
     ctx.fillRect(barX, barY + 10, barW, 4);
     ctx.fillStyle = b.weakFrames > 0 ? '#ffd463' : '#a985ff';
     const staggerRatio =
@@ -2326,8 +2370,15 @@ export class WorldRenderer {
     zoom: number,
   ): void {
     const padX = 28;
-    const minY = engine.viewport.safeTop + 82;
+    const bossBottom = engine.boss.active ? computeBossHudLayout(engine.viewport).bottomY + 10 : 0;
+    const minY = Math.max(
+      engine.viewport.safeTop + 104,
+      engine.viewport.capsuleBottom + 24,
+      bossBottom,
+    );
     const maxY = engine.viewport.height - engine.viewport.safeBottom - 36;
+    const rightMinimapBottom =
+      Math.max(engine.viewport.safeTop + 50, engine.viewport.capsuleBottom + 48) + 104;
     const cx = vw * 0.5;
     const cy = vh * 0.5;
     const nowSec = engine.platform.now() * 0.001;
@@ -2343,8 +2394,11 @@ export class WorldRenderer {
       const sy = (wy - camY) * zoom;
       if (sx >= 14 && sx <= vw - 14 && sy >= minY - 12 && sy <= maxY + 12) return;
       const ang = Math.atan2(sy - cy, sx - cx);
-      const px = Math.max(padX, Math.min(vw - padX, sx));
+      let px = Math.max(padX, Math.min(vw - padX, sx));
       const py = Math.max(minY, Math.min(maxY, sy));
+      if (px > vw - 102 && py < rightMinimapBottom) {
+        px = vw - 102;
+      }
       const scale = pulse ? 1 + Math.sin(nowSec * 8) * 0.14 : 1;
 
       ctx.save();
@@ -2370,27 +2424,19 @@ export class WorldRenderer {
       const tw = ctx.measureText(tag).width;
       const pillW = tw + 12;
       const pillH = 20;
-      const pillX = Math.max(6, Math.min(vw - pillW - 6, px - pillW / 2));
+      const pillMaxX = py < rightMinimapBottom ? vw - pillW - 98 : vw - pillW - 6;
+      const pillX = Math.max(6, Math.min(pillMaxX, px - pillW / 2));
       const tagCenterY = py + (py > cy ? -20 : 20);
       const pillY = Math.max(minY - 8, Math.min(maxY + 8 - pillH, tagCenterY - pillH / 2));
 
-      ctx.fillStyle = 'rgba(10, 11, 16, 0.88)';
-      ctx.strokeStyle = color;
-      ctx.lineWidth = 1.2;
-      ctx.beginPath();
-      const rad = 6;
-      ctx.moveTo(pillX + rad, pillY);
-      ctx.lineTo(pillX + pillW - rad, pillY);
-      ctx.arcTo(pillX + pillW, pillY, pillX + pillW, pillY + rad, rad);
-      ctx.lineTo(pillX + pillW, pillY + pillH - rad);
-      ctx.arcTo(pillX + pillW, pillY + pillH, pillX + pillW - rad, pillY + pillH, rad);
-      ctx.lineTo(pillX + rad, pillY + pillH);
-      ctx.arcTo(pillX, pillY + pillH, pillX, pillY + pillH - rad, rad);
-      ctx.lineTo(pillX, pillY + rad);
-      ctx.arcTo(pillX, pillY, pillX + rad, pillY, rad);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
+      drawRoundRect(
+        ctx,
+        { x: pillX, y: pillY, w: pillW, h: pillH },
+        6,
+        'rgba(10, 11, 16, 0.9)',
+        color,
+        1.2,
+      );
 
       ctx.fillStyle = color;
       ctx.fillText(tag, pillX + pillW / 2, pillY + pillH / 2 + 0.5);
@@ -3443,10 +3489,24 @@ export class WorldRenderer {
         ctx.lineWidth = 0.9;
         ctx.strokeRect(-w * 0.5, -h * 0.5, w, h);
       } else {
+        const radius = pt.size * (stage === 'smoke' ? 1.3 - alpha * 0.3 : alpha);
+        if (stage === 'smoke' && pt.size >= 7) {
+          // Ink rim under primary smoke clouds without stroke overhead (#056, #242)
+          ctx.fillStyle = '#0c0c10';
+          ctx.beginPath();
+          ctx.arc(pt.x, pt.y, radius + 1.8, 0, Math.PI * 2);
+          ctx.fill();
+        }
         ctx.fillStyle = pt.color;
         ctx.beginPath();
-        ctx.arc(pt.x, pt.y, pt.size * (stage === 'smoke' ? 1.3 - alpha * 0.3 : alpha), 0, Math.PI * 2);
+        ctx.arc(pt.x, pt.y, radius, 0, Math.PI * 2);
         ctx.fill();
+        if (stage === 'spark' && radius >= 2.2) {
+          ctx.fillStyle = '#fff6df';
+          ctx.beginPath();
+          ctx.arc(pt.x, pt.y, radius * 0.42, 0, Math.PI * 2);
+          ctx.fill();
+        }
       }
       ctx.restore();
     }
@@ -3455,15 +3515,23 @@ export class WorldRenderer {
   private drawFloatingTexts(ctx: CanvasRenderingContext2D, engine: GameEngine): void {
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
+    ctx.lineJoin = 'round';
     for (const ft of engine.floatingTexts) {
       const alpha = Math.min(1, (ft.life / ft.maxLife) * 1.4);
+      const isHighlight = ft.size >= 16;
+      const lifeRatio = 1 - ft.life / Math.max(0.01, ft.maxLife);
+      const popScale = isHighlight && lifeRatio < 0.14 ? 1.24 - (lifeRatio / 0.14) * 0.24 : 1;
+
       ctx.save();
+      ctx.translate(ft.x, ft.y);
+      if (popScale !== 1) ctx.scale(popScale, popScale);
       ctx.globalAlpha = alpha;
       ctx.font = `bold ${ft.size}px "PingFang SC", "Microsoft YaHei", sans-serif`;
-      ctx.fillStyle = '#0c0b0f';
-      ctx.fillText(ft.text, ft.x + 1, ft.y + 1);
+      ctx.strokeStyle = '#09080c';
+      ctx.lineWidth = isHighlight ? Math.max(2.8, ft.size * 0.2) : 2.1;
+      ctx.strokeText(ft.text, 0, 0);
       ctx.fillStyle = ft.color;
-      ctx.fillText(ft.text, ft.x, ft.y);
+      ctx.fillText(ft.text, 0, 0);
       ctx.restore();
     }
   }

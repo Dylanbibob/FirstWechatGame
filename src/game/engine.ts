@@ -293,6 +293,7 @@ export class GameEngine {
 
   // Fullscreen Anvil Stage simulation state
   anvilSession: AnvilSessionState | null = null;
+  anvilOddsDetailOpen = false;
   anvilVfx: AnvilVfxState = {
     hammerSwingTimer: 0,
     anvilFlashFrames: 0,
@@ -1702,6 +1703,7 @@ export class GameEngine {
 
   private resetAnvilOverlay(session: AnvilSessionState | null): void {
     this.anvilSession = session;
+    this.anvilOddsDetailOpen = false;
     this.anvilVfx = this.createEmptyAnvilVfx();
     this.anvilStageFx = this.createEmptyAnvilStageFx();
   }
@@ -1712,6 +1714,11 @@ export class GameEngine {
     // Fullscreen Anvil Stage overlay routing takes priority when open
     if (this.anvilSession !== null) {
       const s = this.anvilSession;
+      if (id === 'anvil_toggle_odds') {
+        this.anvilOddsDetailOpen = !this.anvilOddsDetailOpen;
+        this.audio.playUiClick();
+        return;
+      }
       if (id === 'anvil_keep') {
         if (!s.shattered && !s.cashedOut && s.strikesCount >= 1) {
           const res = cashOutKeepArtifact(s, save);
@@ -1886,6 +1893,7 @@ export class GameEngine {
     const s = this.anvilSession;
     if (!s || !s.active || s.finished || s.shattered) return;
     if ((s.hammerCooldownSec ?? 0) > 0) return;
+    this.anvilOddsDetailOpen = false;
 
     const fx = this.anvilStageFx;
     if (fx.hitStopFrames > 0 || fx.hammerPhase === 'windup' || fx.hammerPhase === 'snap') {
