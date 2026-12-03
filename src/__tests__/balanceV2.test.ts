@@ -489,7 +489,7 @@ describe('Balance V2 · 崩溃回归、Boss 二阶段、无缝下一关、防挂
   it('Phase 1 核心调优：初始数值下调、主动触发天人合一、功法羁绊、三阶灵脉与煞气锁身 (#1, #4, #9)', () => {
     // 1. Initial stats & Wave 1-5 speed scaling (#1)
     expect(TUNING.playerBaseMaxHp).toBe(4);
-    expect(TUNING.baseBlastDamage).toBe(14);
+    expect(TUNING.baseBlastDamage).toBe(16);
     expect(TUNING.maxRingRadius).toBe(108);
     expect(ENEMY_ARCHETYPES.moth.hp).toBe(26);
     expect(ENEMY_ARCHETYPES.feather.hp).toBe(40);
@@ -603,12 +603,28 @@ describe('Balance V2 · 崩溃回归、Boss 二阶段、无缝下一关、防挂
     expect(engine.getChargeDurationSec()).toBeCloseTo(normalCharge / 0.75, 2);
 
     engine.pendingChains = [];
+    engine.enemies = [
+      {
+        ...iron,
+        id: 605,
+        archetype: 'moth',
+        x: engine.player.x + 40,
+        y: engine.player.y,
+        hp: 1,
+        maxHp: 26,
+        speed: 40,
+      },
+    ];
     engine.player.charging = true;
     engine.player.chargeRatio = 0.88;
     const dryTier = engine.releaseBurst();
     expect(engine.qiVeinTier).toBe(2);
     expect(dryTier).toBe('mid'); // Golden Crit disabled!
-    expect(engine.pendingChains.length).toBe(0); // Domino Chains disabled!
+    expect(engine.pendingChains.length).toBeGreaterThan(0); // Domino Chains stay active at 0.5x damage!
+    expect(engine.pendingChains[0].damage).toBeCloseTo(
+      TUNING.chainDamageBase * 0.5 * (1 + engine.getGearStats().blastPct * 0.5),
+      4,
+    );
     expect(engine.getChargeDurationSec()).toBeCloseTo(normalCharge / 0.35, 2);
 
     // Sustained movement builds 游龙连步 stacks (1..3) and clears Qi Vein depletion
@@ -624,8 +640,8 @@ describe('Balance V2 · 崩溃回归、Boss 二阶段、无缝下一关、防挂
         archetype: 'moth',
         x: engine.player.x + 120,
         y: engine.player.y,
-        hp: 100,
-        maxHp: 100,
+        hp: 220,
+        maxHp: 220,
         speed: 40,
       },
     ];

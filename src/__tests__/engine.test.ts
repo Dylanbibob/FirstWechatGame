@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { SynthAudio } from '../audio/SynthAudio';
 import { WORLD_CONFIG } from '../config/biomes';
+import { EVOLUTION_MAP } from '../config/evolution';
 import { ENEMY_ARCHETYPES, TUNING } from '../config/params';
 import { SKILL_DEFS, SKILL_MAP } from '../config/skills';
 import { GameEngine } from '../game/engine';
@@ -108,9 +109,12 @@ describe('《灵阵破煞》核心引擎与樱井机制测试', () => {
     engine.enemies = [];
     engine.spawnCooldown = 999;
 
-    // 1. Auto-charge starts cleanly on first step in PLAYING with 100% full move speed
+    // 1. Auto-charge starts cleanly on first step in PLAYING with full Stage 1 move speed
     const baseSpeed = engine.getPlayerMoveSpeed();
-    expect(baseSpeed).toBe(TUNING.playerBaseSpeed);
+    expect(baseSpeed).toBeCloseTo(
+      TUNING.playerBaseSpeed * (1 + EVOLUTION_MAP[1].moveSpeedBonus),
+      4,
+    );
     engine.stepFixed();
     expect(engine.player.charging).toBe(true);
     expect(engine.player.chargeRatio).toBeGreaterThan(0.04);
@@ -444,13 +448,14 @@ describe('《灵阵破煞》核心引擎与樱井机制测试', () => {
     expect(engine.camera.zoom).toBe(1.0);
     expect(engine.titleSeal.radius).toBe(48);
 
-    // Drag on title (zoom = 1, 100% full speed while charging)
+    // Drag on title (zoom = 1, scaled by player speed ratio)
+    const speedRatio = Math.min(1.25, Math.max(0.9, engine.getPlayerMoveSpeed() / TUNING.playerBaseSpeed));
     const titleStartX = engine.player.x;
     engine.onPointerStart(100, 500);
     engine.onPointerMove(162, 500);
     const titleMoved = engine.player.x - titleStartX;
     engine.onPointerEnd(162, 500);
-    expect(titleMoved).toBeCloseTo(62 * TUNING.dragSensitivity, 3);
+    expect(titleMoved).toBeCloseTo(62 * TUNING.dragSensitivity * speedRatio, 3);
 
     // Start combat run -> zoom = 1.24
     engine.startNewRun('chapter1');
@@ -463,13 +468,16 @@ describe('《灵阵破煞》核心引擎与樱井机制测试', () => {
     expect(engine.camera.x).toBeLessThanOrEqual(engine.camera.worldWidth - viewW + 0.01);
     expect(engine.camera.y).toBeLessThanOrEqual(engine.camera.worldHeight - viewH + 0.01);
 
-    // Drag on combat (zoom = 1.24, 100% full speed while charging) -> world delta divided by zoom
+    // Drag on combat (zoom = 1.24, scaled by player speed ratio) -> world delta divided by zoom
     const combatStartX = engine.player.x;
     engine.onPointerStart(100, 400);
     engine.onPointerMove(162, 400);
     const combatMoved = engine.player.x - combatStartX;
     engine.onPointerEnd(162, 400);
-    expect(combatMoved).toBeCloseTo((62 / WORLD_CONFIG.combatCameraZoom) * TUNING.dragSensitivity, 3);
+    expect(combatMoved).toBeCloseTo(
+      (62 / WORLD_CONFIG.combatCameraZoom) * TUNING.dragSensitivity * speedRatio,
+      3,
+    );
     expect(combatMoved).toBeLessThan(titleMoved);
   });
 

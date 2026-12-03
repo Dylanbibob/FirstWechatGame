@@ -437,13 +437,14 @@ describe('5 大秘境专属 Boss 与无尽 5 波轮换机制测试', () => {
     expect(runtime.polarity.phase).toBe('yin');
     expect(runtime.polarity.broken).toBe(false);
 
-    // Standard non-golden / same-phase strike is blocked by yin barrier
-    const blocked = computeDamageToBoss(runtime, boss, 640, 680, 75, false, {
+    // Standard non-golden / same-phase strike deals 25% chip-through without breaking barrier
+    const chipped = computeDamageToBoss(runtime, boss, 640, 680, 75, false, {
       attackPolarity: 'yin',
     });
-    expect(blocked.blocked).toBe(true);
-    expect(blocked.blockReason).toBe('yin_yang_barrier');
-    expect(blocked.finalDamage).toBe(0);
+    expect(chipped.blocked).toBe(false);
+    expect(chipped.blockReason).toBeNull();
+    expect(chipped.finalDamage).toBeGreaterThan(0);
+    expect(chipped.finalDamage).toBeLessThan(Math.round(75 * 0.65));
     expect(runtime.polarity.broken).toBe(false);
 
     // Opposite-phase strike ('yang' vs 'yin') shatters barrier!

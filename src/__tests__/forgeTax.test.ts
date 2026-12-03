@@ -330,13 +330,28 @@ describe('ForgeTax 炼器铁砧、奇变词条、仙具与 v4 迁移测试', () 
       expect(session.level).toBe(levelBeforePhoenix);
     }
 
-    // Second shatter actually shatters & triggers scrap_alchemist refund
+    // Second shatter is rescued by charmProtected (consumes 1 charm, 0 level loss)
+    const charmsBefore = save.materials.charms;
+    {
+      const b = computeTicketBoard(session, save);
+      const res = executeAnvilStrike(session, save, () => rollForOutcome(b, 'shatter'))!;
+      expect(res.shattered).toBe(false);
+      expect(save.materials.charms).toBe(charmsBefore - 1);
+      expect(session.level).toBe(levelBeforePhoenix);
+    }
+
+    // Turn off charm protection -> next shatter cracks (-12 levels), preserves item & triggers scrap_alchemist refund
+    session.charmProtected = false;
     const stonesBeforeShatter = save.spiritStones;
     const ironBeforeShatter = save.materials.iron;
     {
       const b = computeTicketBoard(session, save);
       const res = executeAnvilStrike(session, save, () => rollForOutcome(b, 'shatter'))!;
       expect(res.shattered).toBe(true);
+      expect(res.cracked).toBe(true);
+      expect(res.crackPenalty).toBe(12);
+      expect(session.level).toBe(levelBeforePhoenix - 12);
+      expect(save.ownedArtifacts[session.artifactId]?.level).toBe(session.level);
       expect(res.refundedStones).toBeGreaterThan(0);
       expect(res.refundedIron).toBeGreaterThan(0);
       expect(save.spiritStones).toBe(stonesBeforeShatter + res.refundedStones);

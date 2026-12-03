@@ -12,10 +12,10 @@ import {
 } from '../config/bosses';
 import {
   ANTI_LULL_COOLDOWN_SEC,
-  CHAPTER_1_WAVES,
   WAVE_INTRO_GRACE_SEC,
   buildEndlessWave,
   computeWavePacing,
+  getChapterWaves,
   type WaveDefinition,
   type WavePacingSnapshot,
 } from '../config/chapters';
@@ -44,8 +44,11 @@ import {
   SYNERGY_MAP,
   computeSkillSynergies,
   getArmorPierceBonus,
+  getSkillRarityWeights,
   rollWeightedSkillChoices,
+  type SkillDef,
   type SkillId,
+  type SkillRarity,
   type SkillSynergySummary,
   type SynergyId,
 } from '../config/skills';
@@ -74,6 +77,7 @@ import {
   isAnvilInFrenzy,
   startAnvilSession,
   tickAnvilFrenzy,
+  toggleAnvilCharmProtection,
   unlockOrToggleForgeRelic,
 } from './forgeSession';
 import {
@@ -251,6 +255,9 @@ export class GameEngine {
   tribulation!: TribulationTrialState;
   peakEvolutionStage: EvolutionStage = 1;
   tribulationsCleared = 0;
+  overflowHpPips = 0;
+  bossIntroFrames = 0;
+  private underdogRun = false;
   ascensionBannerTimer = 0;
   ascensionBannerTitle = '';
   ascensionBannerSub = '';
@@ -576,6 +583,7 @@ export class GameEngine {
       worldWidth: this.camera.worldWidth || WORLD_CONFIG.width,
       worldHeight: this.camera.worldHeight || WORLD_CONFIG.height,
       worldPadding: WORLD_CONFIG.padding,
+      tribulationBonus: this.getGearStats().tribulationBonus,
     });
   }
 
@@ -637,13 +645,10 @@ export class GameEngine {
     const hero = this.getSelectedHero();
     const stageCfg = EVOLUTION_MAP[stage];
     const hpCap = TUNING.maxPlayerHpCap + Math.max(0, hero.hpBonus);
-    const maxHp = Math.max(
-      3,
-      Math.min(
-        hpCap,
-        TUNING.playerBaseMaxHp + this.metaLevel('qihai') + gear.hpBonus + hero.hpBonus,
-      ),
-    );
+    const rawMaxHp =
+      TUNING.playerBaseMaxHp + this.metaLevel('qihai') + gear.hpBonus + hero.hpBonus;
+    this.overflowHpPips = Math.max(0, rawMaxHp - hpCap);
+    const maxHp = Math.max(3, Math.min(hpCap, rawMaxHp));
     return {
       x: this.camera.worldWidth / 2,
       y: this.camera.worldHeight * 0.64,
@@ -652,7 +657,7 @@ export class GameEngine {
       radius: TUNING.playerRadius + stageCfg.hitboxRadiusBonus,
       hp: maxHp,
       maxHp,
-      shield: hero.shieldBonus,
+      shield: Math.min(TUNING.maxWaveShield, hero.shieldBonus),
       invulnFrames: 0,
       charging: false,
       chargeRatio: 0,
@@ -707,6 +712,7 @@ export class GameEngine {
     this.tribulation = this.createEmptyTribulation();
     this.peakEvolutionStage = titleStage;
     this.tribulationsCleared = 0;
+    this.underdogRun = false;
     this.ascensionBannerTimer = 0;
     this.ascensionBannerTitle = '';
     this.ascensionBannerSub = '';
@@ -770,6 +776,8 @@ export class GameEngine {
     this.floatingTexts = [];
     this.boss = this.createEmptyBoss();
     this.bossRuntime = null;
+    this.bossIntroFrames = 0;
+    this.underdogRun = false;
   }
 
   private centerCameraImmediate(): void {
@@ -1050,13 +1058,30 @@ export class GameEngine {
       );
     }
 
+    const biomeCfg = BIOME_MAP[this.activeBiome];
+    const totalPower = computePowerBreakdown(this.saveManager.getData()).totalPower;
+    this.underdogRun =
+      this.mode === 'chapter1' &&
+      biomeCfg.recommendPower > 0 &&
+      totalPower < biomeCfg.recommendPower;
+
     this.phase = 'PLAYING';
     this.enterWave(1);
+    if (this.underdogRun) {
+      this.spawnFloatingText(
+        this.player.x,
+        this.player.y - 54,
+        '越阶挑战 · 首通额外+25%灵石',
+        '#ffae52',
+        15,
+      );
+    }
   }
 
   private getCurrentWaveDef(): WaveDefinition {
     if (this.mode === 'chapter1') {
-      return CHAPTER_1_WAVES[Math.min(CHAPTER_1_WAVES.length - 1, this.waveNumber - 1)];
+      const waves = getChapterWaves(this.activeBiome);
+      return waves[Math.min(waves.length - 1, this.waveNumber - 1)];
     }
     return buildEndlessWave(this.waveNumber);
   }
@@ -1071,15 +1096,65 @@ export class GameEngine {
     this.waveBannerText = `${biomeCfg.shortName} · ${def.title}`;
     this.waveBannerTimer = 2.4;
 
-    // 护体金钟 + 法袍自带波次护盾刷新 + 护道3件羁绊
+    if (waveNum > 1 && def.isBossWave) {
+      for (const mob of this.enemies) {
+        if (!mob) continue;
+        const cfg = ENEMY_ARCHETYPES[mob.archetype];
+        this.spawnExplosion(mob.x, mob.y, cfg.accent, 0.75);
+        if (this.pickups.length < 45) {
+          this.pickups.push({
+            x: mob.x,
+            y: mob.y,
+            vx: (this.rand() - 0.5) * 35,
+            vy: (this.rand() - 0.5) * 35,
+            xp: 2,
+            stones: 0,
+            lifeFrames: 600,
+          });
+        } else if (this.pickups[0]) {
+          this.pickups[0].xp += 2;
+        }
+      }
+      this.enemies = [];
+      this.bullets = [];
+      this.pendingChains = [];
+    }
+
+    if (def.twistSpringSurge) {
+      let springCount = this.worldEvents.filter((ev) => ev.kind === 'spring').length;
+      while (springCount < 2) {
+        this.spawnWorldEvent('spring', true);
+        springCount += 1;
+      }
+    }
+
+    // 护体金钟 + 法袍自带波次护盾刷新 + 护道3件羁绊 + 溢出气血保底护盾 (上限 TUNING.maxWaveShield)
     const bellRank = this.skillRank('golden_bell');
     const gearShield = this.getGearStats().waveShield;
     const heroShield = this.getSelectedHero().shieldBonus;
     const syShield = this.getSkillSynergies().waveShieldBonus;
-    const waveShieldTotal =
-      (bellRank > 0 ? (bellRank >= 3 ? 2 : 1) : 0) + gearShield + heroShield + syShield;
+    const overflowShield = Math.min(1, this.overflowHpPips);
+    const waveShieldTotal = Math.min(
+      TUNING.maxWaveShield,
+      (bellRank > 0 ? (bellRank >= 3 ? 2 : 1) : 0) +
+        gearShield +
+        heroShield +
+        syShield +
+        overflowShield,
+    );
     if (waveShieldTotal > 0) {
       this.player.shield = Math.max(this.player.shield, waveShieldTotal);
+    }
+
+    if (def.isBossWave && this.isLowHpReliefActive() && this.player.shield === 0) {
+      this.player.shield = 1;
+      this.spawnFloatingText(
+        this.player.x,
+        this.player.y - 48,
+        '绝境护体 · 金钟+1!',
+        '#f5be49',
+        15,
+      );
     }
 
     // 零捡取自动产材：上一波通关自动入账玄铁
@@ -1096,6 +1171,10 @@ export class GameEngine {
     }
 
     if (def.isBossWave) {
+      if (this.tribulation.mode === 'altar_wait' && this.tribulation.altarX > 0) {
+        this.tribulation = this.createEmptyTribulation();
+      }
+      this.bossIntroFrames = 120;
       this.spawnBoss(this.mode === 'endless' ? 1 + (waveNum - 5) * 0.14 : 1);
       this.audio.playBossWarning();
       this.triggerShake(9, 'horizontal');
@@ -1200,12 +1279,14 @@ export class GameEngine {
   getPlayerMoveSpeed(): number {
     const gear = this.getGearStats();
     const sy = this.getSkillSynergies();
+    const stage = this.getEvolutionConfig();
     const mult =
       1 +
       this.metaLevel('shenfa') * 0.05 +
       this.skillRank('swift_step') * 0.1 +
       gear.movePct +
-      sy.moveSpeedBonus;
+      sy.moveSpeedBonus +
+      stage.moveSpeedBonus;
     return TUNING.playerBaseSpeed * mult * this.getSelectedHero().moveSpeedMult;
   }
 
@@ -1295,7 +1376,8 @@ export class GameEngine {
       ) {
         this.beginCharge();
       }
-      const moveScale = TUNING.dragSensitivity;
+      const speedRatio = clamp(this.getPlayerMoveSpeed() / TUNING.playerBaseSpeed, 0.9, 1.25);
+      const moveScale = TUNING.dragSensitivity * speedRatio;
       const zoom = this.phase === 'PLAYING' ? Math.max(0.5, this.camera.zoom || 1) : 1;
       this.movePlayerBy((dx / zoom) * moveScale, (dy / zoom) * moveScale);
     }
@@ -1327,8 +1409,16 @@ export class GameEngine {
 
     if (this.adSim.active || this.adPending || this.guideModalOpen || this.heroModalOpen) return;
 
-    if (this.phase === 'TITLE_PLAYABLE' || this.phase === 'PLAYING') {
+    if (this.phase === 'TITLE_PLAYABLE') {
       if (this.player.charging && this.player.chargeRatio >= TUNING.lightThreshold) {
+        this.requestChargeRelease();
+      }
+    } else if (this.phase === 'PLAYING') {
+      if (
+        this.pointerDragAccum < 12 &&
+        this.player.charging &&
+        this.player.chargeRatio >= TUNING.lightThreshold
+      ) {
         this.requestChargeRelease();
       }
     }
@@ -1719,6 +1809,33 @@ export class GameEngine {
         this.audio.playUiClick();
         return;
       }
+      if (id === 'anvil_toggle_charm') {
+        if (!s.shattered && !s.cashedOut) {
+          const wasOn = Boolean(s.charmProtected);
+          const next = toggleAnvilCharmProtection(s, save);
+          if (!wasOn && !next && save.materials.charms <= 0) {
+            this.anvilStageFx.cashOutNotice = '暂无护炉符，可观影领取或炼丹获取';
+            this.audio.playMisfire();
+          } else {
+            this.audio.playUiClick();
+            this.vibrate('light');
+          }
+        }
+        return;
+      }
+      if (id === 'anvil_ad_charm') {
+        if (!s.shattered && !s.cashedOut) {
+          this.triggerRewardedAd('forge_charm', () => {
+            this.saveManager.addMaterials({ charms: 1 });
+            if (this.anvilSession && !this.anvilSession.shattered && !this.anvilSession.cashedOut) {
+              this.anvilSession.charmProtected = true;
+            }
+            this.anvilStageFx.cashOutNotice = '获赠 1 枚护炉符 · 已开启防裂保级！';
+            this.audio.playLevelUp();
+          });
+        }
+        return;
+      }
       if (id === 'anvil_keep') {
         if (!s.shattered && !s.cashedOut && s.strikesCount >= 1) {
           const res = cashOutKeepArtifact(s, save);
@@ -1819,6 +1936,32 @@ export class GameEngine {
         this.audio.playUiClick();
       } else {
         this.forgeNoticeText = '材料或灵石不足，暂无法开炉';
+        this.forgeNoticeTimer = 2.2;
+        this.audio.playMisfire();
+      }
+    } else if (id.startsWith('forge_open_anvil_existing_')) {
+      const existingId = id.replace('forge_open_anvil_existing_', '');
+      const existing = save.ownedArtifacts[existingId];
+      if (!existing) {
+        this.forgeNoticeText = '未找到可续锻的法宝';
+        this.forgeNoticeTimer = 2.0;
+        this.audio.playMisfire();
+        return;
+      }
+      const existingSlot = ARTIFACT_MAP[existing.id]?.slot ?? this.forgeSlot;
+      const session = startAnvilSession(
+        save,
+        existingSlot,
+        this.forgeFurnace,
+        () => this.rand(),
+        existingId,
+      );
+      if (session) {
+        this.resetAnvilOverlay(session);
+        this.saveManager.save();
+        this.audio.playUiClick();
+      } else {
+        this.forgeNoticeText = '材料或灵石不足，暂无法上砧续锻';
         this.forgeNoticeTimer = 2.2;
         this.audio.playMisfire();
       }
@@ -1942,6 +2085,14 @@ export class GameEngine {
       vfx.anvilShakeX = 14;
       vfx.anvilShakeY = 9;
       this.emitAnvilShatterFx();
+      this.invalidateGearCache();
+      this.saveManager.syncPowerRecord();
+      if (s.level > 0 || s.existingArtifactId) {
+        const artName = ARTIFACT_MAP[s.artifactId]?.name ?? s.artifactId;
+        this.temperTargetId = s.artifactId;
+        this.codexSelectedId = s.artifactId;
+        fx.cashOutNotice = `裂纹保底 · 已留存「${artName} +${s.level}」`;
+      }
     } else if (res.outcome === 'mega_success' || res.evolvedRarity !== null) {
       this.audio.playAnvilMegaCrit();
       this.vibrate('heavy');
@@ -1961,15 +2112,22 @@ export class GameEngine {
       vfx.anvilShakeX = 8;
       vfx.anvilShakeY = 6;
       this.emitAnvilSparksAndRings('#68f0ff', 20, 140, 2);
-    } else if (res.outcome === 'great_success' || res.phoenixRescued) {
+    } else if (
+      res.outcome === 'great_success' ||
+      res.phoenixRescued ||
+      res.outcome === 'shatter'
+    ) {
       this.audio.playAnvilClang(res.combo, tierRank + 1);
       this.vibrate('medium');
       fx.hitStopFrames = 5;
-      fx.flashColor = res.phoenixRescued ? '#ff7b5c' : '#c28bff';
+      fx.flashColor = res.phoenixRescued ? '#ff7b5c' : res.outcome === 'shatter' ? '#ffd463' : '#c28bff';
       vfx.calloutColor = fx.flashColor;
       vfx.anvilShakeX = 7;
       vfx.anvilShakeY = 5;
       this.emitAnvilSparksAndRings(fx.flashColor, 18, 125, 1);
+      if (res.outcome === 'shatter') {
+        this.saveManager.save();
+      }
     } else {
       this.audio.playAnvilClang(res.combo, tierRank);
       this.vibrate('light');
@@ -2806,6 +2964,10 @@ export class GameEngine {
     }
   }
 
+  private isLowHpReliefActive(): boolean {
+    return this.player.hp <= 1 && this.player.maxHp > 1;
+  }
+
   private computeBaseBlastDamage(): number {
     const gear = this.getGearStats();
     const sy = this.getSkillSynergies();
@@ -2815,7 +2977,8 @@ export class GameEngine {
         this.metaLevel('zhenwei') * 0.1 +
         this.skillRank('spirit_focus') * 0.1 +
         gear.blastPct +
-        sy.blastDmgBonus) *
+        sy.blastDmgBonus +
+        this.overflowHpPips * 0.05) *
       this.getSelectedHero().damageMult
     );
   }
@@ -2851,7 +3014,11 @@ export class GameEngine {
     const sweet = this.getSweetSpotThreshold();
 
     if (this.phase === 'PLAYING') {
-      if (this.isInSafeZone()) {
+      const exemptQiVein =
+        this.isInSafeZone() ||
+        (this.boss.active && this.boss.weakFrames > 0) ||
+        this.springSurgeTimerSec > 0;
+      if (exemptQiVein) {
         this.qiVeinBurstCount = 0;
         this.qiVeinTier = 0;
         this.qiVeinDepleted = false;
@@ -2924,13 +3091,19 @@ export class GameEngine {
     const stage = this.getEvolutionConfig();
     const sy = this.getSkillSynergies();
     const baseDmg = this.computeBaseBlastDamage();
+    const isManualSweetSpot =
+      !autoTriggered && ratio >= sweet && ratio <= TUNING.sweetSpotEnd;
     const goldenMult =
       TUNING.goldenDamageMult +
+      (tier === 'golden' && isManualSweetSpot ? TUNING.manualSweetSpotBonusMult : 0) +
       this.skillRank('golden_window') * 0.25 +
       gear.critBonus +
       stage.goldenCritBonus +
       sy.goldenCritBonus +
       hero.critChanceBonus;
+    if (tier === 'golden' && isManualSweetSpot && this.phase === 'PLAYING') {
+      this.spawnFloatingText(p.x, p.y - 46, '完美天人!', '#fff3b8', 16);
+    }
     let dmg =
       tier === 'golden'
         ? baseDmg * goldenMult
@@ -3047,8 +3220,9 @@ export class GameEngine {
       this.spawnSpark(p.x, p.y, '#d7ceb8', 6, 'streak');
     }
 
-    // 剑阵盘法宝 + 角色高阶（御剑道君/九天仙尊）+ 剑意3件羁绊破阵追踪飞剑
-    const totalBurstSwords = gear.burstSwords + stage.burstSwords + sy.extraBurstSwords;
+    // 剑阵盘法宝 + 角色高阶（御剑道君/九天仙尊，仅修仙者生效）+ 剑意3件羁绊破阵追踪飞剑
+    const stageBurstSwords = hero.overrideStageSwords ? stage.burstSwords : 0;
+    const totalBurstSwords = gear.burstSwords + stageBurstSwords + sy.extraBurstSwords;
     if (totalBurstSwords > 0 && (tier === 'mid' || tier === 'golden')) {
       const swordDmg = Math.round(baseDmg * 0.55);
       for (let s = 0; s < totalBurstSwords; s++) {
@@ -3388,10 +3562,11 @@ export class GameEngine {
       );
     }
 
-    // Drop XP & occasional spirit stone (capped at 45 orbs to avoid mobile lag)
+    // Drop XP (scaled by wave) & occasional spirit stone (capped at 45 orbs to avoid mobile lag)
+    const scaledXp = Math.max(1, Math.round(cfg.xp * (1 + Math.max(0, this.waveNumber - 1) * 0.12)));
     const stoneDrop = this.rand() < 0.32 + this.getSelectedHero().stoneDropBonus ? 1 : 0;
     if (this.pickups.length >= 45) {
-      this.pickups[0].xp += cfg.xp;
+      this.pickups[0].xp += scaledXp;
       this.pickups[0].stones += stoneDrop;
     } else {
       this.pickups.push({
@@ -3399,24 +3574,28 @@ export class GameEngine {
         y: enemy.y,
         vx: (this.rand() - 0.5) * 45,
         vy: (this.rand() - 0.5) * 45,
-        xp: cfg.xp,
+        xp: scaledXp,
         stones: stoneDrop,
         lifeFrames: 600,
       });
     }
 
-    // Queue Domino Chain Blast (disabled in Qi Vein dry tier, capped at 32 pending chains)
-    if (this.qiVeinTier < 2 && this.pendingChains.length < 32) {
+    // Queue Domino Chain Blast (reduced to 0.5x in Qi Vein dry tier, capped at 32 pending chains)
+    if (this.pendingChains.length < 32) {
       const chainRank = this.skillRank('thunder_chain');
       const gear = this.getGearStats();
       const stage = this.getEvolutionConfig();
       const sy = this.getSkillSynergies();
+      const waveChainScale = 1 + Math.max(0, this.waveNumber - 1) * 0.08;
+      const qiVeinChainMult = this.qiVeinTier >= 2 ? 0.5 : 1;
       const chainRadius =
         TUNING.baseChainRadius *
         (tier === 'golden' ? TUNING.goldenChainRadiusMult : 1.0) *
         (1 + chainRank * 0.22 + gear.chainRadiusPct + stage.chainRadiusPct + sy.chainRadiusBonus);
       const chainDmg =
         (TUNING.chainDamageBase + this.metaLevel('zhenwei') * 3) *
+        waveChainScale *
+        qiVeinChainMult *
         (1 +
           chainDepth * TUNING.chainComboStepMult +
           chainRank * 0.15 +
@@ -3476,6 +3655,7 @@ export class GameEngine {
     let dmg: number;
     let extraStagger = 0;
     if (this.bossRuntime) {
+      const attackPolarity = this.heroCombat.burstCount % 2 === 0 ? 'yang' : 'yin';
       const filterRes = computeDamageToBoss(
         this.bossRuntime,
         b,
@@ -3483,6 +3663,7 @@ export class GameEngine {
         fromY,
         rawDamage,
         tier === 'golden',
+        { attackPolarity },
       );
       if (filterRes.callout) {
         this.spawnFloatingText(
@@ -3544,6 +3725,7 @@ export class GameEngine {
     const def = b.bossId ? BOSS_MAP[b.bossId] : BOSS_MAP.boss_xuanming;
     b.active = false;
     this.bossRuntime = null;
+    this.bossIntroFrames = 0;
     this.bullets = [];
     this.enemies = [];
     this.groundHazards = [];
@@ -3892,8 +4074,9 @@ export class GameEngine {
   private updateWaveDirector(): void {
     if (this.waveBannerTimer > 0) this.waveBannerTimer -= FIXED_DT;
     const def = this.getCurrentWaveDef();
+    const inActiveTribulation = this.tribulation.active && this.tribulation.mode === 'active';
 
-    if (!def.isBossWave) {
+    if (!def.isBossWave && !inActiveTribulation) {
       this.waveTimer -= FIXED_DT;
       if (this.waveTimer <= 0) {
         if (this.pendingLevelUps > 0) {
@@ -3909,10 +4092,19 @@ export class GameEngine {
     }
 
     const pacing = this.getWavePacing();
+    const effectiveMaxConcurrent = inActiveTribulation
+      ? Math.max(1, Math.floor(pacing.maxConcurrent * 0.5))
+      : pacing.maxConcurrent;
+    const effectiveSpawnInterval = inActiveTribulation
+      ? pacing.spawnIntervalSec * 2
+      : pacing.spawnIntervalSec;
+    const ddaCooldownMult = this.isLowHpReliefActive() ? 1.15 : 1;
+
     this.spawnCooldown -= FIXED_DT;
     // Anti-Lull boost for fast clearers without overriding test sentinel cooldowns (> 10)
     if (
       !def.isBossWave &&
+      !inActiveTribulation &&
       this.enemies.length <= 1 &&
       this.spawnCooldown > ANTI_LULL_COOLDOWN_SEC &&
       this.spawnCooldown <= 10 &&
@@ -3920,10 +4112,13 @@ export class GameEngine {
     ) {
       this.spawnCooldown = ANTI_LULL_COOLDOWN_SEC;
     }
-    if (this.spawnCooldown <= 0 && this.enemies.length < pacing.maxConcurrent) {
-      this.spawnCooldown = pacing.spawnIntervalSec;
-      const room = pacing.maxConcurrent - this.enemies.length;
-      this.spawnEnemyBatch(Math.min(pacing.batchSize, room));
+    if (this.spawnCooldown <= 0 && this.enemies.length < effectiveMaxConcurrent) {
+      this.spawnCooldown = effectiveSpawnInterval * ddaCooldownMult;
+      const room = effectiveMaxConcurrent - this.enemies.length;
+      const batch = inActiveTribulation
+        ? Math.max(1, Math.floor(pacing.batchSize * 0.5))
+        : pacing.batchSize;
+      this.spawnEnemyBatch(Math.min(batch, room));
     }
   }
 
@@ -4131,7 +4326,8 @@ export class GameEngine {
       } else {
         // Archetype-specific movement & windups
         if (e.archetype === 'feather' || e.archetype === 'wisp') {
-          const desiredDist = e.archetype === 'feather' ? 195 : 155;
+          const desiredDist =
+            ENEMY_ARCHETYPES[e.archetype].desiredDist ?? (e.archetype === 'feather' ? 155 : 132);
           const moveDir = d > desiredDist ? 1 : d < desiredDist - 40 ? -0.6 : 0;
           const strafe = e.id % 2 === 0 ? 1 : -1;
           const vx = ((dx / d) * moveDir - (dy / d) * 0.45 * strafe) * e.speed * speedMult;
@@ -4193,6 +4389,11 @@ export class GameEngine {
   private updateBoss(): void {
     const b = this.boss;
     if (!b.active) return;
+
+    if (this.bossIntroFrames > 0) {
+      this.bossIntroFrames -= 1;
+      return;
+    }
 
     if (!this.bossRuntime || this.bossRuntime.bossId !== (b.bossId ?? 'boss_xuanming')) {
       this.bossRuntime = createBossEncounterRuntime(
@@ -4452,12 +4653,15 @@ export class GameEngine {
     color: string,
     radius: number,
   ): void {
+    if (this.bullets.length >= TUNING.maxActiveBullets) return;
+    const ddaSpeedMult = this.isLowHpReliefActive() ? 0.88 : 1;
+    const effSpeed = speed * ddaSpeedMult;
     this.bullets.push({
       id: this.nextEntityId++,
       x,
       y,
-      vx: Math.cos(angle) * speed,
-      vy: Math.sin(angle) * speed,
+      vx: Math.cos(angle) * effSpeed,
+      vy: Math.sin(angle) * effSpeed,
       radius,
       color,
       lifeFrames: 360,
@@ -4656,13 +4860,8 @@ export class GameEngine {
         this.pickups.splice(i, 1);
         this.audio.playXpPickup();
         const xpGain = Math.max(1, Math.round(orb.xp * (1 + this.metaLevel('lingmai') * 0.12)));
-        const stoneBonus =
-          1 +
-          this.skillRank('stone_magnet') * 0.18 +
-          this.metaLevel('jiyuan') * 0.15 +
-          gear.yieldPct;
         if (orb.stones > 0) {
-          this.stonesEarnedThisRun += Math.max(1, Math.round(orb.stones * stoneBonus));
+          this.stonesEarnedThisRun += orb.stones;
         }
         p.xp += xpGain;
         let gainedLevels = 0;
@@ -4713,7 +4912,12 @@ export class GameEngine {
   }
 
   private checkTribulationTrigger(): void {
-    if (this.phase !== 'PLAYING' || this.tribulation.active || this.isTribulationPendingAltar()) {
+    if (
+      this.phase !== 'PLAYING' ||
+      this.boss.active ||
+      this.tribulation.active ||
+      this.isTribulationPendingAltar()
+    ) {
       return;
     }
     const nextLv = this.getNextEvolutionLevel();
@@ -4733,6 +4937,7 @@ export class GameEngine {
       worldWidth: this.camera.worldWidth,
       worldHeight: this.camera.worldHeight,
       worldPadding: WORLD_CONFIG.padding,
+      tribulationBonus: this.getGearStats().tribulationBonus,
     });
     this.seenTribulationTip = true;
     this.audio.playLevelUp();
@@ -4812,6 +5017,7 @@ export class GameEngine {
     }
 
     for (const db of events.demonBulletsSpawned) {
+      if (this.bullets.length >= TUNING.maxActiveBullets) break;
       this.bullets.push({
         id: this.nextEntityId++,
         x: db.x,
@@ -4989,6 +5195,107 @@ export class GameEngine {
     return false;
   }
 
+  private rollLowHpWeightedChoices(
+    exclude: SkillId[],
+    guaranteedMinRarity: 'treasure' | null,
+  ): SkillId[] {
+    const count = 3;
+    const nonMaxed = SKILL_DEFS.filter((s) => (this.skillRanks[s.id] ?? 0) < s.maxRank);
+    if (nonMaxed.length === 0) return [];
+
+    const excludeSet = new Set<SkillId>(exclude);
+    const unexcluded = nonMaxed.filter((s) => !excludeSet.has(s.id));
+    let nonImmortal = 0;
+    let immortal = 0;
+    for (const s of unexcluded) {
+      if (s.rarity === 'immortal') immortal += 1;
+      else nonImmortal += 1;
+    }
+    const useUnexcludedOnly = nonImmortal + Math.min(1, immortal) >= count;
+    const effectivePool = useUnexcludedOnly ? unexcluded : nonMaxed;
+    const rarityWeights = getSkillRarityWeights(
+      this.player.level,
+      this.waveNumber,
+      this.metaLevel('jiyuan'),
+    );
+    const ddaBoostIds = new Set<SkillId>(['blood_tribulation', 'golden_bell', 'taiji_stasis']);
+
+    const pickFrom = (candidates: readonly SkillDef[]): SkillDef | null => {
+      if (candidates.length === 0) return null;
+      const bucketSizes: Record<SkillRarity, number> = {
+        common: 0,
+        spirit: 0,
+        treasure: 0,
+        immortal: 0,
+      };
+      for (const s of candidates) bucketSizes[s.rarity] += 1;
+      const weights = candidates.map((s) => {
+        const base = Math.max(0, rarityWeights[s.rarity]) / Math.max(1, bucketSizes[s.rarity]);
+        return base * (ddaBoostIds.has(s.id) ? 1.8 : 1.0);
+      });
+      const total = weights.reduce((a, b) => a + b, 0);
+      if (total <= 0) {
+        return candidates[Math.floor(this.rand() * candidates.length)] ?? null;
+      }
+      let cursor = clamp(this.rand(), 0, 0.999999) * total;
+      for (let i = 0; i < candidates.length; i++) {
+        if (cursor < weights[i]) return candidates[i];
+        cursor -= weights[i];
+      }
+      return candidates[candidates.length - 1] ?? null;
+    };
+
+    const chosen: SkillDef[] = [];
+    const chosenIds = new Set<SkillId>();
+    let hasImmortal = false;
+    const pushNext = (pool: readonly SkillDef[]): boolean => {
+      const candidates = pool.filter(
+        (s) => !chosenIds.has(s.id) && (!hasImmortal || s.rarity !== 'immortal'),
+      );
+      const picked = pickFrom(candidates);
+      if (!picked) return false;
+      chosen.push(picked);
+      chosenIds.add(picked.id);
+      if (picked.rarity === 'immortal') hasImmortal = true;
+      return true;
+    };
+
+    while (chosen.length < count) {
+      if (!pushNext(unexcluded)) break;
+    }
+    if (!useUnexcludedOnly) {
+      while (chosen.length < count) {
+        if (!pushNext(nonMaxed)) break;
+      }
+    }
+
+    if (
+      guaranteedMinRarity === 'treasure' &&
+      chosen.length > 0 &&
+      !chosen.some((s) => s.rarity === 'treasure' || s.rarity === 'immortal')
+    ) {
+      const highPool = effectivePool.filter(
+        (s) =>
+          !chosenIds.has(s.id) &&
+          (s.rarity === 'treasure' || s.rarity === 'immortal') &&
+          (!hasImmortal || s.rarity !== 'immortal'),
+      );
+      const guaranteed = pickFrom(highPool);
+      if (guaranteed) {
+        let replaceIdx = chosen.length - 1;
+        for (let i = chosen.length - 1; i >= 0; i--) {
+          if (excludeSet.has(chosen[i].id)) {
+            replaceIdx = i;
+            break;
+          }
+        }
+        chosen[replaceIdx] = guaranteed;
+      }
+    }
+
+    return chosen.map((s) => s.id);
+  }
+
   private rollDraftChoices(
     exclude: SkillId[],
     isReroll: boolean,
@@ -4996,16 +5303,18 @@ export class GameEngine {
     const pityTriggered = !isReroll && this.draftsWithoutHighRarity >= 2;
     const guaranteedMinRarity: 'treasure' | null =
       isReroll || pityTriggered ? 'treasure' : null;
-    const choices = rollWeightedSkillChoices({
-      ranks: this.skillRanks,
-      count: 3,
-      exclude,
-      playerLevel: this.player.level,
-      waveNumber: this.waveNumber,
-      jiyuanLevel: this.metaLevel('jiyuan'),
-      guaranteedMinRarity,
-      rand: () => this.rand(),
-    });
+    const choices = this.isLowHpReliefActive()
+      ? this.rollLowHpWeightedChoices(exclude, guaranteedMinRarity)
+      : rollWeightedSkillChoices({
+          ranks: this.skillRanks,
+          count: 3,
+          exclude,
+          playerLevel: this.player.level,
+          waveNumber: this.waveNumber,
+          jiyuanLevel: this.metaLevel('jiyuan'),
+          guaranteedMinRarity,
+          rand: () => this.rand(),
+        });
 
     if (choices.length > 0) {
       const hasHighRarity = choices.some((id) => {
@@ -5186,6 +5495,7 @@ export class GameEngine {
     let totalCrystal = Math.round(this.crystalEarnedThisRun * yieldMult);
     let totalCore = this.coreEarnedThisRun;
 
+    const prevHeroes = new Set(this.saveManager.getUnlockedHeroes());
     const firstClear = this.saveManager.recordRun(
       this.score,
       this.waveNumber,
@@ -5202,7 +5512,10 @@ export class GameEngine {
       this.saveManager.save();
     }
     if (firstClear) {
-      totalStones += biomeCfg.firstClearBonus.stones;
+      const underdogBonus = this.underdogRun
+        ? Math.round(biomeCfg.firstClearBonus.stones * 0.25)
+        : 0;
+      totalStones += biomeCfg.firstClearBonus.stones + underdogBonus;
       totalCrystal += biomeCfg.firstClearBonus.crystal;
       totalCore += biomeCfg.firstClearBonus.core;
     }
@@ -5213,9 +5526,11 @@ export class GameEngine {
       crystal: totalCrystal,
       core: totalCore,
     });
-    this.handleNewlyUnlockedHeroes(
-      this.saveManager.recordCareerProgress({ spiritStonesEarned: totalStones }),
-    );
+    this.saveManager.checkMilestoneHeroUnlocks();
+    const newlyUnlocked = this.saveManager
+      .getUnlockedHeroes()
+      .filter((id) => !prevHeroes.has(id));
+    this.handleNewlyUnlockedHeroes(newlyUnlocked);
     this.saveManager.syncPowerRecord();
 
     this.runSummary = {

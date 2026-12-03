@@ -11,6 +11,7 @@ import {
   getStageUnlockLevels,
   getTitleAvatarStage,
 } from '../config/evolution';
+import { TUNING } from '../config/params';
 import { GameEngine } from '../game/engine';
 import { SaveManager } from '../game/storage';
 import type {
@@ -281,7 +282,10 @@ describe('第二阶段：初期渐进出怪curves与四阶角色渡劫蜕变测�
 
     expect(immortalMaxRing).toBeGreaterThan(125); // 108 * 1.16 = 125.28
     expect(immortalChargeSec).toBeLessThan(orbChargeSec);
-    expect(immortalChargeMove).toBe(orbIdleMove);
+    expect(immortalChargeMove).toBeCloseTo(
+      TUNING.playerBaseSpeed * (1 + EVOLUTION_MAP[4].moveSpeedBonus),
+      4,
+    );
 
     engine.finalizeRun(true);
     expect(engine.runSummary?.peakStage).toBeDefined();
