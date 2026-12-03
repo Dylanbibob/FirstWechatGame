@@ -24,7 +24,6 @@ export interface ArtifactCombatStats {
   blastPct: number;
   chargePct: number;
   movePct: number;
-  chargeMobilityBonus: number;
   hpBonus: number;
   waveShield: number;
   sweetSpotShift: number;
@@ -48,7 +47,6 @@ function applyVariantStats(
   if (v.blastPct) stats.blastPct += v.blastPct;
   if (v.chargePct) stats.chargePct += v.chargePct;
   if (v.movePct) stats.movePct += v.movePct;
-  if (v.chargeMobilityBonus) stats.chargeMobilityBonus += v.chargeMobilityBonus;
   if (v.hpBonus) stats.hpBonus += v.hpBonus;
   if (v.waveShield) stats.waveShield += v.waveShield;
   if (v.sweetSpotShift) stats.sweetSpotShift += v.sweetSpotShift;
@@ -67,7 +65,6 @@ export function getArtifactCombatStats(save: SaveData): ArtifactCombatStats {
     blastPct: 0,
     chargePct: 0,
     movePct: 0,
-    chargeMobilityBonus: 0,
     hpBonus: 0,
     waveShield: 0,
     sweetSpotShift: 0,
@@ -94,7 +91,6 @@ export function getArtifactCombatStats(save: SaveData): ArtifactCombatStats {
     if (def.blastPct) stats.blastPct += def.blastPct * scale;
     if (def.chargePct) stats.chargePct += def.chargePct * scale;
     if (def.movePct) stats.movePct += def.movePct * scale;
-    if (def.chargeMobilityBonus) stats.chargeMobilityBonus += def.chargeMobilityBonus;
     if (def.hpBonus) stats.hpBonus += def.hpBonus + Math.floor(Math.log2(1 + clampedLv / 12));
     if (def.waveShield) {
       stats.waveShield += def.waveShield + (clampedLv >= 7 ? 1 : 0) + (clampedLv >= 90 ? 1 : 0);

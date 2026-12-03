@@ -415,6 +415,10 @@ export function computeDamageToBoss(
     }
   }
 
+  const weakMult = boss.weakFrames > 0 ? BOSS_CONFIG.weakDamageMult : BOSS_CONFIG.nonWeakDamageMult;
+  const maxSingleHit = Math.max(45, Math.round(boss.maxHp * BOSS_CONFIG.maxSingleHitRatio));
+  const rawDmg = Math.max(1, Math.min(Math.round(baseDamage * weakMult), maxSingleHit));
+
   // 2. 太虚劫雷尊: yin/yang polarity barrier check
   if (
     runtime.bossId === 'boss_jielei' &&
@@ -434,23 +438,33 @@ export function computeDamageToBoss(
       callout = isGolden ? '天人合一 · 阴阳破盾!' : '阴阳相克 · 雷盾崩碎!';
     } else {
       runtime.polarity.hp = Math.max(0, runtime.polarity.hp - Math.round(baseDamage * 0.2));
+      const chipDamage = Math.max(1, Math.round(rawDmg * 0.25));
+      if (runtime.polarity.hp <= 0) {
+        runtime.polarity.broken = true;
+        runtime.polarity.switchTimerFrames = 360;
+        barrierShattered = true;
+        staggerBonus = 45;
+        boss.stagger += staggerBonus;
+        callout = '灵力磨碎 · 阴阳雷盾破!';
+      } else {
+        callout =
+          runtime.polarity.phase === 'yin'
+            ? '阴极减伤 · 满月或阳击破盾!'
+            : '阳极减伤 · 满月或阴击破盾!';
+      }
       return {
-        finalDamage: 0,
-        blocked: true,
-        blockReason: 'yin_yang_barrier',
-        barrierShattered: false,
-        staggerBonus: 0,
-        callout: runtime.polarity.phase === 'yin' ? '阴极护体 · 需满月或阳击破之!' : '阳极护体 · 需满月或阴击破之!',
+        finalDamage: chipDamage,
+        blocked: false,
+        blockReason: null,
+        barrierShattered,
+        staggerBonus,
+        callout,
       };
     }
   }
 
-  const weakMult = boss.weakFrames > 0 ? BOSS_CONFIG.weakDamageMult : BOSS_CONFIG.nonWeakDamageMult;
-  const maxSingleHit = Math.max(45, Math.round(boss.maxHp * BOSS_CONFIG.maxSingleHitRatio));
-  const finalDamage = Math.max(1, Math.min(Math.round(baseDamage * weakMult), maxSingleHit));
-
   return {
-    finalDamage,
+    finalDamage: rawDmg,
     blocked: false,
     blockReason: null,
     barrierShattered,

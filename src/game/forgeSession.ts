@@ -261,6 +261,7 @@ export function startAnvilSession(
   slot: ArtifactSlot,
   furnaceId: FurnaceTierId,
   rand: () => number,
+  existingArtifactId?: string | null,
 ): AnvilSession200 | null {
   const recipe = FURNACE_RECIPES.find((r) => r.id === furnaceId);
   const preset = FURNACE_BOARD_PRESETS[furnaceId];
@@ -268,26 +269,37 @@ export function startAnvilSession(
     return null;
   }
 
+  const existing = existingArtifactId ? save.ownedArtifacts[existingArtifactId] : undefined;
+  const existingDef = existing ? ARTIFACT_MAP[existing.id] : undefined;
+  const resolvedSlot = existingDef ? existingDef.slot : slot;
+  const resolvedBaseRarity = existingDef ? existingDef.rarity : preset.startRarity;
+  const startId = existing
+    ? existing.id
+    : pickSlotArtifactByRarity(resolvedSlot, preset.startRarity, rand);
+  const startLevel = existing ? Math.max(0, Math.min(MAX_ANVIL_LEVEL, existing.level)) : 0;
+
   save.spiritStones -= recipe.stoneCost;
   save.materials.iron -= recipe.ironCost;
   save.materials.crystal -= recipe.crystalCost;
   save.materials.core -= recipe.coreCost;
 
-  const startId = pickSlotArtifactByRarity(slot, preset.startRarity, rand);
-
   return {
     active: true,
     finished: false,
     shattered: false,
+    cracked: false,
     cashedOut: false,
-    slot,
+    slot: resolvedSlot,
     furnaceId,
     artifactId: startId,
-    baseRarity: preset.startRarity,
-    level: 0,
-    affix: null,
-    variant: null,
-    secondaryVariant: null,
+    existingArtifactId: existing ? existing.id : null,
+    baseLevel: startLevel,
+    charmProtected: save.materials.charms > 0,
+    baseRarity: resolvedBaseRarity,
+    level: startLevel,
+    affix: existing ? existing.affix : null,
+    variant: existing ? (existing.variant ?? null) : null,
+    secondaryVariant: existing ? (existing.secondaryVariant ?? null) : null,
     strikesCount: 0,
     combo: 0,
     maxCombo: 0,
@@ -295,7 +307,7 @@ export function startAnvilSession(
     frenzyStrikesLeft: 0,
     frenzyTimeLeftSec: 0,
     frenzyDurationSec: 0,
-    frenzyPeakLevel: 0,
+    frenzyPeakLevel: startLevel,
     hammerCooldownSec: 0,
     phoenixRescueUsed: false,
     investedStones: recipe.stoneCost,
@@ -307,6 +319,26 @@ export function startAnvilSession(
     lastResult: null,
     history: [],
   };
+}
+
+/**
+ * Toggles charm protection on the active anvil session.
+ * Turning protection on requires at least 1 charm in `save.materials.charms`.
+ */
+export function toggleAnvilCharmProtection(
+  session: AnvilSessionState,
+  save: SaveData,
+): boolean {
+  if (session.charmProtected) {
+    session.charmProtected = false;
+    return false;
+  }
+  if (save.materials.charms <= 0) {
+    session.charmProtected = false;
+    return false;
+  }
+  session.charmProtected = true;
+  return true;
 }
 
 function rollOutcomeFromBoard(
@@ -441,7 +473,10 @@ export function executeAnvilStrike(
   let addedVariant: ArtifactVariantId | null = null;
   let frenzyTriggered = false;
   let phoenixRescued = false;
+  let charmRescued = false;
   let shattered = false;
+  let cracked = false;
+  let crackPenalty = 0;
   let refundedStones = 0;
   let refundedIron = 0;
   let heatGain = preset.heatPerStrike;
@@ -515,8 +550,19 @@ export function executeAnvilStrike(
         phoenixRescued = true;
         session.phoenixRescueUsed = true;
         heatGain += 10;
+      } else if (session.charmProtected && save.materials.charms > 0) {
+        save.materials.charms -= 1;
+        charmRescued = true;
+        if (save.materials.charms <= 0) {
+          session.charmProtected = false;
+        }
       } else {
+        const floorLevel = session.baseLevel ?? 0;
+        crackPenalty = Math.min(Math.max(0, session.level - floorLevel), 12);
+        session.level = Math.max(floorLevel, session.level - 12);
+        cracked = true;
         shattered = true;
+        session.cracked = true;
         session.shattered = true;
         session.finished = true;
         session.active = false;
@@ -524,15 +570,19 @@ export function executeAnvilStrike(
         session.frenzyStrikesLeft = 0;
         ext.frenzyTimeLeftSec = 0;
         if (hasRelic(save, 'scrap_alchemist')) {
-          refundedStones = Math.max(2, Math.ceil(session.investedStones * 0.35));
-          refundedIron = Math.max(1, Math.ceil(session.investedIron * 0.5));
+          refundedStones = Math.max(4, Math.ceil(session.investedStones * 0.5));
+          refundedIron = Math.max(2, Math.ceil(session.investedIron * 0.6));
         } else {
-          refundedIron = 1;
+          refundedStones = Math.max(4, Math.ceil(session.investedStones * 0.25));
+          refundedIron = Math.max(2, Math.ceil(session.investedIron * 0.35));
         }
         save.spiritStones += refundedStones;
         save.materials.iron += refundedIron;
         session.refundedStones += refundedStones;
         session.refundedIron += refundedIron;
+        if (session.level > 0 || session.existingArtifactId) {
+          preserveSessionArtifactToSave(session, save);
+        }
       }
       break;
     }
@@ -589,6 +639,12 @@ export function executeAnvilStrike(
   if (phoenixRescued) {
     headline = '凤凰涅槃救炉！';
     subline = '余烬替你挡下一劫，法宝安然无恙！';
+  } else if (charmRescued) {
+    headline = '护炉符显威 · 挡下重创！';
+    subline = '消耗 1 枚护炉符护住器胚，品阶丝毫无损！';
+  } else if (cracked) {
+    headline = '炉火失控 · 裂纹跌级';
+    subline = '器胚跌落并保留当前品阶，同时返还部分灵石玄铁！';
   } else if (addedVariant) {
     const vDef = ARTIFACT_VARIANT_MAP[addedVariant];
     headline = `奇变 · ${vDef.prefix.replace('·', '')}！`;
@@ -622,6 +678,8 @@ export function executeAnvilStrike(
     frenzyTriggered,
     phoenixRescued,
     shattered,
+    cracked,
+    crackPenalty,
     refundedStones,
     refundedIron,
     headline,
@@ -650,20 +708,16 @@ export interface KeepCashOutResult {
   powerAfter: number;
 }
 
-export function cashOutKeepArtifact(
+function preserveSessionArtifactToSave(
   session: AnvilSessionState,
   save: SaveData,
-): KeepCashOutResult | null {
-  if (session.shattered || session.cashedOut) return null;
-
-  const ext = session as Partial<AnvilSession200>;
+): {
+  isNewCodex: boolean;
+  equipped: boolean;
+  powerBefore: number;
+  powerAfter: number;
+} {
   const powerBefore = computePowerBreakdown(save).totalPower;
-  session.cashedOut = true;
-  session.finished = true;
-  session.active = false;
-  session.frenzyStrikesLeft = 0;
-  ext.frenzyTimeLeftSec = 0;
-
   const isNewCodex = !save.codexUnlocked[session.artifactId];
   save.codexUnlocked[session.artifactId] = true;
   if (session.variant) save.unlockedVariants[session.variant] = true;
@@ -711,6 +765,27 @@ export function cashOutKeepArtifact(
   if (powerAfter > save.bestPower) {
     save.bestPower = powerAfter;
   }
+
+  return { isNewCodex, equipped, powerBefore, powerAfter };
+}
+
+export function cashOutKeepArtifact(
+  session: AnvilSessionState,
+  save: SaveData,
+): KeepCashOutResult | null {
+  if (session.shattered || session.cashedOut) return null;
+
+  const ext = session as Partial<AnvilSession200>;
+  session.cashedOut = true;
+  session.finished = true;
+  session.active = false;
+  session.frenzyStrikesLeft = 0;
+  ext.frenzyTimeLeftSec = 0;
+
+  const { isNewCodex, equipped, powerBefore, powerAfter } = preserveSessionArtifactToSave(
+    session,
+    save,
+  );
 
   return {
     artifactId: session.artifactId,

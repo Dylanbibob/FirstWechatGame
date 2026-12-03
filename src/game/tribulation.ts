@@ -69,6 +69,7 @@ export interface TribulationTrialState {
   reward: TribulationCompletionReward | null;
   timedOut: boolean;
   nextStrikeId: number;
+  tribulationBonus: number;
 }
 
 export interface TribulationPlayerContext {
@@ -137,6 +138,7 @@ export interface CreateTribulationTrialOptions {
   worldHeight?: number;
   worldPadding?: number;
   startMode?: TribulationMode;
+  tribulationBonus?: number;
 }
 
 const DEFAULT_WORLD_SIZE = 1120;
@@ -195,8 +197,11 @@ export function computeHeartDemonMaxHp(
 export function evaluateTribulationGrade(
   hitsTaken: number,
   elapsedSec: number,
+  tribulationBonus = 0,
 ): TribulationGrade {
-  if (hitsTaken === 0 && elapsedSec < TRIBULATION_CONFIG.perfectMaxSec) {
+  const perfectMaxSec =
+    TRIBULATION_CONFIG.perfectMaxSec * (1 + Math.max(0, tribulationBonus) * 1.5);
+  if (hitsTaken === 0 && elapsedSec < perfectMaxSec) {
     return 'perfect';
   }
   if (hitsTaken <= 1) {
@@ -375,6 +380,7 @@ export function createTribulationTrial(
     reward: null,
     timedOut: false,
     nextStrikeId: 1,
+    tribulationBonus: Math.max(0, opts.tribulationBonus ?? 0),
   };
 
   if (startMode === 'active') {
@@ -725,8 +731,8 @@ export function damageHeartDemon(
     };
   }
 
-  const damageApplied = Math.max(0, dmg);
-  if (damageApplied <= 0) {
+  const baseDmg = Math.max(0, dmg);
+  if (baseDmg <= 0) {
     return {
       hit: false,
       damageApplied: 0,
@@ -735,6 +741,7 @@ export function damageHeartDemon(
       reward: null,
     };
   }
+  const damageApplied = Math.round(baseDmg * (1 + Math.max(0, trial.tribulationBonus ?? 0)));
 
   demon.hp = Math.max(0, demon.hp - damageApplied);
   demon.hitFlashFrames = isGolden ? 8 : 5;
@@ -748,7 +755,11 @@ export function damageHeartDemon(
   }
 
   if (demon.hp <= 0) {
-    const grade = evaluateTribulationGrade(trial.hitsTaken, trial.elapsedSec);
+    const grade = evaluateTribulationGrade(
+      trial.hitsTaken,
+      trial.elapsedSec,
+      trial.tribulationBonus,
+    );
     const reward = buildTribulationReward(
       grade,
       trial.targetStage,

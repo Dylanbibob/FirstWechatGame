@@ -420,8 +420,34 @@ export function onHeroBurst(
   };
 
   switch (state.heroId) {
-    case 'cultivator':
+    case 'cultivator': {
+      if (!input.isGolden) return result;
+      const reach = input.blastRadius * 1.15;
+      const bonusDmg = input.blastDamage * 0.25;
+      const baguaAngles = [0, Math.PI * 0.5, Math.PI, -Math.PI * 0.5];
+      for (const angle of baguaAngles) {
+        state.activeConeWaves.push({
+          x: input.playerX,
+          y: input.playerY,
+          angle,
+          spreadRad: Math.PI / 9,
+          reach,
+          spotlightSurge: false,
+          lifeFrames: 16,
+          maxLifeFrames: 16,
+        });
+      }
+      for (const enemy of input.enemies) {
+        const d = Math.hypot(enemy.x - input.playerX, enemy.y - input.playerY);
+        if (d <= reach + enemy.radius) {
+          enemy.hp = Math.max(0, enemy.hp - bonusDmg);
+          enemy.hitFlashFrames = Math.max(enemy.hitFlashFrames, 6);
+          result.damagedEnemyIds.push(enemy.id);
+        }
+      }
+      result.callout = '太初八卦 · 四象破煞!';
       return result;
+    }
 
     case 'teyoupu': {
       const spotlightSurge = state.rallyHype >= 100;
