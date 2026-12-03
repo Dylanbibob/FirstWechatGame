@@ -20,7 +20,7 @@ import {
 } from './sprites';
 import type { AnvilSessionState, GroundHazard, Rect, UiButtonHitbox } from './types';
 import {
-  computeBossHudLayout,
+  computeGameplayHudLayout,
   drawPlaqueRect,
   drawRecessedWell,
   drawVectorUiIcon,
@@ -436,7 +436,7 @@ export class UiRenderer {
 
     // Bottom navigation bar: weighted hierarchy (#145, #132)
     const btnY = height - safeBottom - 62;
-    const selY = btnY - (save.endlessUnlocked ? 108 : 58);
+    const selY = btnY - (save.endlessUnlocked ? 116 : 80);
     const biomeCfg = BIOME_MAP[save.selectedBiome];
     const isCleared = Boolean(save.clearedBiomes[biomeCfg.id]);
     const clearedCount = Object.values(save.clearedBiomes).filter(Boolean).length;
@@ -492,7 +492,7 @@ export class UiRenderer {
         ctx,
         engine,
         'start_endless',
-        { x: (width - 204) / 2, y: btnY - 54, w: 204, h: 46 },
+        { x: (width - 204) / 2, y: btnY - 58, w: 204, h: 46 },
         '无尽渡劫挑战',
         {
           fontSize: 15,
@@ -581,9 +581,9 @@ export class UiRenderer {
       const bounce = Math.sin(engine.platform.now() * 0.007) * 3.5;
       const badgeRect: Rect = {
         x: 18 + Math.max(0, (forgeW - 72) / 2),
-        y: btnY - 30 + bounce,
+        y: btnY - 27 + bounce,
         w: 72,
-        h: 24,
+        h: 22,
       };
       drawRoundRect(ctx, badgeRect, 12, '#4f3611', '#ffd463', 1.6);
       ctx.textAlign = 'center';
@@ -595,13 +595,20 @@ export class UiRenderer {
   }
 
   private drawGameplayHud(ctx: CanvasRenderingContext2D, engine: GameEngine): void {
-    const { width, height, safeTop, safeBottom, capsuleLeft, capsuleBottom } = engine.viewport;
+    const { width, height, safeTop, safeBottom, capsuleBottom } = engine.viewport;
     const p = engine.player;
     const biomeCfg = BIOME_MAP[engine.activeBiome];
     const save = engine.saveManager.getData();
     const ext = engine as EngineUiExt;
 
-    // Left: HP pips + shield
+    const hudLayout = computeGameplayHudLayout(
+      engine.viewport,
+      engine.camera.worldWidth,
+      engine.camera.worldHeight,
+    );
+    const rightSafeX = hudLayout.rightClusterLeft - 10;
+
+    // Left: HP pips + shield (kept clear of Pause & MiniMap cluster)
     const hx = 18;
     const hy = safeTop + 16;
     for (let i = 0; i < p.maxHp; i++) {
@@ -614,10 +621,14 @@ export class UiRenderer {
       ctx.stroke();
     }
     if (p.shield > 0) {
-      ctx.fillStyle = '#f5be49';
-      ctx.font = 'bold 13px "PingFang SC", sans-serif';
-      ctx.textAlign = 'left';
-      ctx.fillText(`金钟x${p.shield}`, hx + p.maxHp * 21 + 4, hy + 4);
+      const shieldX = hx + p.maxHp * 21 + 4;
+      const shieldMaxW = rightSafeX - shieldX;
+      if (shieldMaxW > 24) {
+        ctx.fillStyle = '#f5be49';
+        ctx.font = 'bold 13px "PingFang SC", sans-serif';
+        ctx.textAlign = 'left';
+        ctx.fillText(`金钟x${p.shield}`, shieldX, hy + 4, shieldMaxW);
+      }
     }
 
     // Left row 2: Biome, Wave & Score
@@ -628,24 +639,21 @@ export class UiRenderer {
       `${biomeCfg.shortName} · 第${engine.waveNumber}波  ·  分 ${engine.score}`,
       18,
       safeTop + 40,
+      Math.max(120, rightSafeX - 18),
     );
 
-    // XP Bar anchored to left cluster so top-center remains open (#252 HUD)
-    const barW = Math.min(180, Math.max(112, capsuleLeft - 110));
+    // XP Bar anchored to left cluster so top-center & MiniMap remain clear (#252 HUD)
+    const barW = Math.min(180, Math.max(96, rightSafeX - 18));
     ctx.fillStyle = 'rgba(255, 255, 255, 0.1)';
     ctx.fillRect(18, safeTop + 50, barW, 5);
     ctx.fillStyle = engine.pendingLevelUps > 0 ? '#ffd463' : '#59d2b0';
     ctx.fillRect(18, safeTop + 50, barW * Math.min(1, p.xp / Math.max(1, p.xpToNext)), 5);
 
-    // Pause button placed safely below WeChat capsule (>= 44px touch area)
-    const pauseY = Math.max(safeTop + 8, capsuleBottom + 4);
-    const pauseX = width - 62;
-
     // Left row 3: Evolution Stage tag
     const stageCfg = engine.getEvolutionConfig();
     const nextEvoLv = engine.getNextEvolutionLevel();
     const stageSub = nextEvoLv ? `Lv.${nextEvoLv}引劫` : '已臻圆满';
-    const bossHudBottom = engine.boss.active ? computeBossHudLayout(engine.viewport).bottomY : 0;
+    const bossHudBottom = engine.boss.active ? hudLayout.boss.bottomY : 0;
     let hudExtraY = safeTop + 65;
     ctx.fillStyle = stageCfg.accentColor;
     ctx.font = 'bold 13px "PingFang SC", sans-serif';
@@ -653,7 +661,7 @@ export class UiRenderer {
       `${stageCfg.tag}·${stageCfg.name} · ${stageSub}`,
       18,
       hudExtraY,
-      Math.max(140, capsuleLeft - 32),
+      Math.max(120, rightSafeX - 18),
     );
 
     // Push extra status lines below Boss HUD when Boss is active (#252)
@@ -666,7 +674,7 @@ export class UiRenderer {
         hudExtraY += 18;
         ctx.fillStyle = '#6ce6c1';
         ctx.font = 'bold 13px "PingFang SC", sans-serif';
-        ctx.fillText('聚灵泉汲取中 · 聚气 +45%', 18, hudExtraY);
+        ctx.fillText('聚灵泉汲取中 · 聚气 +45%', 18, hudExtraY, Math.max(120, rightSafeX - 18));
       } else if ((ext.springSurgeTimerSec ?? 0) > 0 && engine.phase === 'PLAYING') {
         hudExtraY += 18;
         ctx.fillStyle = '#6ce6c1';
@@ -675,6 +683,7 @@ export class UiRenderer {
           `✦ 汲泉化灵 ${(ext.springSurgeTimerSec ?? 0).toFixed(1)}s · 随身聚气+35%`,
           18,
           hudExtraY,
+          Math.max(120, rightSafeX - 18),
         );
       }
     }
@@ -712,18 +721,28 @@ export class UiRenderer {
         hudExtraY += 16;
         ctx.fillStyle = statusColor;
         ctx.font = 'bold 13px "PingFang SC", sans-serif';
-        ctx.fillText(statusText, 18, hudExtraY, Math.max(180, pauseX - 24));
+        ctx.fillText(statusText, 18, hudExtraY, Math.max(120, rightSafeX - 18));
       }
     }
 
-    // Spatial Tribulation HUD banner (guaranteed below Boss HUD and status lines)
-    const bannerBaseY = Math.max(safeTop + 84, capsuleBottom + 8, bossHudBottom + 8, hudExtraY + 14);
+    // Spatial Tribulation HUD banner (guaranteed clear of Boss HUD, Pause & MiniMap)
+    const bannerBaseY = Math.max(
+      safeTop + 84,
+      hudLayout.hasCapsule ? capsuleBottom + 8 : safeTop + 84,
+      bossHudBottom + 8,
+      hudExtraY + 14,
+    );
+    const placeTopBanner = (desiredW: number, y: number): { x: number; w: number } => {
+      const clearRight = y <= hudLayout.rightClusterBottom + 6 ? rightSafeX : width - 14;
+      const bw = Math.min(desiredW, Math.max(160, clearRight - 14));
+      const bx = Math.max(14, Math.min(Math.round((width - bw) / 2), clearRight - bw));
+      return { x: bx, w: bw };
+    };
     let topBannerBottom = bannerBaseY + 2;
     if (engine.phase === 'PLAYING') {
       const t = engine.tribulation;
       if (t.mode === 'altar_wait' && t.altarX > 0) {
-        const bannerW = Math.min(324, width - 28);
-        const bannerX = (width - bannerW) / 2;
+        const { x: bannerX, w: bannerW } = placeTopBanner(324, bannerBaseY);
         const bannerY = bannerBaseY;
         drawRoundRect(
           ctx,
@@ -739,8 +758,9 @@ export class UiRenderer {
         ctx.font = 'bold 13px "PingFang SC", sans-serif';
         ctx.fillText(
           '⚡ 心魔劫坛已现 · 循金箭站入引雷 (斩心魔即稳渡)',
-          width / 2,
+          bannerX + bannerW / 2,
           bannerY + 18,
+          bannerW - 16,
         );
         topBannerBottom = bannerY + 42;
       } else if (t.mode === 'active') {
@@ -752,8 +772,7 @@ export class UiRenderer {
             : t.hitsTaken <= 1
               ? '当前灵阶评定(胜即晋升)'
               : '斩灭心魔即成(100%稳渡)';
-        const bannerW = Math.min(312, width - 28);
-        const bannerX = (width - bannerW) / 2;
+        const { x: bannerX, w: bannerW } = placeTopBanner(312, bannerBaseY);
         const bannerY = bannerBaseY;
         drawRoundRect(
           ctx,
@@ -766,15 +785,16 @@ export class UiRenderer {
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
         ctx.fillStyle = '#ffd463';
-        ctx.font = 'bold 15px "PingFang SC", sans-serif';
+        ctx.font = 'bold 14.5px "PingFang SC", sans-serif';
         ctx.fillText(
           `⚡ 心魔试炼 · 剩余${Math.max(0, t.remainingSec).toFixed(1)}s · 心魔${demonHpPct}%`,
-          width / 2,
+          bannerX + bannerW / 2,
           bannerY + 15,
+          bannerW - 16,
         );
         ctx.fillStyle = '#e5b8ff';
         ctx.font = 'bold 13px "PingFang SC", sans-serif';
-        ctx.fillText(gradeTip, width / 2, bannerY + 34);
+        ctx.fillText(gradeTip, bannerX + bannerW / 2, bannerY + 34, bannerW - 16);
         ctx.fillStyle = 'rgba(255, 255, 255, 0.14)';
         ctx.fillRect(bannerX + 12, bannerY + 44, bannerW - 24, 4);
         ctx.fillStyle = '#b44cff';
@@ -786,8 +806,7 @@ export class UiRenderer {
         );
         topBannerBottom = bannerY + 58;
       } else if (t.mode === 'cooldown' && t.retryCooldownSec > 0) {
-        const bannerW = Math.min(266, width - 36);
-        const bannerX = (width - bannerW) / 2;
+        const { x: bannerX, w: bannerW } = placeTopBanner(266, bannerBaseY);
         const bannerY = bannerBaseY;
         drawRoundRect(
           ctx,
@@ -803,33 +822,33 @@ export class UiRenderer {
         ctx.font = 'bold 13px "PingFang SC", sans-serif';
         ctx.fillText(
           `道心沉淀 · 灵坛重凝倒计时 ${Math.ceil(t.retryCooldownSec)}s`,
-          width / 2,
+          bannerX + bannerW / 2,
           bannerY + 17,
+          bannerW - 16,
         );
         topBannerBottom = bannerY + 40;
       } else if (engine.ascensionBannerTimer > 0) {
         const alpha = Math.min(1, engine.ascensionBannerTimer);
         ctx.save();
         ctx.globalAlpha = alpha;
-        const bw = Math.min(294, width - 28);
-        const bx = (width - bw) / 2;
+        const { x: bx, w: bw } = placeTopBanner(294, bannerBaseY);
         const by = bannerBaseY;
         drawRoundRect(ctx, { x: bx, y: by, w: bw, h: 46 }, 10, 'rgba(18, 22, 30, 0.92)', '#ffd463', 1.4);
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
         ctx.fillStyle = '#ffd463';
         ctx.font = 'bold 15px serif';
-        ctx.fillText(engine.ascensionBannerTitle, width / 2, by + 15);
+        ctx.fillText(engine.ascensionBannerTitle, bx + bw / 2, by + 15, bw - 16);
         ctx.fillStyle = '#9ef5dd';
         ctx.font = '13px "PingFang SC", sans-serif';
-        ctx.fillText(engine.ascensionBannerSub, width / 2, by + 34);
+        ctx.fillText(engine.ascensionBannerSub, bx + bw / 2, by + 34, bw - 16);
         ctx.restore();
         topBannerBottom = by + 52;
       }
     }
 
     if (engine.phase === 'PLAYING') {
-      this.addButton(ctx, engine, 'pause', { x: pauseX, y: pauseY, w: 46, h: 46 }, '', {
+      this.addButton(ctx, engine, 'pause', hudLayout.pauseRect, '', {
         icon: 'pause',
         variant: 'secondary',
         textColor: '#f2e6cf',
@@ -843,10 +862,10 @@ export class UiRenderer {
         h: 74,
       });
 
-      // Mid-left edge banked level-up badge (clear of top-left hero status, WeChat capsule & bottom thumb zone)
+      // Mid-left edge banked level-up badge (clear of top-left hero status, Boss HUD & bottom thumb zone)
       if (engine.pendingLevelUps > 0) {
         const draftBtnH = 44;
-        const minDraftY = safeTop + 148;
+        const minDraftY = Math.max(safeTop + 148, bossHudBottom + 12);
         const maxDraftY = Math.max(minDraftY, height - safeBottom - 120);
         const draftBtnY = Math.max(
           minDraftY,
@@ -891,14 +910,14 @@ export class UiRenderer {
 
       // Tutorial praise pill OR non-blocking Beat 2 & Beat 3 tutorial banner
       if ((ext.tutorialPraiseTimer ?? 0) > 0 && ext.tutorialPraiseText) {
-        const pw = Math.min(300, width - 32);
-        const pr: Rect = { x: (width - pw) / 2, y: topBannerBottom + 8, w: pw, h: 36 };
+        const { x: px, w: pw } = placeTopBanner(300, topBannerBottom + 8);
+        const pr: Rect = { x: px, y: topBannerBottom + 8, w: pw, h: 36 };
         drawRoundRect(ctx, pr, 14, 'rgba(30, 48, 36, 0.94)', '#6ce6c1', 1.6);
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
         ctx.fillStyle = '#ffd463';
         ctx.font = 'bold 14px "PingFang SC", sans-serif';
-        ctx.fillText(ext.tutorialPraiseText, width / 2, pr.y + pr.h / 2);
+        ctx.fillText(ext.tutorialPraiseText, pr.x + pr.w / 2, pr.y + pr.h / 2, pr.w - 16);
       } else if (!save.tutorial.completed && (!save.tutorial.charged || !save.tutorial.goldenReleased)) {
         const rightMargin = 106;
         const availW = Math.max(180, width - 14 - rightMargin);
@@ -929,15 +948,18 @@ export class UiRenderer {
       }
     }
 
-    // Wave banner announcement
+    // Wave banner announcement (keep clear of MiniMap on top-right)
     if (engine.waveBannerTimer > 0 && engine.phase === 'PLAYING') {
       const alpha = Math.min(1, engine.waveBannerTimer);
+      const waveY = topBannerBottom + 24;
+      const waveCenter = waveY <= hudLayout.rightClusterBottom + 10 ? rightSafeX / 2 + 7 : width / 2;
+      const waveMaxW = waveY <= hudLayout.rightClusterBottom + 10 ? Math.max(160, rightSafeX - 18) : width - 36;
       ctx.save();
       ctx.globalAlpha = alpha;
       ctx.textAlign = 'center';
       ctx.fillStyle = '#ffd463';
       ctx.font = 'bold 22px serif';
-      ctx.fillText(engine.waveBannerText, width / 2, topBannerBottom + 24);
+      ctx.fillText(engine.waveBannerText, waveCenter, waveY, waveMaxW);
       ctx.restore();
     }
   }
@@ -1277,25 +1299,25 @@ export class UiRenderer {
 
     const availH = Math.max(360, height - safeTop - safeBottom - 66);
     const tight = availH < 500;
-    const primaryH = 50;
+    const primaryH = tight ? 48 : 50;
     const btnH = 44;
-    const btnGap = tight ? 7 : 8;
-    const rowGap = tight ? 24 : 28;
+    const btnGap = tight ? 6 : 8;
+    const rowGap = tight ? 22 : 28;
     const praiseH = 26;
-    const headerH = tight ? 92 : 106;
-    const wellPad = 14;
+    const headerH = tight ? 88 : 106;
+    const wellPad = tight ? 11 : 14;
     const wellH = (rows.length - 1) * rowGap + wellPad * 2 + 4;
     const buttonsBlockH =
       primaryH +
       btnGap +
       (hasDoubleBtn ? btnH + btnGap : 0) +
       btnH;
-    const cardPadBottom = tight ? 12 : 14;
+    const cardPadBottom = tight ? 10 : 14;
 
     const neededCardH = headerH + wellH + (tight ? 8 : 12) + buttonsBlockH + cardPadBottom;
-    const cardH = Math.min(availH, Math.max(neededCardH, tight ? 380 : 440));
+    const cardH = Math.max(neededCardH, Math.min(availH, tight ? 380 : 440));
     const cardY =
-      safeTop + Math.max(8, Math.floor((height - safeTop - safeBottom - (cardH + 56)) / 2));
+      safeTop + Math.max(6, Math.floor((height - safeTop - safeBottom - (cardH + 54)) / 2));
     const card: Rect = { x: 18, y: cardY, w: width - 36, h: cardH };
     drawPlaqueRect(ctx, card, {
       radius: 16,

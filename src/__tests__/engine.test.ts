@@ -5,7 +5,7 @@ import { ENEMY_ARCHETYPES, TUNING } from '../config/params';
 import { SKILL_DEFS, SKILL_MAP } from '../config/skills';
 import { GameEngine } from '../game/engine';
 import { SaveManager } from '../game/storage';
-import { computeBossHudLayout } from '../game/uiPrimitives';
+import { computeGameplayHudLayout } from '../game/uiPrimitives';
 import { UiRenderer } from '../game/uiRenderer';
 import type {
   AdPlacement,
@@ -852,36 +852,57 @@ describe('《灵阵破煞》核心引擎与樱井机制测试', () => {
       }
     };
 
+    const rectOverlap = (
+      a: { x: number; y: number; w: number; h: number },
+      b: { x: number; y: number; w: number; h: number },
+    ) =>
+      a.x < b.x + b.w &&
+      a.x + a.w > b.x &&
+      a.y < b.y + b.h &&
+      a.y + a.h > b.y;
+
     const viewports: ViewportMetrics[] = [
       { width: 390, height: 844, dpr: 2, safeTop: 44, safeBottom: 34, capsuleLeft: 296, capsuleBottom: 80 },
-      { width: 360, height: 740, dpr: 2, safeTop: 14, safeBottom: 12, capsuleLeft: 344, capsuleBottom: 46 },
+      { width: 390, height: 844, dpr: 2, safeTop: 14, safeBottom: 16, capsuleLeft: 374, capsuleBottom: 46 },
+      { width: 360, height: 740, dpr: 2, safeTop: 14, safeBottom: 16, capsuleLeft: 344, capsuleBottom: 46 },
+      { width: 320, height: 568, dpr: 2, safeTop: 14, safeBottom: 16, capsuleLeft: 304, capsuleBottom: 46 },
     ];
 
     for (const vp of viewports) {
-      const bossLayout = computeBossHudLayout(vp);
-      const xpTop = vp.safeTop + 50;
-      const xpBottom = xpTop + 5;
-      const stageBottom = vp.safeTop + 65 + 7;
-      // Boss HUD panel sits strictly below XP bar and Evolution tag
-      expect(bossLayout.panelRect.y).toBeGreaterThanOrEqual(xpBottom);
-      expect(bossLayout.panelRect.y).toBeGreaterThanOrEqual(stageBottom);
+      const hud = computeGameplayHudLayout(vp, 1280, 1560);
+      const bossLayout = hud.boss;
+      const leftCoreHudRect = { x: 18, y: vp.safeTop + 8, w: 180, h: 66 };
 
-      // Clear of Pause button (width - 62, pauseY .. pauseY + 46)
-      const pauseX = vp.width - 62;
-      expect(bossLayout.panelRect.x + bossLayout.panelRect.w).toBeLessThanOrEqual(pauseX);
+      // 1) Pause button NEVER overlaps MiniMap
+      expect(rectOverlap(hud.pauseRect, hud.miniMapRect), `pause vs minimap @${vp.width}`).toBe(false);
+      // 2) Boss HUD NEVER overlaps Pause, MiniMap, or Left Core HUD
+      expect(rectOverlap(bossLayout.panelRect, hud.pauseRect), `boss vs pause @${vp.width}`).toBe(false);
+      expect(rectOverlap(bossLayout.panelRect, hud.miniMapRect), `boss vs minimap @${vp.width}`).toBe(false);
+      expect(rectOverlap(bossLayout.panelRect, leftCoreHudRect), `boss vs leftHud @${vp.width}`).toBe(false);
 
-      // Clear of WeChat capsule vertically or horizontally
-      const overlapsCapsuleY = bossLayout.panelRect.y < vp.capsuleBottom;
-      if (overlapsCapsuleY) {
-        expect(bossLayout.panelRect.x + bossLayout.panelRect.w).toBeLessThanOrEqual(vp.capsuleLeft);
+      // 3) Clear of WeChat capsule when present
+      if (hud.hasCapsule) {
+        const capsuleRect = {
+          x: vp.capsuleLeft,
+          y: 0,
+          w: vp.width - vp.capsuleLeft,
+          h: vp.capsuleBottom,
+        };
+        expect(rectOverlap(hud.pauseRect, capsuleRect), `pause vs capsule @${vp.width}`).toBe(false);
+        expect(rectOverlap(hud.miniMapRect, capsuleRect), `minimap vs capsule @${vp.width}`).toBe(false);
+        expect(rectOverlap(bossLayout.panelRect, capsuleRect), `boss vs capsule @${vp.width}`).toBe(false);
       }
 
       const { engine } = createTestEngine();
       engine.viewport = vp;
       const ui = new UiRenderer(null);
 
-      // Title
+      // Title (normal & endless)
       assertAllButtonsAtLeast44(engine, ui, `title@${vp.width}`);
+      const forgeBtn = engine.uiButtons.find((b) => b.id === 'open_forge')!;
+      const biomePrev = engine.uiButtons.find((b) => b.id === 'biome_prev')!;
+      expect(biomePrev.rect.y + biomePrev.rect.h).toBeLessThan(forgeBtn.rect.y);
+
       // Hero select modal
       engine.heroModalOpen = true;
       assertAllButtonsAtLeast44(engine, ui, `heroes@${vp.width}`);
@@ -893,13 +914,17 @@ describe('《灵阵破煞》核心引擎与樱井机制测试', () => {
       assertAllButtonsAtLeast44(engine, ui, `codex@${vp.width}`);
       engine.phase = 'LEADERBOARD';
       assertAllButtonsAtLeast44(engine, ui, `rank@${vp.width}`);
-      // Forge tabs & Anvil Stage
+      // Forge tabs & Anvil Stage (verify forge_open_anvil never overlaps footer)
       const save = engine.saveManager.getData();
       save.spiritStones = 500;
       save.materials.iron = 50;
       engine.phase = 'FORGE';
       engine.forgeTab = 'craft';
       assertAllButtonsAtLeast44(engine, ui, `forge-craft@${vp.width}`);
+      const openAnvilBtn = engine.uiButtons.find((b) => b.id === 'forge_open_anvil')!;
+      const forgeFooterBtn = engine.uiButtons.find((b) => b.id === 'close_subpage')!;
+      expect(rectOverlap(openAnvilBtn.rect, forgeFooterBtn.rect), `forge CTA vs footer @${vp.width}x${vp.height}`).toBe(false);
+
       engine.forgeTab = 'relics';
       assertAllButtonsAtLeast44(engine, ui, `forge-relics@${vp.width}`);
       engine.forgeTab = 'temper';
@@ -907,9 +932,9 @@ describe('《灵阵破煞》核心引擎与樱井机制测试', () => {
 
       engine.forgeTab = 'craft';
       ui.render(createMockCtx(), engine);
-      const openAnvilBtn = engine.uiButtons.find((b) => b.id === 'forge_open_anvil')!;
-      engine.onPointerStart(openAnvilBtn.rect.x + 10, openAnvilBtn.rect.y + 10);
-      engine.onPointerEnd(openAnvilBtn.rect.x + 10, openAnvilBtn.rect.y + 10);
+      const openBtnNow = engine.uiButtons.find((b) => b.id === 'forge_open_anvil')!;
+      engine.onPointerStart(openBtnNow.rect.x + 10, openBtnNow.rect.y + 10);
+      engine.onPointerEnd(openBtnNow.rect.x + 10, openBtnNow.rect.y + 10);
       expect(engine.anvilSession).not.toBeNull();
       assertAllButtonsAtLeast44(engine, ui, `anvil@${vp.width}`);
 
@@ -953,6 +978,9 @@ describe('《灵阵破煞》核心引擎与樱井机制测试', () => {
         doubled: false,
       };
       assertAllButtonsAtLeast44(engine, ui, `result-victory@${vp.width}`);
+      const backBtn = engine.uiButtons.find((b) => b.id === 'back_title')!;
+      const gotoMetaBtn = engine.uiButtons.find((b) => b.id === 'goto_meta')!;
+      expect(rectOverlap(backBtn.rect, gotoMetaBtn.rect), `result footer vs card @${vp.width}x${vp.height}`).toBe(false);
     }
   });
 });

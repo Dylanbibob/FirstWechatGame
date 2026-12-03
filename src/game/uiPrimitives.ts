@@ -44,6 +44,15 @@ export interface BossHudLayout {
   bottomY: number;
 }
 
+export interface GameplayHudLayout {
+  hasCapsule: boolean;
+  pauseRect: Rect;
+  miniMapRect: Rect;
+  rightClusterLeft: number;
+  rightClusterBottom: number;
+  boss: BossHudLayout;
+}
+
 export function traceRoundRectPath(
   ctx: CanvasRenderingContext2D,
   r: Rect,
@@ -209,26 +218,71 @@ export function drawRecessedWell(
 }
 
 /**
+ * Unified HUD safe-zone geometry across Pause, MiniMap, Boss Bar, and WeChat capsule.
+ * Guarantees 0px overlap between Pause, MiniMap, Boss HUD, and top-left status on 320..430px viewports.
+ */
+export function computeGameplayHudLayout(
+  viewport: ViewportMetrics,
+  worldWidth = 1280,
+  worldHeight = 1560,
+): GameplayHudLayout {
+  const hasCapsule = viewport.capsuleLeft < viewport.width - 40;
+  const pauseW = 46;
+  const pauseH = 46;
+  const pauseX = viewport.width - pauseW - 14;
+  const pauseY = hasCapsule
+    ? Math.max(viewport.safeTop + 8, viewport.capsuleBottom + 4)
+    : viewport.safeTop + 8;
+  const pauseRect: Rect = { x: pauseX, y: pauseY, w: pauseW, h: pauseH };
+
+  const mapW = 68;
+  const mapH = Math.round((mapW * Math.max(1, worldHeight)) / Math.max(1, worldWidth));
+  const mapX = viewport.width - mapW - 14;
+  const mapY = pauseRect.y + pauseRect.h + 10;
+  const miniMapRect: Rect = { x: mapX, y: mapY, w: mapW, h: mapH };
+
+  const rightClusterLeft = Math.min(pauseRect.x, miniMapRect.x);
+  const rightClusterBottom = miniMapRect.y + miniMapRect.h;
+
+  // Boss panel sits strictly below Left Core HUD (safeTop + 74) and strictly left of right cluster
+  const bossPanelY = hasCapsule
+    ? Math.max(viewport.safeTop + 80, viewport.capsuleBottom + 6)
+    : viewport.safeTop + 80;
+  const maxRight = rightClusterLeft - 10;
+  const panelW = Math.min(236, Math.max(168, maxRight - 18));
+  const centeredX = Math.round((viewport.width - panelW) / 2);
+  const panelX = Math.max(18, Math.min(centeredX, maxRight - panelW));
+  const barW = panelW - 16;
+  const barX = panelX + 8;
+  const panelRect: Rect = {
+    x: panelX,
+    y: bossPanelY,
+    w: panelW,
+    h: 40,
+  };
+
+  return {
+    hasCapsule,
+    pauseRect,
+    miniMapRect,
+    rightClusterLeft,
+    rightClusterBottom,
+    boss: {
+      panelRect,
+      barX,
+      barY: bossPanelY + 22,
+      barW,
+      titleY: bossPanelY + 11,
+      bottomY: bossPanelY + panelRect.h,
+    },
+  };
+}
+
+/**
  * Shared Boss HUD safe geometry so WorldRenderer and UiRenderer never overlap.
  */
 export function computeBossHudLayout(viewport: ViewportMetrics): BossHudLayout {
-  const barW = Math.min(224, Math.max(156, viewport.width - 148));
-  const barX = Math.round((viewport.width - barW) / 2);
-  const panelY = Math.max(viewport.safeTop + 76, viewport.capsuleBottom + 8);
-  const panelRect: Rect = {
-    x: barX - 8,
-    y: panelY,
-    w: barW + 16,
-    h: 40,
-  };
-  return {
-    panelRect,
-    barX,
-    barY: panelY + 22,
-    barW,
-    titleY: panelY + 11,
-    bottomY: panelRect.y + panelRect.h,
-  };
+  return computeGameplayHudLayout(viewport).boss;
 }
 
 /**

@@ -24,7 +24,7 @@ import {
 import { resolvePropCollider } from './terrain';
 import type { HeartDemonState } from './tribulation';
 import type { Enemy, GroundHazard } from './types';
-import { computeBossHudLayout, drawRecessedWell, drawRoundRect } from './uiPrimitives';
+import { computeGameplayHudLayout, drawRecessedWell, drawRoundRect } from './uiPrimitives';
 
 type EngineWorldExt = GameEngine & {
   groundHazards?: GroundHazard[];
@@ -2314,7 +2314,11 @@ export class WorldRenderer {
   private drawBossHudBar(ctx: CanvasRenderingContext2D, engine: GameEngine): void {
     const b = engine.boss;
     const bossDef = BOSS_MAP[b.bossId ?? 'boss_xuanming'];
-    const layout = computeBossHudLayout(engine.viewport);
+    const layout = computeGameplayHudLayout(
+      engine.viewport,
+      engine.camera.worldWidth,
+      engine.camera.worldHeight,
+    ).boss;
     const { panelRect, barX, barY, barW, titleY } = layout;
     const phaseTag = b.phase2 ? ' · 二阶狂化' : '';
 
@@ -2333,7 +2337,7 @@ export class WorldRenderer {
       b.weakFrames > 0
         ? `${bossDef.name}${phaseTag} · 破防虚弱!`
         : `${bossDef.title} · ${bossDef.name}${phaseTag}`,
-      engine.viewport.width / 2,
+      barX + barW / 2,
       titleY,
       barW + 4,
     );
@@ -2370,15 +2374,20 @@ export class WorldRenderer {
     zoom: number,
   ): void {
     const padX = 28;
-    const bossBottom = engine.boss.active ? computeBossHudLayout(engine.viewport).bottomY + 10 : 0;
+    const hudLayout = computeGameplayHudLayout(
+      engine.viewport,
+      engine.camera.worldWidth,
+      engine.camera.worldHeight,
+    );
+    const bossBottom = engine.boss.active ? hudLayout.boss.bottomY + 10 : 0;
     const minY = Math.max(
-      engine.viewport.safeTop + 104,
-      engine.viewport.capsuleBottom + 24,
+      engine.viewport.safeTop + 98,
+      hudLayout.hasCapsule ? engine.viewport.capsuleBottom + 18 : engine.viewport.safeTop + 98,
       bossBottom,
     );
     const maxY = engine.viewport.height - engine.viewport.safeBottom - 36;
-    const rightMinimapBottom =
-      Math.max(engine.viewport.safeTop + 50, engine.viewport.capsuleBottom + 48) + 104;
+    const rightMinimapBottom = hudLayout.rightClusterBottom + 10;
+    const rightSafeLimit = hudLayout.rightClusterLeft - 10;
     const cx = vw * 0.5;
     const cy = vh * 0.5;
     const nowSec = engine.platform.now() * 0.001;
@@ -2396,8 +2405,8 @@ export class WorldRenderer {
       const ang = Math.atan2(sy - cy, sx - cx);
       let px = Math.max(padX, Math.min(vw - padX, sx));
       const py = Math.max(minY, Math.min(maxY, sy));
-      if (px > vw - 102 && py < rightMinimapBottom) {
-        px = vw - 102;
+      if (px > rightSafeLimit && py < rightMinimapBottom) {
+        px = rightSafeLimit;
       }
       const scale = pulse ? 1 + Math.sin(nowSec * 8) * 0.14 : 1;
 
@@ -2424,10 +2433,10 @@ export class WorldRenderer {
       const tw = ctx.measureText(tag).width;
       const pillW = tw + 12;
       const pillH = 20;
-      const pillMaxX = py < rightMinimapBottom ? vw - pillW - 98 : vw - pillW - 6;
-      const pillX = Math.max(6, Math.min(pillMaxX, px - pillW / 2));
       const tagCenterY = py + (py > cy ? -20 : 20);
       const pillY = Math.max(minY - 8, Math.min(maxY + 8 - pillH, tagCenterY - pillH / 2));
+      const pillMaxX = pillY < rightMinimapBottom ? rightSafeLimit - pillW : vw - pillW - 6;
+      const pillX = Math.max(6, Math.min(pillMaxX, px - pillW / 2));
 
       drawRoundRect(
         ctx,
@@ -2468,11 +2477,12 @@ export class WorldRenderer {
     viewW: number,
     viewH: number,
   ): void {
-    const { width, safeTop, capsuleBottom } = engine.viewport;
-    const mapW = 76;
-    const mapH = Math.round((mapW * engine.camera.worldHeight) / Math.max(1, engine.camera.worldWidth));
-    const mx = width - mapW - 14;
-    const my = Math.max(safeTop + 50, capsuleBottom + 48);
+    const hudLayout = computeGameplayHudLayout(
+      engine.viewport,
+      engine.camera.worldWidth,
+      engine.camera.worldHeight,
+    );
+    const { x: mx, y: my, w: mapW, h: mapH } = hudLayout.miniMapRect;
     const sx = mapW / Math.max(1, engine.camera.worldWidth);
     const sy = mapH / Math.max(1, engine.camera.worldHeight);
     const biomeCfg = BIOME_MAP[engine.activeBiome];

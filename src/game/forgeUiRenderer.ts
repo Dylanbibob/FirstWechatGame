@@ -500,9 +500,11 @@ export class ForgeUiRenderer {
     addButton: ButtonAddFn,
   ): void {
     const eng = engine as unknown as EngineForgeView;
-    const { width, height, safeTop, safeBottom, capsuleBottom } = engine.viewport;
+    const { width, height, safeTop, safeBottom, capsuleLeft, capsuleBottom } = engine.viewport;
     const save = engine.saveManager.getData();
     const powerInfo = computePowerBreakdown(save);
+    const hasCapsule = capsuleLeft < width - 40;
+    const compactPage = height < 640;
 
     ctx.fillStyle = '#111013';
     ctx.fillRect(0, 0, width, height);
@@ -511,15 +513,17 @@ export class ForgeUiRenderer {
     ctx.textAlign = 'left';
     ctx.textBaseline = 'middle';
     ctx.fillStyle = '#ffd463';
-    ctx.font = 'bold 22px serif';
-    ctx.fillText('炼器坊', 20, safeTop + 24);
+    ctx.font = `bold ${compactPage ? 20 : 22}px serif`;
+    ctx.fillText('炼器坊', 20, safeTop + (compactPage ? 18 : 24));
 
     ctx.fillStyle = powerInfo.realm.color;
     ctx.font = 'bold 13px "PingFang SC", "Microsoft YaHei", sans-serif';
-    ctx.fillText(`道行战力 ${powerInfo.totalPower} · ${powerInfo.realm.name}`, 20, safeTop + 48);
+    ctx.fillText(`道行战力 ${powerInfo.totalPower} · ${powerInfo.realm.name}`, 20, safeTop + (compactPage ? 38 : 48));
 
     // Material strip in recessed well so non-clickable counters recede cleanly
-    const matY = Math.max(safeTop + 60, capsuleBottom + 6);
+    const matY = hasCapsule
+      ? Math.max(safeTop + (compactPage ? 48 : 60), capsuleBottom + 4)
+      : safeTop + (compactPage ? 50 : 60);
     drawRecessedWell(ctx, { x: 18, y: matY, w: width - 36, h: 34 }, {
       radius: 9,
       fill: '#0c0b0f',
@@ -557,7 +561,7 @@ export class ForgeUiRenderer {
     }
 
     // 3 Forge Tabs (14px bold)
-    const tabY = matY + 42;
+    const tabY = matY + (compactPage ? 38 : 42);
     const tabGap = 6;
     const tabW = (width - 36 - tabGap * 2) / 3;
     const tabs: Array<{ id: 'craft' | 'relics' | 'temper'; label: string }> = [
@@ -582,9 +586,9 @@ export class ForgeUiRenderer {
       );
     });
 
-    const bodyY = tabY + 50;
-    const footerY = height - safeBottom - 54;
-    const bodyBottom = footerY - 10;
+    const bodyY = tabY + (compactPage ? 48 : 50);
+    const footerY = height - safeBottom - (compactPage ? 50 : 54);
+    const bodyBottom = footerY - 8;
 
     if (eng.forgeTab === 'craft') {
       this.drawCraftBody(ctx, engine, addButton, bodyY, bodyBottom);
@@ -635,9 +639,10 @@ export class ForgeUiRenderer {
   ): void {
     const { width } = engine.viewport;
     const save = engine.saveManager.getData();
+    const compactCraft = bottomY - topY < 350;
 
     // Today's tributeOrder condensed into 1 crisp recessed line to open breathing room
-    const bannerH = 34;
+    const bannerH = compactCraft ? 30 : 34;
     const order = save.tributeOrder;
     drawRecessedWell(ctx, { x: 18, y: topY, w: width - 36, h: bannerH }, {
       radius: 9,
@@ -652,7 +657,7 @@ export class ForgeUiRenderer {
     ctx.fillText(
       `悬赏: ${order.title}`,
       28,
-      topY + 17,
+      topY + bannerH / 2,
       Math.max(120, (width - 56) * 0.56),
     );
     ctx.textAlign = 'right';
@@ -661,12 +666,12 @@ export class ForgeUiRenderer {
     ctx.fillText(
       `+${order.bonusStones}石 +${order.bonusCrystal}晶 · 已兑${order.completedCount}`,
       width - 28,
-      topY + 17,
+      topY + bannerH / 2,
       Math.max(110, (width - 56) * 0.44),
     );
 
     // Slot pills (14px)
-    const slotY = topY + bannerH + 8;
+    const slotY = topY + bannerH + (compactCraft ? 5 : 8);
     const slots: ArtifactSlot[] = ['disk', 'robe', 'orb'];
     const pillW = (width - 52) / 3;
     slots.forEach((slot, idx) => {
@@ -687,12 +692,12 @@ export class ForgeUiRenderer {
     });
 
     // 3 Furnace Recipe cards + equipped relic strip + giant forge_open_anvil
-    const cardTop = slotY + 52;
-    const relicStripH = 34;
-    const openBtnH = 56;
-    const availForCards = Math.max(180, bottomY - cardTop - relicStripH - openBtnH - 20);
-    const gap = 10;
-    const cardH = Math.min(78, Math.floor((availForCards - gap * 2) / 3));
+    const cardTop = slotY + (compactCraft ? 49 : 52);
+    const relicStripH = compactCraft ? 28 : 34;
+    const openBtnH = compactCraft ? 48 : 56;
+    const availForCards = Math.max(144, bottomY - cardTop - relicStripH - openBtnH - (compactCraft ? 14 : 18));
+    const gap = compactCraft ? 6 : 10;
+    const cardH = Math.max(44, Math.min(78, Math.floor((availForCards - gap * 2) / 3)));
 
     FURNACE_RECIPES.forEach((rec, idx) => {
       const y = cardTop + idx * (cardH + gap);
