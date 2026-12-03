@@ -616,7 +616,7 @@ describe('Balance V2 · 崩溃回归、Boss 二阶段、无缝下一关、防挂
     expect(engine.qiVeinTier).toBe(0);
     expect(engine.dragonComboStacks).toBe(3);
 
-    // Standing idle decays 游龙连步 gently and triggers AFK hunter after 3.5s
+    // Standing idle decays 游龙连步 gently without premature AFK at 3.5s, then triggers AFK hunter after 6.5s
     engine.enemies = [
       {
         ...iron,
@@ -631,7 +631,11 @@ describe('Balance V2 · 崩溃回归、Boss 二阶段、无缝下一关、防挂
     ];
     engine.groundHazards = [];
     engine.player.invulnFrames = 999;
-    for (let f = 0; f < 245; f++) {
+    for (let f = 0; f < 210; f++) {
+      engine.stepFixed();
+    }
+    expect(engine.afkLockedActive).toBe(false);
+    for (let f = 0; f < 210; f++) {
       engine.stepFixed();
     }
     expect(engine.dragonComboStacks).toBeLessThan(3);

@@ -536,12 +536,11 @@ export class UiRenderer {
     const pauseY = Math.max(safeTop + 8, capsuleBottom + 4);
     const pauseX = width - 64;
 
-    // Left row 3+: Evolution Stage tag + Spring status (shifted below top-left draft badge when present)
+    // Left row 3+: Evolution Stage tag + Spring status (no longer collides with open_skill_draft)
     const stageCfg = engine.getEvolutionConfig();
     const nextEvoLv = engine.getNextEvolutionLevel();
     const stageSub = nextEvoLv ? `Lv.${nextEvoLv}引劫` : '已臻圆满';
-    let hudExtraY =
-      engine.phase === 'PLAYING' && engine.pendingLevelUps > 0 ? safeTop + 116 : safeTop + 68;
+    let hudExtraY = safeTop + 68;
     ctx.fillStyle = stageCfg.accentColor;
     ctx.font = 'bold 13px "PingFang SC", sans-serif';
     ctx.fillText(
@@ -717,13 +716,20 @@ export class UiRenderer {
         h: 74,
       });
 
-      // Top-left banked level-up badge (clear of WeChat capsule and thumb drag zone)
+      // Mid-left edge banked level-up badge (clear of top-left hero status, WeChat capsule & bottom thumb zone)
       if (engine.pendingLevelUps > 0) {
+        const draftBtnH = 44;
+        const minDraftY = safeTop + 148;
+        const maxDraftY = Math.max(minDraftY, height - safeBottom - 120);
+        const draftBtnY = Math.max(
+          minDraftY,
+          Math.min(maxDraftY, Math.round(height * 0.5 - draftBtnH / 2)),
+        );
         const draftBtnRect: Rect = {
-          x: 14,
-          y: safeTop + 66,
-          w: 118,
-          h: 40,
+          x: 12,
+          y: draftBtnY,
+          w: 114,
+          h: draftBtnH,
         };
         this.addButton(
           ctx,
@@ -743,7 +749,7 @@ export class UiRenderer {
           const bounce = Math.sin(engine.platform.now() * 0.008) * 2.5;
           const tipRect: Rect = {
             x: draftBtnRect.x + draftBtnRect.w + 8,
-            y: draftBtnRect.y + 8 + bounce,
+            y: draftBtnRect.y + 10 + bounce,
             w: 96,
             h: 24,
           };

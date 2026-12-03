@@ -773,9 +773,16 @@ describe('《灵阵破煞》核心引擎与樱井机制测试', () => {
     const ui = new UiRenderer(null);
     ui.render(mockCtx, engine);
 
-    // Top-left open_skill_draft hitbox clear of WeChat capsule & bottom thumb zone
+    // Mid-left edge open_skill_draft hitbox clear of top-left hero status, WeChat capsule & bottom thumb zone
     const draftBtn = engine.uiButtons.find((b) => b.id === 'open_skill_draft');
-    expect(draftBtn?.rect).toEqual({ x: 14, y: engine.viewport.safeTop + 66, w: 118, h: 40 });
+    const expectedY = Math.max(
+      engine.viewport.safeTop + 148,
+      Math.min(
+        Math.max(engine.viewport.safeTop + 148, engine.viewport.height - engine.viewport.safeBottom - 120),
+        Math.round(engine.viewport.height * 0.5 - 22),
+      ),
+    );
+    expect(draftBtn?.rect).toEqual({ x: 12, y: expectedY, w: 114, h: 44 });
     const draftRect = draftBtn!.rect;
 
     // Pressing on button and dragging > 10px must clear pressedButtonId and move player cleanly
