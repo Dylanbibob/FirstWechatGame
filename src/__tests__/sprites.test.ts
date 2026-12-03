@@ -22,6 +22,7 @@ import {
   resolvePlayerFrame,
 } from '../game/sprites';
 import { SaveManager } from '../game/storage';
+import { resolveBrowserAssetSrc } from '../platform/browserAdapter';
 import type {
   AudioContextLike,
   PlatformAdapter,
@@ -495,5 +496,18 @@ describe('角色静态关键帧雪碧图与状态映射测试', () => {
     expect(fr?.rows).toBe(2);
     expect(fr?.cellWidth).toBe(96);
     expect(fr?.cellHeight).toBe(96);
+  });
+
+  it('BrowserAdapter 对同名覆盖贴图 hero-teyoupu.png 附加版本查询以防浏览器旧图缓存，且不污染小游戏路径', () => {
+    expect(SPRITE_META.hero_teyoupu.path).toBe('assets/sprites/hero-teyoupu.png');
+    expect(resolveBrowserAssetSrc('assets/sprites/hero-teyoupu.png')).toBe(
+      'assets/sprites/hero-teyoupu.png?v=20261203',
+    );
+    expect(resolveBrowserAssetSrc('assets/sprites/hero-teyoupu.png', '../')).toBe(
+      '../assets/sprites/hero-teyoupu.png?v=20261203',
+    );
+    expect(resolveBrowserAssetSrc('assets/sprites/hero-teyoupu-s2.png')).toBe(
+      'assets/sprites/hero-teyoupu-s2.png',
+    );
   });
 });

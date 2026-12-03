@@ -1051,15 +1051,15 @@
           <a href="#statemachine"><span class="nav-dot"></span>11 态状态机、新手与 IAA</a>
 
           <div class="nav-group-label">局内战斗与数值生态</div>
-          <a href="#combat"><span class="nav-dot"></span>Scheme A 战斗、反挂机与手感</a>
-          <a href="#heroes-evo"><span class="nav-dot"></span>六大角色四阶化形与渡劫 B1</a>
-          <a href="#enemies-boss"><span class="nav-dot"></span>五妖、五大秘境妖王与地形</a>
-          <a href="#biomes-waves"><span class="nav-dot"></span>五大秘境与波次节奏导演</a>
-          <a href="#skills"><span class="nav-dot"></span>16 功法与四系流派共鸣</a>
+          <a href="#combat"><span class="nav-dot"></span>怎么打怪、破金爆与防挂机</a>
+          <a href="#heroes-evo"><span class="nav-dot"></span>6 位英雄、4阶变身与心魔渡劫</a>
+          <a href="#enemies-boss"><span class="nav-dot"></span>5 种小怪、5 尊Boss与地形挡弹</a>
+          <a href="#biomes-waves"><span class="nav-dot"></span>5 张地图与刷怪节奏</a>
+          <a href="#skills"><span class="nav-dot"></span>17 项功法与 4 套流派羁绊</a>
 
-          <div class="nav-group-label">局外养成与炼器博弈</div>
-          <a href="#meta-realm"><span class="nav-dot"></span>灵根、战力公式与八阶境界</a>
-          <a href="#forge-tax"><span class="nav-dot"></span>200 级炼器坊与三昧狂暴铁砧</a>
+          <div class="nav-group-label">局外养成与打铁博弈</div>
+          <a href="#meta-realm"><span class="nav-dot"></span>灵根、战力怎么算与 8 阶境界</a>
+          <a href="#forge-tax"><span class="nav-dot"></span>200 级炼器坊与狂暴打铁期</a>
 
           <div class="nav-group-label">工程架构与视听发布</div>
           <a href="#architecture"><span class="nav-dot"></span>技术架构与完整代码地图</a>
@@ -1076,10 +1076,20 @@
       <main class="main-content" id="main-content">
         <!-- 1. OVERVIEW -->
         <section id="overview" tabindex="-1" class="doc-section">
-          <h1>《灵阵破煞》全局设计与工程脉络总览</h1>
+          <h1>《灵阵破煞》全局设计与大白话玩法说明书</h1>
           <p class="lead">
-            <strong>Lingzhen Posha</strong> 是一款面向微信小游戏（轻度 IAA 无内购）与移动端浏览器的<strong>国风修仙单手蓄力脉冲清屏动作肉鸽</strong>。玩法内核从开源名作 <code>Meritous</code> 净室原创重构（按住走位聚灵扩圈、松手/满环震爆清弹、触发多米诺连环引爆），设计手感遵循《樱井政博教你做游戏》257 期原则与微信小游戏专项规范，并结合 <strong>Balance V2</strong>、<strong>Scheme A 自动聚灵</strong>、<strong>6 位英雄</strong>、<strong>5 大秘境</strong>与<strong>炼器铁砧推风险博弈（Forge Tax）</strong>构成当前完整脉络。
+            <strong>一句话看懂这游戏怎么玩：</strong>这是一款用<strong>一只手滑动屏幕躲弹幕、脚下自动画圈蓄力、炸死一片怪物像放鞭炮一样连环爆炸</strong>的国风肉鸽小游戏。打完一局带回来的材料全自动进包，拿去炼器坊敲铁砧赌运气（最高冲 <strong>+200 级</strong>），越敲越爽、越打越上头，并且零内购只做轻度激励广告。
           </p>
+
+          <div class="callout jade">
+            <strong>大白话 30 秒速通版（不看代码只看怎么玩 &amp; 最新改动重点）：</strong>
+            <ul style="margin: 8px 0 0; padding-left: 18px; color: var(--text-main); line-height: 1.75;">
+              <li><strong>① 核心战斗（为什么不能站着挂机？）：</strong>你拖着人物走位时，脚下灵圈会自动变大。<strong>蓄满自动炸只是普通 1.05× 伤害</strong>；想打出<strong>2 倍金爆（「天人合一」）+ 碎铁甲</strong>，必须靠真操作——<strong>不停走位溜怪 / 站进聚灵泉眼 / 一圈套住 3 个以上敌人 / 卡在 82%~97% 变金前手动松手</strong>！要是总躲在一个坑连炸 2~3 次，地面灵气就会枯竭（第 3 次直接没金爆也没连爆）；要是<strong>连续 6.5 秒</strong>原地几乎不动，天上就会每 <strong>2.4 秒</strong>往脚下砸躲不掉的追命红圈，怪还会红眼加速追你。</li>
+              <li><strong>② 悟道按钮 &amp; 17 项功法：</strong>升级之后「<strong>悟道 +N</strong>」按钮会出现在<strong>屏幕左侧边缘正中间</strong>（再也不遮挡左上角血条和角色状态，也不会跟右下角大拇指拖动打架）。17 项功法分成<strong>剑修 / 雷劫 / 游龙 / 护道</strong> 4 套流派，同流派拿满 2 个、3 个还会触发强力套装特效；「破甲真伤」已升为高阶宝品，不再随便前期白拿通关。</li>
+              <li><strong>③ 6 个角色 &amp; 必成心魔渡劫：</strong>白板剑修免费开局，另外 5 位搞笑联动英雄（<strong>MAGA 舞王特有谱 / 星舰马特拉 / 温泉卡皮不拉 / 麻将發财君 / 终端码农君</strong>）需要完成对应里程碑或花灵石解锁；每个角色都有<strong>完全不同的攻击动作</strong>和<strong>4 阶进化皮肤</strong>（20 张独立精灵条）。局内到等级出现祭坛，进去 0.6 秒打赢自己的紫焰「心魔分身」（18 秒内），<strong>100% 必定变身升级</strong>，打得又快又无伤还白送 1 次悟道抽卡。</li>
+              <li><strong>④ 5 大地图交互 &amp; 200 级狂暴打铁：</strong>地图里的海锚、石碑、青铜鼎、黑曜石柱不再是背景贴纸——能帮你挡子弹、撞晕冲锋怪、躲海皇海啸、引熔岩龙撞柱晕厥！局外敲铁砧上限拉高到 <strong>+200 级</strong>（7 重锻造境界），新增不碎炉只掉级的「滑锤」，炉温敲满 100 触发 <strong>5 秒狂暴打铁期</strong>（奔雷神砧延至 6.5 秒）：期间 <strong>0% 炸炉</strong>但会猛升猛降，看好最高点随时收手卖高价或装备上身！</li>
+            </ul>
+          </div>
 
           <div class="kpi-grid">
             <div class="kpi-card">
@@ -1098,9 +1108,9 @@
               <div class="kpi-sub">4阶20张角色条 · 5尊秘境妖王 · 生态碰撞挡弹</div>
             </div>
             <div class="kpi-card">
-              <div class="kpi-value">16 功法 · 15 仙器</div>
+              <div class="kpi-value">17 功法 · 15 仙器</div>
               <div class="kpi-label">4 系流派 · 200级铁砧</div>
-              <div class="kpi-sub">7 阶锻造境界 + 5.0s/6.5s 定时三昧狂暴连敲</div>
+              <div class="kpi-sub">7 阶锻造境界 + 5.0s/6.5s 定时狂暴连敲</div>
             </div>
             <div class="kpi-card">
               <div class="kpi-value">13 单测 · 90 用例</div>
@@ -1110,7 +1120,7 @@
             <div class="kpi-card">
               <div class="kpi-value">&lt; 4 MB 红线</div>
               <div class="kpi-label">微信小游戏首包控制</div>
-              <div class="kpi-sub"><code>dist/wechat/</code> 仅 1,334.55 KB (33% 配额)</div>
+              <div class="kpi-sub"><code>dist/wechat/</code> 仅 1,334.43 KB (33% 配额)</div>
             </div>
           </div>
 
@@ -1181,7 +1191,7 @@
                 <text x="615" y="92" fill="#f0e6cf" font-size="11.5" text-anchor="middle">Scheme A 自动扩环 + 满环金爆 / 提前破阵</text>
                 <text x="615" y="111" fill="#a59f92" font-size="11" text-anchor="middle">消弹 + 多米诺(4F) + 三档反挂机 + 地形遮挡反弹</text>
                 <text x="615" y="130" fill="#a59f92" font-size="11" text-anchor="middle">6 英雄(20条) · 5 妖 + 5 秘境专属妖王</text>
-                <text x="615" y="149" fill="#ffd463" font-size="11" text-anchor="middle">16 功法 4 系共鸣 + 确定性 B1 18s 心魔渡劫</text>
+                <text x="615" y="149" fill="#ffd463" font-size="11" text-anchor="middle">17 功法 4 系共鸣 + 确定性 B1 18s 心魔渡劫</text>
                 <text x="615" y="168" fill="#6ce6c1" font-size="11" text-anchor="middle">零捡取自动产材 → 玄铁 / 赤晶 / 内丹 / 灵石</text>
               </g>
 
@@ -1261,7 +1271,7 @@
               <text x="480" y="46" fill="#ffd463" font-size="14" font-weight="700" text-anchor="middle">单局中循环（3~5 分钟 / 局）</text>
               <text x="480" y="72" fill="#f0e6cf" font-size="12" text-anchor="middle">破标题朱砂封印（0.45s）直接开战</text>
               <text x="480" y="96" fill="#f0e6cf" font-size="12" text-anchor="middle">1~5 波渐进敌潮 + 聚灵泉 / 灵矿事件</text>
-              <text x="480" y="120" fill="#c28bff" font-size="12" text-anchor="middle">16 项四阶功法三选一构筑 Build</text>
+              <text x="480" y="120" fill="#c28bff" font-size="12" text-anchor="middle">17 项四阶功法三选一构筑 Build</text>
               <text x="480" y="144" fill="#ffd463" font-size="11.5" text-anchor="middle">达等级阈值 → 18s 确定性心魔渡劫(1→4阶)</text>
               <text x="480" y="168" fill="#ff6e54" font-size="11.5" text-anchor="middle">第 6 波(无尽每5波)斩杀五大秘境专属妖王</text>
 
@@ -1409,7 +1419,7 @@
                 <li><code>forgeVisited</code>：首次进入炼器坊（与 <code>goldenReleased</code> 齐备后自动标记 <code>tutorial.completed = true</code>）。</li>
               </ol>
               <p class="prose" style="margin: 10px 0 0; font-size: 12.5px;">
-                老存档兼容：<code>SaveManager</code> 从 v1~v4 升级至 v5 时，自动初始化 <code>unlockedHeroes</code> / <code>careerStats</code>；若 <code>bestScore &gt; 0</code> 或 <code>bestWave ≥ 2</code>，自动跳过引导；HUD 亦提供 <code>skip_tutorial</code> 按钮与左上角常驻「悟道待选」徽标 <code>(14, safeTop+66)</code>。
+                老存档兼容：<code>SaveManager</code> 从 v1~v4 升级至 v5 时，自动初始化 <code>unlockedHeroes</code> / <code>careerStats</code>；若 <code>bestScore &gt; 0</code> 或 <code>bestWave ≥ 2</code>，自动跳过引导；HUD 亦提供 <code>skip_tutorial</code> 按钮，升级后「悟道待选」徽标固定在<strong>屏幕左边缘垂直中部</strong>（<code>x=12</code>，高 <code>44px</code>），不遮挡左上角色状态也避开右下拇指区。
               </p>
             </div>
 
@@ -1430,9 +1440,9 @@
 
         <!-- 4. COMBAT & SAKURAI FEEL -->
         <section id="combat" tabindex="-1" class="doc-section">
-          <h2>Scheme A 自动聚灵战斗与樱井打击感体系</h2>
+          <h2>怎么打怪、破金爆与防挂机（Scheme A 战斗 + 打击感）</h2>
           <p class="prose">
-            主线已将手势方案演进并定型为 <strong>Scheme A（自动聚灵流）</strong>：在 <code>PLAYING</code> 阶段只要不在硬直/顿帧中，角色自动进入蓄灵扩环；单指相对拖拽（<code>dragSensitivity = 1.05</code>）全程 <strong>100% 移速</strong>躲弹，大拇指不遮挡角色；蓄满 <code>1.0</code> 自动引爆金阵且<strong>无过载走火惩罚</strong>，抬手或点击右下「提前破阵」可随时瞬爆清弹（同时支持桌面端 <code>WASD + Space</code>）。
+            <strong>大白话玩法说明：</strong>进入战斗后不用狂点攻击键，人物脚下的灵气光圈会自动往外扩大，你只需要<strong>单指划屏带着人物全速躲子弹</strong>（或用键盘 <code>WASD + 空格</code>）。需要注意：光靠蓄满 100% 自动炸，只会打出普通的 <code>1.05×</code> 伤害、不会白送破甲；想要炸出<strong>2 倍伤害金爆（「天人合一」）</strong>并震碎铁甲怪，必须靠 4 种主动操作之一：<strong>① 连续走位攒起「游龙连步」/「游龙聚气」 ② 站进聚灵泉里引爆 ③ 用大圈一次套住 ≥3 个怪再炸 ④ 在 82%~97% 快蓄满的临界时刻手动松手或点右下角破阵</strong>！手误划过「悟道」按钮超过 <code>10px</code> 也会立刻退让变成走位，保证躲弹绝对不卡手。
           </p>
 
           <div class="diagram-box">
@@ -1553,37 +1563,37 @@
 
         <!-- 5. HEROES & EVOLUTION -->
         <section id="heroes-evo" tabindex="-1" class="doc-section">
-          <h2>六大可玩角色、四阶进化条与方案 B1 心魔渡劫</h2>
+          <h2>六大角色玩法差异、4 阶变身与必成心魔渡劫（B1）</h2>
           <p class="prose">
-            除「灵阵剑修」外，5 位<strong>2.3 头身日常喜剧漫画风</strong>英雄均已实装<strong>独立 4 阶进化精灵条（共 20 张 512×128 Strip）</strong>与零和再平衡数值（基准 <code>playerBaseMaxHp = 4</code>、<code>maxRingRadius = 108</code>、<code>HP 上限 6</code>），并支持<strong>局外里程碑自动解锁 + 灵石/仙贡双路径提前解锁</strong>。浏览器端仅预载当前选中英雄并按需调用 <code>ensureHeroLoaded(heroId)</code>，微信小游戏 Priority 3 全量预载。
+            <strong>大白话角色体系：</strong>除开局赠送的「灵阵剑修」外，其余 5 位<strong>2.3 头身接地气漫画英雄</strong>现在都需要靠实力或攒灵石解锁（不再一上来白给），数值全部做过<strong>零和平衡</strong>（有长板也有短板，基准 <code>4 格血</code>、<code>108px 圈</code>），而且<strong>每人都有一套完全不同的移动和攻击动作 + 4 套独立进化造型（共 20 张精灵条）</strong>：比如<strong>特有谱</strong>一边跑一边跳 Y-M-C-A 攒气氛然后朝前面喷 75° 金喇叭扇形震波；<strong>马特拉</strong>在前方画星舰着陆十字准星砸天基导弹和激光；<strong>卡皮不拉</strong>扔头顶橘子砸出 4.5 秒慢速温泉水坑回血；<strong>發财君</strong>向面前推出一排「推牌胡了」麻将海啸清弹；<strong>码农君</strong>拖出一个绿色矩形代码框直接 <code>kill -9</code> 切片加 <code>404</code> 蓝屏减速。
           </p>
 
           <div class="cards-grid wide" id="heroes-grid"></div>
 
-          <h3>方案 B1 · 18 秒确定性天劫与心魔幻影决战（<code>tribulation.ts</code>）</h3>
+          <h3>方案 B1 · 18 秒必成心魔试炼（废除看脸失败 · <code>tribulation.ts</code>）</h3>
           <p class="prose">
-            全面废除旧版随机掷骰概率判定，改为纯技术驱动的<strong>18 秒（<code>durationSec = 18</code>）确定性心魔试炼</strong>：到达门槛等级后在周围生成「渡劫灵坛」（<code>altarRadius = 92px</code>），入坛驻守 <code>0.6s</code> 即召唤「心魔幻影」（紫焰缠绕的同角色同阶镜像）并迎战 5 轮排程天雷。<strong>击败心魔或扛满 18 秒倒计时即刻破劫飞升（1→4 阶）</strong>：无伤/速杀获 <code>perfect</code>（天道圆满 · <strong>额外 +1 悟道三选一</strong>）；受 1~2 击获 <code>spirit</code>（灵台清明 · <strong>+20 灵石 + 1 护盾</strong>）；若被雷劈或心魔打空则非致命反噬留 1 血，进入 10s 重试冷却（<code>mortal</code> 凡胎险渡）。
+            <strong>大白话渡劫规则：</strong>以前渡劫靠抽奖百分比（脸黑就失败），现在改成<strong>纯粹看你操作、只要打赢就 100% 必定成功</strong>！到达升阶等级后，地图上会刷出金色渡劫祭坛，你觉得状态好了走进去站稳 <code>0.6 秒</code> 就开启 <strong>18 秒心魔试炼</strong>：天上会按 3 波降下递增天雷（3 / 4 / 5 道），同时刷出一个冒紫火的<strong>同角色「心魔分身」</strong>。<strong>18 秒内干掉心魔分身就 100% 立刻升阶变身</strong>，而且按表现分 3 档领奖：<strong>完美渡劫</strong>（0 失误且 &lt;10 秒击杀，全屏清弹 + 回 1 血 + 1 盾 + <strong>白送 1 次悟道抽卡</strong>）、<strong>灵阶渡劫</strong>（最多挨 1 下，送 1 盾 + 20 灵石）、<strong>凡阶渡劫</strong>（正常过关变身）；万一 18 秒没打死也不会直接算你输死，只会温和扣 1 格血（保底留 1 血）进 10 秒冷却等你再战！
           </p>
 
           <div class="cards-grid" id="evolution-grid"></div>
 
           <div class="panel">
-            <strong>按局外战力动态提前化形等级门槛（<code>getStageUnlockLevels</code>）与左上角悟道 HUD：</strong>
+            <strong>按局外战力动态提前化形等级门槛（<code>getStageUnlockLevels</code>）与左中「悟道」按钮：</strong>
             <div class="stat-tags" style="margin-top: 8px;">
               <span class="stat-tag">战力 &lt; 380（炼气）→ Lv 3 / 6 / 9</span>
               <span class="stat-tag">战力 ≥ 380（筑基）→ Lv 2 / 5 / 8</span>
               <span class="stat-tag">战力 ≥ 900（金丹）→ Lv 2 / 4 / 7</span>
               <span class="stat-tag">战力 ≥ 2900（化神+）→ Lv 2 / 4 / 6</span>
-              <span class="stat-tag">悟道待选徽标固定左上 (14, safeTop+66) 绝不遮挡血条与右上方胶囊</span>
+              <span class="stat-tag">「悟道 +N」锚定左侧边缘垂直中部 (x=12, 114×44)，绝不挡左上状态与右下走位</span>
             </div>
           </div>
         </section>
 
         <!-- 6. ENEMIES, BOSS & WORLD EVENTS -->
         <section id="enemies-boss" tabindex="-1" class="doc-section">
-          <h2>五类妖邪、五大秘境妖王与实体地形物理交互</h2>
+          <h2>五种小怪、五大生态 Boss 与真实地形掩体互动</h2>
           <p class="prose">
-            5 类妖邪在起手血量经数值重构后（墨煞 <code>26</code> / 朱羽 <code>40</code> / 铁甲 <code>98</code> / 奔雷 <code>46</code> / 裂阵 <code>54</code>）既考验聚怪连锁，也与 <code>terrain.ts</code> 的<strong>实体场景摆件碰撞</strong>深度互动：每张地图通过 <code>ensureSafePropLayout</code> 保证 ≥84px 通行走廊与中心 135px 留白，实心石碑/海锚/铜鼎/黑曜石柱/星柱均可<strong>物理阻挡直线敌弹</strong>、令<strong>奔雷精冲锋撞柱眩晕 55F</strong>，并在「幽冥地宫」中与玩家金爆产生<strong>青铜大鼎共振冲击波</strong>。
+            <strong>大白话战场互动：</strong>前期小怪血量普遍加强，不会再闭眼两下秒完；而且地图上的沉船海锚、石碑、青铜鼎、黑曜石柱和星柱现在是<strong>真实有碰撞体积的障碍物</strong>：能帮你<strong>卡住直线飞来的小怪子弹</strong>，也能把直线冲锋过来的「奔雷精」直接<strong>撞晕在柱子上</strong>！打不同地图的专属大 Boss 时更是核心解法——海皇掀全屏海啸时<strong>躲在海锚后面就能无伤避浪</strong>；地宫Boss三面大盾挡正前方时，用金爆敲响青铜大鼎或打掉咒灯图腾来破防；熔岩龙三连俯冲时故意站柱子后面<strong>骗它一头撞上去自晕并暴涨破防条</strong>！
           </p>
 
           <div class="cards-grid" id="enemies-grid"></div>
@@ -1677,9 +1687,9 @@
 
         <!-- 8. SKILLS -->
         <section id="skills" tabindex="-1" class="doc-section">
-          <h2>16 项四阶稀有度功法与四系流派共鸣图谱</h2>
+          <h2>17 项四阶稀有度功法与四系流派共鸣图谱</h2>
           <p class="prose">
-            升级三选一涵盖 <strong>16 项四阶稀有度功法</strong>（凡品 4 · 灵品 4 · 宝品 4 · 仙品 4），并按 <strong>剑修(sword) / 雷劫(thunder) / 游龙(stride) / 护道(ward)</strong> 四大流派分组，集齐同系 <strong>2 项 / 3 项</strong>立即激活高阶流派共鸣（如剑修 3 件额外追加 2 道追踪飞剑与 +30% 剑伤；雷劫 3 件 +25% 连锁范围与 +0.25× 暴击；护道 3 件消弹触发太极缓速与每波 +1 盾）。每轮抽取至多 1 张仙品、连续 2 轮无宝品+触发「福缘保底」；全部满级后改为赠送 <code>+12 灵石</code>。
+            <strong>大白话选卡逻辑：</strong>为了不让玩家开局无脑抢一张「破甲真伤」就把后期满级 Boss 随便打穿，我们把「破甲真伤」从最常见的凡品升成了稀有的<strong>宝品</strong>（数值收紧为 +18%/34%/48%，也不再白送轻破碎甲），凡品池补上了平实好用的「<strong>凝神聚威</strong>」（基础伤害 +10%/20%/30%）。现在全池共 <strong>17 项功法</strong>（凡品 4 · 灵品 4 · 宝品 5 · 仙品 4），并按<strong>剑修 / 雷劫 / 游龙 / 护道</strong> 4 大流派羁绊凑套装：同一流派凑齐 <strong>2 个或 3 个</strong>就能激活强力共鸣特效（例如剑修 3 件直接多飞 2 把追击剑 +30% 剑伤，护道 3 件消弹触发太极缓速与每波送 1 盾）。并且 Boss 每被破防一次，下次抗性提升 1.35 倍、破防总加成封顶 +120%，后期拼的是完整流派成型！
           </p>
 
           <div class="panel">
@@ -1693,10 +1703,10 @@
           </div>
 
           <div class="filter-bar" id="skill-filter-bar" role="group" aria-label="按稀有度筛选功法">
-            <button type="button" class="filter-btn" data-rarity="all" aria-pressed="true">全部 (16)</button>
+            <button type="button" class="filter-btn" data-rarity="all" aria-pressed="true">全部 (17)</button>
             <button type="button" class="filter-btn" data-rarity="common" aria-pressed="false">凡品 (4)</button>
             <button type="button" class="filter-btn" data-rarity="spirit" aria-pressed="false">灵品 (4)</button>
-            <button type="button" class="filter-btn" data-rarity="treasure" aria-pressed="false">宝品 (4)</button>
+            <button type="button" class="filter-btn" data-rarity="treasure" aria-pressed="false">宝品 (5)</button>
             <button type="button" class="filter-btn" data-rarity="immortal" aria-pressed="false">仙品 (4)</button>
           </div>
 
@@ -1727,10 +1737,10 @@
           </div>
 
           <div class="panel panel-accent">
-            <strong>透明战力公式（<code>computePowerBreakdown(save)</code>）：</strong>
+            <strong>透明战力公式（<code>computePowerBreakdown(save)</code> · 高阶法宝采用对数平滑防崩坏）：</strong>
             <div class="mono" style="font-size: 12.5px; color: var(--text-muted); margin-top: 8px; line-height: 1.8;">
               总道行战力 = 基础(100) + 灵根战力(总灵根等级 × 42) + 已穿戴三槽法宝战力 + 图鉴收藏战力 + 战绩战力<br />
-              单件法宝战力 = round(basePower × (1 + lv×0.24) + 觉醒词条powerBonus + 主奇变powerBonus + 副奇变powerBonus)<br />
+              单件法宝战力 = round(basePower × (1 + log₂(1 + lv/4) × 1.15) + 觉醒词条 + 主/副奇变) （支持 0..200 级对数缩放）<br />
               图鉴收藏战力 = Σ已解锁仙器codexPower + 已解锁奇变数×35 + Σ已领取里程碑powerBonus(60/140/260/500)<br />
               战绩战力 = min(1800, floor(bestScore / 18)) + bestWave × 35
             </div>
@@ -1767,9 +1777,9 @@
 
         <!-- 10. FORGE TAX -->
         <section id="forge-tax" tabindex="-1" class="doc-section">
-          <h2>「200 级炼器坊 × 定时三昧狂暴铁砧」全景系统</h2>
+          <h2>「200 级炼器坊 × 定时狂暴打铁期」全景系统</h2>
           <p class="prose">
-            炼器坊现已升级为<strong>+0 → +200 七重锻造境界（凡铁胚 / 百炼钢 / 灵纹器 / 秘银宝 / 紫霄圣 / 鸿蒙仙 / 太初神器）</strong>双轨体系。新增<strong>「滑锤走火 (<code>slip</code>)」</strong>高张力退阶签与<strong>定时狂暴打铁期（三昧狂热：默认 <code>5.0s</code> / 奔雷神砧 <code>6.5s</code>，冷却压至 <code>0.06s</code>）</strong>——狂热期间 <strong>0% 炸炉</strong>，玩家疯狂连敲冲击 <code>+200</code> 上限并在<strong>狂热期间或结束后随时选择见好收手（封炉收宝 or 宗门纳贡）</strong>！
+            <strong>大白话玩懂「玩法二」：</strong>这其实就是个<strong>「见好就收赌大小 + 手速暴走冲级」</strong>的打铁玩法！把外面打怪攒的玄铁、灵石扔进炉子开敲，等级一路从 <code>+0</code> 往 <strong>+200 级</strong>（7 重锻造境界）猛冲；高等级以后成功率变细，敲歪了会遇到只掉 <code>1~3 级</code> 但不碎炉的<strong>「滑锤」</strong>。最爽的是每敲都会涨炉温，一旦炉温飙满 <strong>100</strong> 就会开启 <strong>5 秒「狂暴打铁期」</strong>（装备「奔雷神砧」延到 <strong>6.5 秒</strong>）：这几秒钟 <strong>0% 不会炸炉</strong>、手速多快锤多快（<code>0.06s</code> 冷却），但数值可能一下暴涨 <code>+4/+8/+12</code>、也可能倒跌 <code>-1~-6</code>，你需要眼疾手快在冲到高点时点<strong>「见好收手」</strong>，带回家装备或直接卖给仙界悬赏大赚一笔！进战场后 +200 的属性加成走对数曲线，保证打怪更爽但不会一刀秒 Boss。
           </p>
 
           <div class="tab-bar" role="tablist" aria-label="炼器坊子系统分页">
@@ -1841,8 +1851,8 @@
                 <strong>200 级锻造境界与定时三昧狂暴规则</strong>
                 <ul style="margin: 8px 0 0; padding-left: 18px; font-size: 13px; color: var(--text-muted);">
                   <li>胚子达 <code>+20</code> 晋升百炼钢(灵品)、<code>+50</code> 灵纹器(宝品)、<code>+90</code> 秘银宝(仙品)，最高可冲至 <code>+200 太初神器</code>（7.5× 纳贡倍率）。</li>
-                  <li>滑锤走火(<code>slip</code>)按当前阶段扣回 <code>-1/-3/-4/-6</code> 级但绝不碎炉；常规炸炉(<code>shatter</code>)在 +90 后额外升温。</li>
-                  <li>炉温满 <code>100</code> 引爆<strong>定时三昧狂暴</strong>（默认 <code>5.0s</code>，奔雷神砧 <code>6.5s</code>，冷却 <code>0.06s</code>）：期间 <strong>0% 炸炉</strong>，神成跃升 <code>+4/+8/+12</code> 级，狂热期间/结束后随时可收宝或纳贡。</li>
+                  <li>滑锤走火(<code>slip</code>)：普通模式小滑锤回退 <code>1~3</code> 级绝不碎炉；常规炸炉(<code>shatter</code>)在 +90 后额外升温。</li>
+                  <li>炉温满 <code>100</code> 引爆<strong>定时狂暴打铁期</strong>（默认 <code>5.0s</code>，奔雷神砧 <code>6.5s</code>，冷却 <code>0.06s</code>）：期间 <strong>0% 炸炉</strong>，神成暴冲 <code>+4/+8/+12</code> 级，也会剧烈跌落 <code>-1/-3/-4/-6</code> 级，狂热中或结束后随时可峰值收手！</li>
                 </ul>
               </div>
               <div class="panel">
@@ -1881,7 +1891,7 @@
                   </table>
                 </div>
                 <p class="prose" style="margin: 0; font-size: 12.5px;">
-                  传统淬炼基础成率：<code>[100%, 90%, 80%, 68%, 56%, 45%, 36%, 28%, 22%]</code>；<code>+4</code> 起失败未用护炉符则降 1 级；器韵保底（铸器失败 +35，淬炼失败 +25）满 <code>100</code> 下次必成。法宝作战属性随淬炼等级按 <code>1 + lv × 0.14</code> 缩放。
+                  传统淬炼基础成率：<code>[100%, 90%, 80%, 68%, 56%, 45%, 36%, 28%, 22%]</code>；<code>+4</code> 起失败未用护炉符则降 1 级；器韵保底（铸器失败 +35，淬炼失败 +25）满 <code>100</code> 下次必成。法宝带入战场的实际属性现改按<strong>对数平滑公式 <code>1 + log₂(1 + lv/8) × 0.42</code></strong> 缩放（适配 0~200 级同时不打破战场平衡）。
                 </p>
               </div>
             </div>
@@ -2021,7 +2031,7 @@
           <h3>Hybrid A3 配乐与程序化国风音频（<code>SynthAudio.ts</code> + <code>BgmManager.ts</code>）</h3>
           <div class="panel">
             <p class="prose" style="margin-top: 0;">
-              <strong>双轨混音架构：</strong><code>SynthAudio</code> 提供 14 并发声道、4ms 锐利起音的五声音阶音效（#165/#032）；<code>BgmManager</code> 实现 <strong>MP3（<code>scripts/generate-bgm.mjs</code> Lyria 配乐）与零资产程序化五声音阶序列器无缝降级切换</strong>：支持 <code>hub</code> / <code>combat</code> / <code>boss</code> 三态 450ms 交叉淡入淡出、<code>frenzy</code>（狂暴打铁琵音）与 <code>tribulation</code>（天劫警钟弦律）动态叠加层、SFX 瞬态 0.52× 闪避及微信前后台暂停同步。
+              <strong>双轨混音架构（大白话：有歌放歌、没歌自动用国风合成器顶上）：</strong><code>SynthAudio</code> 提供 14 并发声道、4ms 锐利起音的五声音阶音效（#165/#032）；<code>BgmManager</code> 实现 <strong>MP3（<code>scripts/generate-bgm-lyria.py</code> 调 Gemini Lyria 生成）与零资产程序化五声音阶序列器无缝降级切换</strong>：支持 <code>hub</code> / <code>combat</code> / <code>boss</code> 三态 450ms 交叉淡入淡出、<code>frenzy</code>（狂暴打铁琵音）与 <code>tribulation</code>（天劫警钟弦律）动态叠加层、SFX 瞬态 0.52× 闪避及微信前后台暂停同步。
             </p>
             <div class="stat-tags">
               <span class="stat-tag">BgmManager 三态 450ms 淡切</span>
@@ -2097,7 +2107,7 @@
 npm run typecheck    # tsc --noEmit 严格类型检查
 npm test             # 运行全部 13 套 90 个 Vitest 用例
 npm run build        # 输出 dist/browser/
-npm run build:wechat # 输出 dist/wechat/ (1,334.55 KB &lt; 4MB)
+npm run build:wechat # 输出 dist/wechat/ (1,334.43 KB &lt; 4MB)
 npm run smoke:wechat # 无 DOM 沙盒跑 255 帧 + 57 资源校验
 
 # 推送 main 前同步 / 与 /a/：
@@ -2148,7 +2158,7 @@ git push origin feat/control-a-auto-ring &amp;&amp; git push origin main</pre>
         {
           idx: 3,
           name: '妖王内丹 (core)',
-          sources: '斩杀玄冥魔尊(+2) · 秘境首通(1~3) · 图鉴 10/15 里程碑(+2/+4)',
+          sources: '斩杀五大秘境妖王(+2) · 秘境首通(1~3) · 图鉴 10/15 里程碑(+2/+4)',
           sinks: '仙雷炉(1) · 淬炼高阶催化(+12%成率 / +22%大成 / +35%觉醒)',
           note: '最稀缺高阶材料，驱动宝/仙品养成',
         },
@@ -2431,22 +2441,23 @@ git push origin feat/control-a-auto-ring &amp;&amp; git push origin main</pre>
       ];
 
       const SKILLS = [
-        { id: 'swift_step', idx: 5, name: '缩地成寸', tag: '身法灵动', rarity: 'common', maxRank: 3, desc: '常规与蓄力期间移动速度 +14% / +28% / +42%' },
-        { id: 'armor_pierce', idx: 9, name: '破甲真伤', tag: '克制妖王', rarity: 'common', maxRank: 3, desc: '对铁甲护盾与妖王破防条削减 +35% / +70% / +105%（2重直接破甲）' },
-        { id: 'quick_gather', idx: 10, name: '聚灵提速', tag: '快意连发', rarity: 'common', maxRank: 3, desc: '聚灵阵扩张与蓄力速度提升 +14% / +28% / +42%' },
-        { id: 'stone_magnet', idx: 11, name: '灵石磁场', tag: '收益倍增', rarity: 'common', maxRank: 3, desc: '灵气拾取范围 +55%/+110%/+165%，本局灵石收益 +25%/+50%/+75%' },
-        { id: 'spirit_vortex', idx: 1, name: '吸灵漩涡', tag: '聚怪控场', rarity: 'spirit', maxRank: 3, desc: '蓄力时牵引阵外 +75px 妖邪向内聚拢（牵引力 +45% / +90% / +135%）' },
-        { id: 'golden_window', idx: 4, name: '临界延展', tag: '天人合一', rarity: 'spirit', maxRank: 3, desc: '「天人合一」门槛提前 5%/10%/15%，且暴击倍率 +0.25x/+0.5x/+0.75x' },
-        { id: 'blood_tribulation', idx: 6, name: '渡劫回春', tag: '连杀续航', rarity: 'spirit', maxRank: 3, desc: '单次破阵连杀满 5 / 4 / 3 敌时回复 1 点气血（10 秒冷却）' },
-        { id: 'ink_decoy', idx: 8, name: '残影替身', tag: '诱敌脱身', rarity: 'spirit', maxRank: 3, desc: '松手破阵在原地留下 1.8 / 2.4 / 3.0 秒替身吸引敌群仇恨' },
-        { id: 'sword_echo', idx: 0, name: '剑意余波', tag: '双重阵波', rarity: 'treasure', maxRank: 3, desc: '破阵后 0.24 秒(14F) 在原地再震一次 0.82× 内环，造成 45%/65%/85% 伤害' },
-        { id: 'bullet_needle', idx: 2, name: '破弹化刃', tag: '以彼之道', rarity: 'treasure', maxRank: 3, desc: '每消除 1 颗敌弹化为追踪飞剑追刺妖邪（每剑 14 / 19 / 24 伤）' },
-        { id: 'thunder_chain', idx: 3, name: '雷劫连锁', tag: '连爆清屏', rarity: 'treasure', maxRank: 3, desc: '连环爆破半径 +22%/+44%/+66%，连锁伤害额外提升 +15%/+30%/+45%' },
-        { id: 'golden_bell', idx: 7, name: '护体金钟', tag: '免伤保命', rarity: 'treasure', maxRank: 3, desc: '每波开始凝聚 1 / 1 / 2 层金钟护盾抵御一次伤害（选卡时立刻补 1 层）' },
-        { id: 'myriad_swords', idx: 2, name: '万剑归宗', tag: '仙法剑雨', rarity: 'immortal', maxRank: 2, desc: '天人合一唤出 5 / 7 道追踪神剑优先锁刺妖王与精英（0.95× / 1.20× 基伤）' },
-        { id: 'heaven_thunder', idx: 3, name: '九霄神雷', tag: '仙法天劫', rarity: 'immortal', maxRank: 2, desc: '天人合一必降 2 / 3 道九霄神雷重创高危妖邪（1.45×/1.80×）并大幅削减妖王破防' },
-        { id: 'taiji_stasis', idx: 4, name: '太极化煞', tag: '仙法缓弹', rarity: 'immortal', maxRank: 2, desc: '破阵消弹 ≥3 颗时令全场敌弹减速 60% 持续 1.7 / 2.2 秒，且下次阵爆伤害 +25%' },
-        { id: 'dragon_stride', idx: 5, name: '游龙踏虚', tag: '仙法走位', rarity: 'immortal', maxRank: 2, desc: '累计移步 110px 蓄满游龙势，下次破阵半径 +24%/+30%、伤害 +45%/+60%' },
+        { id: 'swift_step', idx: 5, name: '缩地成寸', tag: '身法灵动 · 游龙系', rarity: 'common', maxRank: 3, desc: '常规与蓄力期间移动速度 +10% / +20% / +30%' },
+        { id: 'quick_gather', idx: 10, name: '聚灵提速', tag: '快意连发 · 雷劫系', rarity: 'common', maxRank: 3, desc: '聚灵阵扩张与蓄力速度提升 +10% / +20% / +30%' },
+        { id: 'stone_magnet', idx: 11, name: '灵石磁场', tag: '收益倍增 · 游龙系', rarity: 'common', maxRank: 3, desc: '灵气拾取范围 +40%/+80%/+120%，本局灵石收益 +18%/+36%/+54%' },
+        { id: 'spirit_focus', idx: 0, name: '凝神聚威', tag: '基础威力 · 剑修系', rarity: 'common', maxRank: 3, desc: '破阵基础伤害稳步提升 +10% / +20% / +30%（替补原破甲凡品槽位）' },
+        { id: 'spirit_vortex', idx: 1, name: '吸灵漩涡', tag: '聚怪控场 · 游龙系', rarity: 'spirit', maxRank: 3, desc: '蓄力时牵引阵外 +75px 妖邪向内聚拢（牵引力 +45% / +90% / +135%）' },
+        { id: 'golden_window', idx: 4, name: '临界延展', tag: '天人合一 · 雷劫系', rarity: 'spirit', maxRank: 3, desc: '「天人合一」门槛提前 5%/10%/15%，且暴击倍率提升' },
+        { id: 'blood_tribulation', idx: 6, name: '渡劫回春', tag: '连杀续航 · 护道系', rarity: 'spirit', maxRank: 3, desc: '单次破阵连杀满 5 / 4 / 3 敌时回复 1 点气血（10 秒冷却）' },
+        { id: 'ink_decoy', idx: 8, name: '残影替身', tag: '诱敌脱身 · 护道系', rarity: 'spirit', maxRank: 3, desc: '松手破阵在原地留下 1.8 / 2.4 / 3.0 秒替身吸引敌群仇恨' },
+        { id: 'armor_pierce', idx: 9, name: '破甲真伤', tag: '克制妖王 · 剑修系', rarity: 'treasure', maxRank: 3, desc: '升格为稀有宝品：对铁甲护盾与妖王破防条削减 +18% / +34% / +48%（不再白送轻破碎甲）' },
+        { id: 'sword_echo', idx: 0, name: '剑意余波', tag: '双重阵波 · 剑修系', rarity: 'treasure', maxRank: 3, desc: '破阵后 0.24 秒(14F) 在原地再震一次 0.82× 内环，造成 45%/65%/85% 伤害' },
+        { id: 'bullet_needle', idx: 2, name: '破弹化刃', tag: '以彼之道 · 剑修系', rarity: 'treasure', maxRank: 3, desc: '每消除 1 颗敌弹化为追踪飞剑追刺妖邪（每剑 14 / 19 / 24 伤）' },
+        { id: 'thunder_chain', idx: 3, name: '雷劫连锁', tag: '连爆清屏 · 雷劫系', rarity: 'treasure', maxRank: 3, desc: '连环爆破半径 +22%/+44%/+66%，连锁伤害额外提升' },
+        { id: 'golden_bell', idx: 7, name: '护体金钟', tag: '免伤保命 · 护道系', rarity: 'treasure', maxRank: 3, desc: '每波开始凝聚 1 / 1 / 2 层金钟护盾抵御一次伤害（选卡时立刻补 1 层）' },
+        { id: 'myriad_swords', idx: 2, name: '万剑归宗', tag: '仙法剑雨 · 剑修系', rarity: 'immortal', maxRank: 2, desc: '天人合一唤出 5 / 7 道追踪神剑优先锁刺妖王与精英' },
+        { id: 'heaven_thunder', idx: 3, name: '九霄神雷', tag: '仙法天劫 · 雷劫系', rarity: 'immortal', maxRank: 2, desc: '天人合一必降 2 / 3 道九霄神雷重创高危妖邪并大幅削减妖王破防' },
+        { id: 'taiji_stasis', idx: 4, name: '太极化煞', tag: '仙法缓弹 · 护道系', rarity: 'immortal', maxRank: 2, desc: '破阵消弹 ≥3 颗时令全场敌弹减速 60% 持续 1.7 / 2.2 秒，且下次阵爆伤害 +25%' },
+        { id: 'dragon_stride', idx: 5, name: '游龙踏虚', tag: '仙法走位 · 游龙系', rarity: 'immortal', maxRank: 2, desc: '累计移步 110px 蓄满游龙势，下次破阵半径 +24%/+30%、伤害 +45%/+60%' },
       ];
 
       const META_UPGRADES = [
@@ -2564,7 +2575,7 @@ git push origin feat/control-a-auto-ring &amp;&amp; git push origin main</pre>
           open: true,
           rows: [
             ['src/config/params.ts', '203', '核心战斗帧数、倍率、3档灵脉参数、反挂机猎手与5妖基础数值'],
-            ['src/config/skills.ts', '543', '16 项四阶稀有度功法、4系流派共鸣与保底抽取 rollWeightedSkillChoices'],
+            ['src/config/skills.ts', '543', '17 项四阶稀有度功法、4系流派共鸣与保底抽取 rollWeightedSkillChoices'],
             ['src/config/heroes.ts', '512', '6 位英雄再平衡属性、4阶段进化标签、双路径解锁条件'],
             ['src/config/biomes.ts', '147', 'WORLD_CONFIG(1280×1560) 与 5 大秘境倍率、权重偏向及首通奖励'],
             ['src/config/bosses.ts', '208', '5 尊秘境专属妖王配置、无尽5波轮换映射与战斗数值放大'],
@@ -2582,7 +2593,7 @@ git push origin feat/control-a-auto-ring &amp;&amp; git push origin main</pre>
           rows: [
             ['src/game/engine.ts', '5,431', 'GameEngine 主循环、Scheme A 蓄力、地形/Boss/渡劫/英雄/狂暴铁砧调度'],
             ['src/game/renderer.ts', '3,323', 'WorldRenderer：实体地形、5 尊 Boss 招式、心魔天雷、英雄技能特效绘制'],
-            ['src/game/uiRenderer.ts', '2,022', 'UiRenderer：可游玩标题、左上悟道HUD、英雄双路径解锁面板、渡劫横幅'],
+            ['src/game/uiRenderer.ts', '2,022', 'UiRenderer：可游玩标题、左中悟道HUD、英雄双路径解锁面板、渡劫横幅'],
             ['src/game/forgeUiRenderer.ts', '1,537', 'ForgeUiRenderer：炼器坊三分页、仙器图鉴、奇变镶嵌贴片合成绘制'],
             ['src/game/bossAi.ts', '1,184', '5 尊秘境 Boss AI、海皇潮汐遮挡、熔岩撞柱、铜盾咒灯、雷格阴阳盾'],
             ['src/game/anvilStageRenderer.ts', '885', 'AnvilStageRenderer：200级7境界徽标、滑锤签位、红金狂暴倒计时条'],
@@ -2617,9 +2628,9 @@ git push origin feat/control-a-auto-ring &amp;&amp; git push origin main</pre>
           open: false,
           rows: [
             ['src/__tests__/*.test.ts', '5,743', '13 个 Vitest 测试文件合计 90 个用例（战斗/英雄/5Boss/地形/B1渡劫/200炼器/BGM）'],
-            ['scripts/build-wechat.mjs', '145', '组装 dist/wechat/，校验 57 视觉资源文件并强制断言 < 4MB (实测 1,334.55 KB)'],
+            ['scripts/build-wechat.mjs', '145', '组装 dist/wechat/，校验 57 视觉资源文件并强制断言 < 4MB (实测 1,334.43 KB)'],
             ['scripts/smoke-wechat.mjs', '330', '在无 window/document 的 Node vm 沙盒执行 game.js 255 帧并校验 57 资源'],
-            ['scripts/generate-bgm.mjs & process-*.py', '2,000+', 'Lyria 音乐生成管线 + Pillow 去背/标准化切图与 PNG-8 体积优化脚本'],
+            ['scripts/generate-bgm-lyria.py & process-*.py', '2,000+', 'Lyria 音乐生成脚本 + Pillow 去背/标准化切图与 PNG-8 体积优化脚本'],
             ['wechat-template/openDataContext/index.js', '115', '微信开放数据域脚本，渲染好友战力榜与得分榜'],
             ['.github/workflows/deploy-pages.yml', '297', '构建 main 与 feat/control-a/b/c 多版本并生成 compare.html'],
           ],
@@ -2627,6 +2638,9 @@ git push origin feat/control-a-auto-ring &amp;&amp; git push origin main</pre>
       ];
 
       const PREVIEWS = [
+        { file: 'heroes-a-sheet.png', title: '特有谱 & 马特拉 4 阶进化条', sub: 'YMCA 舞王 1~4 阶 + 星舰狂人 2~4 阶全独立精灵条' },
+        { file: 'heroes-b-sheet.png', title: '卡皮/發财/码农 2~4 阶进化条', sub: '温泉/赌圣/赛博造物主 9 套独立 PNG-8 精灵条' },
+        { file: 'bosses-v2-sheet.png', title: '四大新秘境专属 Boss', sub: '归墟海皇 / 青铜镇墓尊 / 焚天熔岩龙 / 太虚劫雷尊' },
         { file: 'combat-characters-sheet.png', title: '战斗角色静态核验', sub: '主角与 5 类妖邪 + 魔尊剪影对比' },
         { file: 'combat-actions-sheet.png', title: '角色关键帧动作条', sub: '待机 / 蓄力 / 释放 / 受击 / 破防帧' },
         { file: 'heroes-v1-sheet.png', title: '5 位喜剧反差英雄', sub: '2.3 头身日常造型与专属道具' },

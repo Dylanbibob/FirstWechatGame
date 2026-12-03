@@ -12,6 +12,21 @@ import type {
   ViewportMetrics,
 } from './types';
 
+const BROWSER_ASSET_VERSIONS: Record<string, string> = {
+  'assets/sprites/hero-teyoupu.png': '20261203',
+};
+
+/** Resolve relative asset paths for browser HTTP loads and bust cache for replaced sprites. */
+export function resolveBrowserAssetSrc(src: string, assetBase = ''): string {
+  const version = BROWSER_ASSET_VERSIONS[src];
+  const versioned = version
+    ? `${src}${src.includes('?') ? '&' : '?'}v=${version}`
+    : src;
+  return assetBase && !/^(https?:|data:|blob:|\/|\.\.\/)/.test(versioned)
+    ? `${assetBase}${versioned}`
+    : versioned;
+}
+
 export class BrowserAdapter implements PlatformAdapter {
   readonly kind = 'browser' as const;
   readonly debugEnabled: boolean;
@@ -101,9 +116,7 @@ export class BrowserAdapter implements PlatformAdapter {
   }
 
   private resolveAssetSrc(src: string): string {
-    return this.assetBase && !/^(https?:|data:|blob:|\/|\.\.\/)/.test(src)
-      ? `${this.assetBase}${src}`
-      : src;
+    return resolveBrowserAssetSrc(src, this.assetBase);
   }
 
   loadImage(src: string): Promise<PlatformImage | null> {
