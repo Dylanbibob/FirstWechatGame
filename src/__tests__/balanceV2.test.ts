@@ -643,4 +643,72 @@ describe('Balance V2 · 崩溃回归、Boss 二阶段、无缝下一关、防挂
     expect(engine.groundHazards.some((h) => h.source === 'afk')).toBe(true);
     expect((engine.enemies[0]?.enragedFrames ?? 0) > 0).toBe(true);
   });
+
+  it('聚灵泉方案B：泉眼内豁免灵脉衰败与挂机锁身，吸满1.2秒转化为6秒随身聚气增益', () => {
+    const { engine } = createBalanceTestEnv();
+    engine.startNewRun('chapter1');
+    engine.phase = 'PLAYING';
+    engine.enemies = [];
+    engine.spawnCooldown = 999;
+
+    const baselineCharge = engine.getChargeDurationSec();
+    engine.worldEvents = [
+      {
+        id: 8080,
+        kind: 'spring',
+        x: engine.player.x,
+        y: engine.player.y,
+        radius: TUNING.springRadius,
+        hp: 1,
+        maxHp: 1,
+        lifeSec: 30,
+        maxLifeSec: 30,
+        hitFlashFrames: 0,
+        absorbSec: 0,
+        maxAbsorbSec: TUNING.springAbsorbDurationSec,
+      },
+    ];
+    engine.stepFixed();
+    expect(engine.playerInSpring).toBe(true);
+
+    // Repeating 3 bursts inside the spring does NOT trigger Qi Vein depletion
+    for (let b = 0; b < 3; b++) {
+      engine.player.charging = true;
+      engine.player.chargeRatio = 0.9;
+      expect(engine.releaseBurst(true)).toBe('golden');
+      expect(engine.qiVeinTier).toBe(0);
+    }
+
+    // Absorbing through 1.2s consumes the spring into portable 6s surge buff
+    for (let f = 0; f < 80; f++) {
+      engine.stepFixed();
+      if (engine.springSurgeTimerSec > 0) break;
+    }
+    expect(engine.springSurgeTimerSec).toBeGreaterThan(5.0);
+    expect(engine.playerInSpring).toBe(false);
+    expect(engine.afkLockedActive).toBe(false);
+    expect(engine.dragonComboStacks).toBe(TUNING.dragonComboMaxStacks);
+    expect(engine.getChargeDurationSec()).toBeLessThan(baselineCharge);
+    expect(
+      engine.floatingTexts.some((ft) => ft.text.includes('汲泉化灵')),
+    ).toBe(true);
+  });
+
+  it('空地挂机前2秒先展示警示进度并随后触发锁身', () => {
+    const { engine } = createBalanceTestEnv();
+    engine.startNewRun('chapter1');
+    engine.phase = 'PLAYING';
+    engine.enemies = [];
+    engine.worldEvents = [];
+    engine.spawnCooldown = 999;
+
+    expect(engine.getAfkWarnProgress()).toBe(0);
+    // Advance 5.0 seconds (~300 frames) -> inside the 2s warning window (4.5s..6.5s)
+    for (let f = 0; f < 300; f++) {
+      engine.stepFixed();
+    }
+    expect(engine.afkLockedActive).toBe(false);
+    expect(engine.getAfkWarnProgress()).toBeGreaterThan(0);
+    expect(engine.floatingTexts.some((ft) => ft.text.includes('煞气聚拢'))).toBe(true);
+  });
 });

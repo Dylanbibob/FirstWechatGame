@@ -446,6 +446,7 @@ describe('角色静态关键帧雪碧图与状态映射测试', () => {
       [ATLAS_META.variant_inlays.path]: { w: 384, h: 288 },
       [ATLAS_META.forge_tools.path]: { w: 256, h: 128 },
       [ATLAS_META.forge_relics.path]: { w: 288, h: 192 },
+      [ATLAS_META.vfx_heroes.path]: { w: 768, h: 672 },
     });
 
     const bank = new SpriteBank();
@@ -496,6 +497,12 @@ describe('角色静态关键帧雪碧图与状态映射测试', () => {
     expect(fr?.rows).toBe(2);
     expect(fr?.cellWidth).toBe(96);
     expect(fr?.cellHeight).toBe(96);
+
+    const vh = bank.getAtlas('vfx_heroes');
+    expect(vh?.cols).toBe(8);
+    expect(vh?.rows).toBe(7);
+    expect(vh?.cellWidth).toBe(96);
+    expect(vh?.cellHeight).toBe(96);
   });
 
   it('BrowserAdapter 对同名覆盖贴图 hero-teyoupu.png 附加版本查询以防浏览器旧图缓存，且不污染小游戏路径', () => {

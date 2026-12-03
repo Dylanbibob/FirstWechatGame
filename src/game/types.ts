@@ -257,7 +257,7 @@ export interface ShockwaveFx {
   maxLife: number;
   color: string;
   lineWidth: number;
-  style?: 'ring' | 'bagua' | 'golden_nova';
+  style?: 'ring' | 'bagua' | 'golden_nova' | 'plasma' | 'heal' | 'crit';
   rotation?: number;
   stage?: EvolutionStage;
 }
@@ -371,6 +371,8 @@ export interface WorldEventNode {
   lifeSec: number;
   maxLifeSec: number;
   hitFlashFrames: number;
+  absorbSec?: number;
+  maxAbsorbSec?: number;
 }
 
 export interface CameraState {

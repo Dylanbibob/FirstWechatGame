@@ -81,6 +81,7 @@ const requiredFiles = [
   join('assets', 'ui', 'variant-inlays.png'),
   join('assets', 'ui', 'forge-tools.png'),
   join('assets', 'ui', 'forge-relics.png'),
+  join('assets', 'ui', 'vfx-heroes.png'),
   join('assets', 'brand', 'share-card.jpg'),
   ...biomeIds.map((b) => join('assets', 'biomes', `tile-${b}.jpg`)),
   ...biomeIds.flatMap((b) => [

@@ -118,6 +118,9 @@ const mockWx = {
         } else if (String(val).includes('forge-relics.png')) {
           this.width = 288;
           this.height = 192;
+        } else if (String(val).includes('vfx-heroes.png')) {
+          this.width = 768;
+          this.height = 672;
         } else if (String(val).includes('player.png')) {
           this.width = 640;
           this.height = 128;
@@ -293,8 +296,8 @@ for (let i = 0; i < 180; i++) {
 if (drawCalls < 500) {
   throw new Error(`Expected rich Canvas 2D draw calls, got only ${drawCalls}`);
 }
-if (imagesLoaded < 57) {
-  throw new Error(`Expected 57 visual assets (34 sprite sheets + 8 atlases + 5 biome tiles + 10 props) to load via wx.createImage, got ${imagesLoaded}`);
+if (imagesLoaded < 58) {
+  throw new Error(`Expected 58 visual assets (34 sprite sheets + 9 atlases + 5 biome tiles + 10 props) to load via wx.createImage, got ${imagesLoaded}`);
 }
 
 console.log(

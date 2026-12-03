@@ -11,6 +11,7 @@ import {
   ARCHETYPE_TO_SPRITE,
   MATERIAL_INDEX,
   VARIANT_INLAY_INDEX,
+  VFX_HERO_ROW,
   WORLD_OBJECT_INDEX,
   drawAtlasIcon,
   resolveBossFrame,
@@ -33,6 +34,7 @@ type EngineWorldExt = GameEngine & {
   qiVeinBoostTimer?: number;
   dragonComboStacks?: number;
   afkLockedActive?: boolean;
+  springSurgeTimerSec?: number;
   bulletSlowTimer?: number;
   dragonStrideReady?: boolean;
 };
@@ -850,9 +852,26 @@ export class WorldRenderer {
       ctx.stroke();
     }
 
-    // Movement buff / Dragon Stride wind-ring aura
+    // 2s pre-warning shrinking ring before AFK hazard triggers (outside springs & altars)
+    const afkWarn = engine.getAfkWarnProgress();
+    if (afkWarn > 0) {
+      ctx.save();
+      const warnR = 38 - 14 * afkWarn;
+      ctx.strokeStyle = afkWarn > 0.65 ? '#ff4d6d' : '#ffae52';
+      ctx.lineWidth = 2.2;
+      ctx.setLineDash([5, 4]);
+      ctx.beginPath();
+      ctx.arc(0, 0, warnR, -nowSec * 2.2, -nowSec * 2.2 + Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.restore();
+    }
+
+    // Movement buff / Spring Surge / Dragon Stride wind-ring aura
     const ext = engine as EngineWorldExt;
-    const boostActive = (ext.qiVeinBoostTimer ?? 0) > 0 || (ext.dragonComboStacks ?? 0) > 0;
+    const surgeActive = (ext.springSurgeTimerSec ?? 0) > 0;
+    const boostActive =
+      (ext.qiVeinBoostTimer ?? 0) > 0 || (ext.dragonComboStacks ?? 0) > 0 || surgeActive;
     const strideReady = Boolean(ext.dragonStrideReady);
     if (strideReady || boostActive) {
       const auraColor = strideReady ? '#ffae52' : '#6ce6c1';
@@ -2183,11 +2202,23 @@ export class WorldRenderer {
         ctx.stroke();
         ctx.setLineDash([]);
 
+        const absorbCap = ev.maxAbsorbSec ?? TUNING.springAbsorbDurationSec;
+        const absorbRatio = Math.max(0, Math.min(1, (ev.absorbSec ?? 0) / Math.max(0.1, absorbCap)));
+        if (absorbRatio > 0.01) {
+          ctx.strokeStyle = '#ffd463';
+          ctx.lineWidth = 3.2;
+          ctx.beginPath();
+          ctx.arc(0, 0, r + 4, -Math.PI / 2, -Math.PI / 2 + absorbRatio * Math.PI * 2);
+          ctx.stroke();
+        }
+
         this.drawWorldEventPill(
           ctx,
           '聚灵泉',
           '#9ef5dd',
-          '站入: 破阵+45%',
+          engine.playerInSpring
+            ? `汲取化灵 ${Math.round(absorbRatio * 100)}%`
+            : '站入1.2秒化 buff',
           engine.playerInSpring ? '#ffd463' : '#6ce6c1',
           engine.playerInSpring ? '#ffd463' : '#59d2b0',
           -r - 24,
@@ -2594,7 +2625,18 @@ export class WorldRenderer {
       ctx.fill();
       ctx.stroke();
 
-      // Rising steam bubbles + tangerine bobbing in center
+      // Steam whirlpool from Pixel FX + bubbles + tangerine bobbing in center
+      const whirlCol = Math.floor(nowSec * 12 + puddle.id) % 8;
+      this.drawVfxCell(
+        ctx,
+        VFX_HERO_ROW.whirlpool,
+        whirlCol,
+        0,
+        0,
+        puddle.radius * 2.1,
+        puddle.radius * 1.85,
+        { alpha: 0.72 },
+      );
       for (let s = 0; s < 3; s++) {
         const sy = -((nowSec * 22 + s * 14) % 24);
         const sx = Math.sin(nowSec * 3 + s * 2) * 18;
@@ -2612,8 +2654,9 @@ export class WorldRenderer {
       ctx.restore();
     }
 
-    // 2. 特有谱: 75-degree golden megaphone cone waves
+    // 2. 特有谱: 75-degree golden megaphone cone waves + directional Pixel FX blast
     for (const wave of hc.activeConeWaves) {
+      const progress = 1 - wave.lifeFrames / Math.max(1, wave.maxLifeFrames);
       const alpha = wave.lifeFrames / Math.max(1, wave.maxLifeFrames);
       const halfSpread = wave.spreadRad * 0.5;
       ctx.save();
@@ -2632,6 +2675,18 @@ export class WorldRenderer {
       ctx.fill();
       ctx.stroke();
       ctx.restore();
+
+      const fireCol = Math.min(7, Math.floor(progress * 8));
+      this.drawVfxCell(
+        ctx,
+        VFX_HERO_ROW.fire_breath,
+        fireCol,
+        wave.x,
+        wave.y,
+        wave.reach * 1.15,
+        wave.reach * (wave.spotlightSurge ? 0.85 : 0.7),
+        { rotation: wave.angle, alpha: alpha * 0.88, anchorLeft: true },
+      );
     }
 
     // 3. 马特拉: landing pad crosshair & pending Starship slams / orbital lasers
@@ -2731,6 +2786,7 @@ export class WorldRenderer {
     }
 
     for (const slice of hc.glitchSlices) {
+      const progress = 1 - slice.lifeFrames / Math.max(1, slice.maxLifeFrames);
       const alpha = slice.lifeFrames / Math.max(1, slice.maxLifeFrames);
       ctx.save();
       ctx.globalAlpha = alpha;
@@ -2747,6 +2803,19 @@ export class WorldRenderer {
         ctx.stroke();
       }
       ctx.restore();
+
+      const cleaveCol = Math.min(7, Math.floor(progress * 8));
+      const cleaveSz = Math.max(slice.halfW, slice.halfH) * 2.25;
+      this.drawVfxCell(
+        ctx,
+        VFX_HERO_ROW.heavy_cleave,
+        cleaveCol,
+        slice.x,
+        slice.y,
+        cleaveSz,
+        cleaveSz,
+        { alpha: Math.min(1, alpha * 1.15) },
+      );
     }
   }
 
@@ -3001,14 +3070,69 @@ export class WorldRenderer {
     }
   }
 
+  private drawVfxCell(
+    ctx: CanvasRenderingContext2D,
+    row: number,
+    col: number,
+    cx: number,
+    cy: number,
+    drawW: number,
+    drawH: number,
+    opts?: { rotation?: number; alpha?: number; anchorLeft?: boolean },
+  ): boolean {
+    const atlas = this.sprites?.getAtlas('vfx_heroes');
+    if (!atlas) return false;
+    const clampedCol = Math.max(0, Math.min(atlas.cols - 1, col));
+    const clampedRow = Math.max(0, Math.min(atlas.rows - 1, row));
+    const sx = clampedCol * atlas.cellWidth;
+    const sy = clampedRow * atlas.cellHeight;
+    ctx.save();
+    if (opts?.alpha !== undefined) ctx.globalAlpha *= opts.alpha;
+    ctx.translate(cx, cy);
+    if (opts?.rotation) ctx.rotate(opts.rotation);
+    const ox = opts?.anchorLeft ? 0 : -drawW * 0.5;
+    ctx.drawImage(
+      atlas.image as unknown as CanvasImageSource,
+      sx,
+      sy,
+      atlas.cellWidth,
+      atlas.cellHeight,
+      ox,
+      -drawH * 0.5,
+      drawW,
+      drawH,
+    );
+    ctx.restore();
+    return true;
+  }
+
   private drawShockwaves(ctx: CanvasRenderingContext2D, engine: GameEngine): void {
     for (const s of engine.shockwaves) {
       const alpha = s.life / s.maxLife;
+      const fxCol = Math.min(7, Math.floor((1 - alpha) * 8));
       const style = s.style ?? 'ring';
       const stageScale = 1 + ((s.stage ?? 1) - 1) * 0.14;
       ctx.save();
 
-      if (style === 'bagua' || style === 'golden_nova') {
+      if (style === 'plasma' || style === 'heal' || style === 'crit') {
+        ctx.globalAlpha = alpha * 0.65;
+        ctx.strokeStyle = s.color;
+        ctx.lineWidth = s.lineWidth * alpha;
+        ctx.beginPath();
+        ctx.arc(s.x, s.y, s.radius, 0, Math.PI * 2);
+        ctx.stroke();
+        const row =
+          style === 'plasma'
+            ? VFX_HERO_ROW.plasma_explosion
+            : style === 'heal'
+              ? VFX_HERO_ROW.heal_aoe
+              : VFX_HERO_ROW.crit_hit;
+        const sz = s.maxRadius * (style === 'crit' ? 1.85 : 2.2);
+        this.drawVfxCell(ctx, row, fxCol, s.x, s.y, sz, sz, {
+          rotation: style === 'crit' ? s.rotation : undefined,
+          alpha: 0.95,
+        });
+      } else if (style === 'bagua' || style === 'golden_nova') {
         // Faint translucent fill flash
         ctx.globalAlpha = alpha * (style === 'golden_nova' ? 0.14 : 0.09);
         ctx.fillStyle = s.color;
@@ -3038,6 +3162,17 @@ export class WorldRenderer {
           ctx.beginPath();
           ctx.arc(s.x, s.y, s.radius * 0.9, 0, Math.PI * 2);
           ctx.stroke();
+
+          this.drawVfxCell(
+            ctx,
+            VFX_HERO_ROW.mana_burst,
+            fxCol,
+            s.x,
+            s.y,
+            s.maxRadius * 2.1,
+            s.maxRadius * 2.1,
+            { alpha: 0.92 },
+          );
         }
 
         // Rotating BAGUA_TRIGRAMS rune circle (cached offscreen sprite, zero per-frame fillText)
@@ -3234,6 +3369,18 @@ export class WorldRenderer {
     // #130 Dark-outlined star hit-marks visible on any background
     for (const hm of engine.hitMarks) {
       const t = hm.life / hm.maxLife;
+      if (hm.size >= 18) {
+        const critCol = Math.min(7, Math.floor((1 - t) * 7.5));
+        const critSz = hm.size * 3.1;
+        if (
+          this.drawVfxCell(ctx, VFX_HERO_ROW.crit_hit, critCol, hm.x, hm.y, critSz, critSz, {
+            rotation: hm.angle,
+            alpha: Math.min(1, t * 1.1),
+          })
+        ) {
+          continue;
+        }
+      }
       const sz = hm.size * (0.6 + 0.5 * (1 - t));
       ctx.save();
       ctx.translate(hm.x, hm.y);

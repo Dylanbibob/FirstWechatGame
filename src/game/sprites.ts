@@ -22,7 +22,8 @@ export type AtlasKey =
   | 'skills_meta'
   | 'variant_inlays'
   | 'forge_tools'
-  | 'forge_relics';
+  | 'forge_relics'
+  | 'vfx_heroes';
 
 export interface AtlasMeta {
   path: string;
@@ -40,7 +41,18 @@ export const ATLAS_META: Record<AtlasKey, AtlasMeta> = {
   variant_inlays: { path: 'assets/ui/variant-inlays.png', cols: 4, rows: 3, cellSize: 96 },
   forge_tools: { path: 'assets/ui/forge-tools.png', cols: 2, rows: 1, cellSize: 128 },
   forge_relics: { path: 'assets/ui/forge-relics.png', cols: 3, rows: 2, cellSize: 96 },
+  vfx_heroes: { path: 'assets/ui/vfx-heroes.png', cols: 8, rows: 7, cellSize: 96 },
 };
+
+export const VFX_HERO_ROW = {
+  mana_burst: 0,
+  crit_hit: 1,
+  plasma_explosion: 2,
+  fire_breath: 3,
+  whirlpool: 4,
+  heal_aoe: 5,
+  heavy_cleave: 6,
+} as const;
 
 export interface AtlasEntry {
   image: PlatformImage;
@@ -377,7 +389,7 @@ const PRIORITY1_SPRITES: readonly SpriteKey[] = [
 ];
 
 const PRIORITY0_ATLASES: readonly AtlasKey[] = ['world_objects', 'materials'];
-const PRIORITY1_ATLASES: readonly AtlasKey[] = ['skills_meta', 'variant_inlays'];
+const PRIORITY1_ATLASES: readonly AtlasKey[] = ['skills_meta', 'variant_inlays', 'vfx_heroes'];
 const PRIORITY2_ATLASES: readonly AtlasKey[] = [
   'artifacts',
   'forge_furnaces',

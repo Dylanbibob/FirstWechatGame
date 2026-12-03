@@ -36,6 +36,7 @@ type EngineUiExt = GameEngine & {
   qiVeinBoostTimer?: number;
   dragonComboStacks?: number;
   afkLockedActive?: boolean;
+  springSurgeTimerSec?: number;
   bulletSlowTimer?: number;
   dragonStrideReady?: boolean;
 };
@@ -554,7 +555,16 @@ export class UiRenderer {
       hudExtraY += 18;
       ctx.fillStyle = '#6ce6c1';
       ctx.font = 'bold 13px "PingFang SC", sans-serif';
-      ctx.fillText('聚灵泉眼 · 破阵 +45%', 18, hudExtraY);
+      ctx.fillText('聚灵泉汲取中 · 聚气 +45%', 18, hudExtraY);
+    } else if ((ext.springSurgeTimerSec ?? 0) > 0 && engine.phase === 'PLAYING') {
+      hudExtraY += 18;
+      ctx.fillStyle = '#6ce6c1';
+      ctx.font = 'bold 13px "PingFang SC", sans-serif';
+      ctx.fillText(
+        `✦ 汲泉化灵 ${(ext.springSurgeTimerSec ?? 0).toFixed(1)}s · 随身聚气+35%`,
+        18,
+        hudExtraY,
+      );
     }
 
     if (engine.phase === 'PLAYING') {

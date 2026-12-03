@@ -167,6 +167,8 @@ export class GameEngine {
   worldProps: WorldProp[] = [];
   worldEvents: WorldEventNode[] = [];
   playerInSpring = false;
+  springSurgeTimerSec = 0;
+  private springRespawnCooldown = 0;
   private worldEventRespawnCooldown = 0;
 
   player!: PlayerState;
@@ -195,6 +197,7 @@ export class GameEngine {
   private afkAnchorY = 0;
   private afkIdleTimerSec = 0;
   private afkHazardCooldownSec = 0;
+  private afkWarnedThisStay = false;
   bulletSlowTimer = 0;
   stasisEmpowered = false;
   dragonStrideDist = 0;
@@ -747,6 +750,9 @@ export class GameEngine {
     this.afkAnchorY = 0;
     this.afkIdleTimerSec = 0;
     this.afkHazardCooldownSec = 0;
+    this.afkWarnedThisStay = false;
+    this.springSurgeTimerSec = 0;
+    this.springRespawnCooldown = 0;
     this.bulletSlowTimer = 0;
     this.stasisEmpowered = false;
     this.dragonStrideDist = 0;
@@ -870,6 +876,8 @@ export class GameEngine {
         lifeSec: 30,
         maxLifeSec: 30,
         hitFlashFrames: 0,
+        absorbSec: 0,
+        maxAbsorbSec: TUNING.springAbsorbDurationSec,
       });
     } else {
       this.worldEvents.push({
@@ -902,10 +910,39 @@ export class GameEngine {
         continue;
       }
       if (ev.kind === 'spring') {
-        hasSpring = true;
         if (dist(this.player.x, this.player.y, ev.x, ev.y) <= ev.radius + this.player.radius) {
           this.playerInSpring = true;
+          const nextAbsorb = (ev.absorbSec ?? 0) + FIXED_DT;
+          const absorbCap = ev.maxAbsorbSec ?? TUNING.springAbsorbDurationSec;
+          ev.absorbSec = nextAbsorb;
+          if (nextAbsorb >= absorbCap) {
+            this.worldEvents.splice(i, 1);
+            this.playerInSpring = false;
+            this.springSurgeTimerSec = TUNING.springSurgeDurationSec;
+            this.springRespawnCooldown = TUNING.springRespawnCooldownSec;
+            this.dragonComboStacks = TUNING.dragonComboMaxStacks;
+            this.dragonComboIdleGrace = TUNING.dragonComboIdleGraceSec;
+            this.dragonComboDecayTimer = 0;
+            this.qiVeinBurstCount = 0;
+            this.qiVeinTier = 0;
+            this.qiVeinDepleted = false;
+            this.afkIdleTimerSec = 0;
+            this.afkLockedActive = false;
+            this.afkWarnedThisStay = false;
+            this.audio.playLevelUp();
+            this.vibrate('light');
+            this.spawnShockwave(ev.x, ev.y, ev.radius * 1.45, '#6ce6c1', 4, 24, 'heal');
+            this.spawnFloatingText(
+              this.player.x,
+              this.player.y - 40,
+              '汲泉化灵 · 6秒随身聚气+35%!',
+              '#6ce6c1',
+              15,
+            );
+            continue;
+          }
         }
+        hasSpring = true;
       } else {
         hasOre = true;
       }
@@ -922,7 +959,11 @@ export class GameEngine {
     }
 
     if (!hasSpring) {
-      this.spawnWorldEvent('spring', false);
+      this.springRespawnCooldown -= FIXED_DT;
+      if (this.springRespawnCooldown <= 0) {
+        this.springRespawnCooldown = TUNING.springRespawnCooldownSec;
+        this.spawnWorldEvent('spring', false);
+      }
     }
     if (!hasOre) {
       this.worldEventRespawnCooldown -= FIXED_DT;
@@ -1137,7 +1178,8 @@ export class GameEngine {
         stage.chargeSpeedBonus +
         sy.chargeSpeedBonus +
         dragonComboBonus +
-        (this.playerInSpring ? TUNING.springChargeBonus : 0)) *
+        (this.playerInSpring ? TUNING.springChargeBonus : 0) +
+        (this.springSurgeTimerSec > 0 ? TUNING.springSurgeChargeBonus : 0)) *
       qiVeinMult *
       this.getSelectedHero().chargeSpeedMult;
     return TUNING.chargeDurationSec / speedBonus;
@@ -2389,6 +2431,9 @@ export class GameEngine {
 
     // Active Combat (`PLAYING`)
     if (this.ascensionBannerTimer > 0) this.ascensionBannerTimer -= FIXED_DT;
+    if (this.springSurgeTimerSec > 0) {
+      this.springSurgeTimerSec = Math.max(0, this.springSurgeTimerSec - FIXED_DT);
+    }
     if (this.qiVeinBoostTimer > 0) {
       this.qiVeinBoostTimer = Math.max(0, this.qiVeinBoostTimer - FIXED_DT);
     }
@@ -2538,8 +2583,35 @@ export class GameEngine {
     }
   }
 
+  isInSafeZone(): boolean {
+    const t = this.tribulation;
+    const inAltarHold =
+      t.active &&
+      t.mode === 'altar_wait' &&
+      t.altarX > 0 &&
+      dist(this.player.x, this.player.y, t.altarX, t.altarY) <=
+        t.altarRadius + this.player.radius;
+    return this.playerInSpring || inAltarHold;
+  }
+
+  getAfkWarnProgress(): number {
+    if (this.phase !== 'PLAYING' || this.afkLockedActive || this.isInSafeZone()) {
+      return 0;
+    }
+    const warnStart = Math.max(0, TUNING.afkWindowSec - TUNING.afkWarnLeadSec);
+    if (this.afkIdleTimerSec < warnStart) return 0;
+    return clamp(
+      (this.afkIdleTimerSec - warnStart) / Math.max(0.1, TUNING.afkWarnLeadSec),
+      0,
+      1,
+    );
+  }
+
   private updateMovementAndAfk(): void {
-    if (this.dragonComboIdleGrace > 0) {
+    const inSafeZone = this.isInSafeZone();
+    if (inSafeZone || this.springSurgeTimerSec > 0) {
+      this.dragonComboIdleGrace = Math.max(this.dragonComboIdleGrace, 0.25);
+    } else if (this.dragonComboIdleGrace > 0) {
       this.dragonComboIdleGrace = Math.max(0, this.dragonComboIdleGrace - FIXED_DT);
     } else if (this.dragonComboStacks > 0) {
       this.dragonComboDecayTimer += FIXED_DT;
@@ -2551,6 +2623,15 @@ export class GameEngine {
     }
 
     if (this.waveNumber >= 1) {
+      if (inSafeZone) {
+        this.afkAnchorX = this.player.x;
+        this.afkAnchorY = this.player.y;
+        this.afkIdleTimerSec = 0;
+        this.afkHazardCooldownSec = 0;
+        this.afkLockedActive = false;
+        this.afkWarnedThisStay = false;
+        return;
+      }
       const netDisp = dist(this.player.x, this.player.y, this.afkAnchorX, this.afkAnchorY);
       if (netDisp >= TUNING.afkMinDisplacement) {
         this.afkAnchorX = this.player.x;
@@ -2558,8 +2639,23 @@ export class GameEngine {
         this.afkIdleTimerSec = 0;
         this.afkHazardCooldownSec = 0;
         this.afkLockedActive = false;
+        this.afkWarnedThisStay = false;
       } else {
         this.afkIdleTimerSec += FIXED_DT;
+        if (
+          !this.afkWarnedThisStay &&
+          !this.afkLockedActive &&
+          this.afkIdleTimerSec >= Math.max(0.5, TUNING.afkWindowSec - TUNING.afkWarnLeadSec)
+        ) {
+          this.afkWarnedThisStay = true;
+          this.spawnFloatingText(
+            this.player.x,
+            this.player.y - 42,
+            '煞气聚拢 · 移步可避!',
+            '#ffae52',
+            14,
+          );
+        }
         if (this.afkIdleTimerSec >= TUNING.afkWindowSec) {
           if (!this.afkLockedActive) {
             this.afkLockedActive = true;
@@ -2725,7 +2821,7 @@ export class GameEngine {
       return false;
     }
     const hasMovementStack = this.dragonComboStacks >= 1 || this.qiVeinBoostTimer > 0;
-    const inSpring = this.playerInSpring;
+    const inSpring = this.playerInSpring || this.springSurgeTimerSec > 0;
     const radius = this.getCurrentRingRadius();
     let enemiesInRing = 0;
     for (const e of this.enemies) {
@@ -2747,7 +2843,11 @@ export class GameEngine {
     const sweet = this.getSweetSpotThreshold();
 
     if (this.phase === 'PLAYING') {
-      if (dist(p.x, p.y, this.qiVeinAnchorX, this.qiVeinAnchorY) < TUNING.qiVeinAnchorRadius) {
+      if (this.isInSafeZone()) {
+        this.qiVeinBurstCount = 0;
+        this.qiVeinTier = 0;
+        this.qiVeinDepleted = false;
+      } else if (dist(p.x, p.y, this.qiVeinAnchorX, this.qiVeinAnchorY) < TUNING.qiVeinAnchorRadius) {
         this.qiVeinBurstCount += 1;
         if (this.qiVeinBurstCount >= TUNING.qiVeinDryAfterBursts) {
           this.qiVeinTier = 2;
@@ -3500,6 +3600,10 @@ export class GameEngine {
 
     if (heroRes.healHp > 0) {
       p.hp = Math.min(p.maxHp, p.hp + heroRes.healHp);
+      this.spawnShockwave(p.x, p.y, Math.max(76, radius * 0.85), '#76e07f', 3.5, 22, 'heal');
+    }
+    if (heroRes.spawnedTsunami && heroRes.callout) {
+      this.spawnShockwave(p.x, p.y, Math.max(82, radius * 0.9), '#ffd463', 4, 20, 'crit');
     }
     if (heroRes.clearedBulletCount > 0) {
       this.score += heroRes.clearedBulletCount * 10;
@@ -3584,7 +3688,8 @@ export class GameEngine {
         slam.radius,
         col,
         slam.isOrbitalLaser ? 4.5 : 3,
-        slam.isOrbitalLaser ? 18 : 13,
+        slam.isOrbitalLaser ? 22 : 16,
+        'plasma',
       );
       this.spawnExplosion(slam.x, slam.y, col, slam.isOrbitalLaser ? 1.35 : 0.85);
       if (slam.isOrbitalLaser) {
