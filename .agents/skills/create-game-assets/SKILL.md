@@ -172,6 +172,7 @@ technical checks plus an in-engine or native-scale visual inspection.
 - **Normal and data maps imported as sRGB** shade wrongly. Only colour textures are sRGB.
 - **Generated text and logos** come out as near-letters and invite trademark trouble. Keep text
   code-native and remove marks before approval.
+- **Reference weapon & theme leakage.** Passing unmasked third-party clips or off-theme base sprites causes generators to copy someone else's weapons or bleed old costumes; isolate weapon-free character-style crops onto a flat neutral backdrop first (see `references/art-direction.md`).
 - **Licences that do not survive packing.** Attribution and terms must follow the asset through
   atlases and renames; record them in the manifest, not in a filename.
 - **Undeclared AI content.** Steam's Content Survey asks about AI-generated content that ships

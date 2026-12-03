@@ -67,3 +67,8 @@ An asset that only succeeds when zoomed in is not successful game art.
 
 When drift appears, return to the approved seed and use a constrained edit. Do not keep editing a
 drifted derivative until it becomes the new accidental reference.
+
+## Style-Only References & Grounded Character Casting
+
+- **Isolate style from third-party weapons/props**: When a user supplies a third-party clip or illustration purely for rendering style and proportions, extract candidate frames and crop or mask out third-party weapons, backpacks, and gray-white checkerboard grids onto a flat neutral backdrop before invoking image generation. Visually inspect the cleaned reference sheet first, then design 100% original props tied to your own game's mechanics.
+- **Prevent cross-theme & anime-idol drift**: Never pass an off-theme shipped sprite (e.g., an ancient-fantasy hero) as seed when generating modern, comedic, or crossover skins. Because image models default to youthful 20-year-old anime idols and streetwear, explicitly specify age brackets (`35–50`), everyday body/hair/fatigue cues (receding hairline, dark under-eye bags, slight belly), mundane clothing, and strong negatives (`NO youthful idol look, NO trendy streetwear, NO borrowed reference weapons`) when down-to-earth (`接地气`) characters are requested.

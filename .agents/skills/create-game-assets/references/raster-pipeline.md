@@ -42,6 +42,14 @@ nearest-neighbor unless a deliberate preprocessing pass says otherwise.
 - Provide normal, hover/focus, pressed, disabled, selected, and warning states when art changes.
 - Design scalable panels as 9-slice/nine-patch assets; verify corners and borders at several sizes.
 
+## Chroma-Keying, 2x2 Sheet Slicing & Windows QA
+
+- **Collision-free chroma keys**: Use flat solid pure magenta (`#FF00FF`) instead of chroma green (`#00FF00`) whenever a character carries green props, emerald/jade items, foliage, or neon-green VFX.
+- **2×2 grid slicing inset**: Use a minimal `2px` quadrant inset on clean borderless sheets so wide splashes and auras are not clipped; increase to ~`1.5%` inset only when a raw sheet contains generator crosshair divider lines. Visually inspect the compiled contact sheet before wiring assets into runtime code.
+- **Swarm coordinator `image-generator` handoff**: Swarm workers do not expose `invoke_subagent`/`image-generator`. Have the coordinator generate 2×2 `#FF00FF` sheets in batches of at most 6–7 concurrent calls (avoiding `HTTP 503` spikes), visually inspect and copy the returned `.jpg` files into each worker's `assets-raw/` folder, and ensure processing scripts accept `.jpg`/`.png`/`.webp`.
+- **Enclosed-pocket keying & PNG-8 budget**: Border flood-fill alone misses interior magenta holes (mesh chairs, wing struts, floating rune rings). Run enclosed-pocket cleanup (gating subjects that legitimately contain purple highlights separately), 2-pass spill defringe, and Pillow `FASTOCTREE` 160-color PNG-8 quantization (`Dither.NONE`) before contact-sheet verification.
+- **Windows PowerShell CLI QA**: PowerShell does not expand globs like `hero-*.png` for Python tools; pass explicit file paths to `asset_report.py`.
+
 ## Import checkpoints
 
 **Godot 4.7:** 2D filtering and repeat are not import options. Set
