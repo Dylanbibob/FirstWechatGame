@@ -112,14 +112,16 @@ export class AnvilStageRenderer {
     ctx.fillStyle = inFrenzy ? '#ffd463' : recipe.accent;
     ctx.font = 'bold 18px serif';
     const stateTag = session.shattered
-      ? '炉毁胚碎'
-      : session.cashedOut
-        ? '封炉已毕'
-        : inFrenzy
-          ? '狂暴打铁'
-          : session.heat >= 70
-            ? '炉火纯青'
-            : '开炉锻打';
+      ? '轰隆裂炉 · 跌级保底'
+      : session.cracked
+        ? '裂炉跌级'
+        : session.cashedOut
+          ? '封炉已毕'
+          : inFrenzy
+            ? '狂暴打铁'
+            : session.heat >= 70
+              ? '炉火纯青'
+              : '开炉锻打';
     ctx.fillText(
       `${recipe.name} · +${session.level}/${MAX_ANVIL_LEVEL} · ${stateTag}`,
       18,
@@ -313,7 +315,7 @@ export class AnvilStageRenderer {
     ctx.fillStyle = inFrenzy ? '#d7fff2' : 'rgba(235, 218, 192, 0.78)';
     ctx.font = '13px "PingFang SC", sans-serif';
     ctx.fillText(
-      inFrenzy ? `炸炉0% · 滑锤${slipPct}%` : `滑锤${slipPct}% · 炸炉${shatterPct}%`,
+      inFrenzy ? `裂炉0% · 滑锤${slipPct}%` : `滑锤${slipPct}% · 裂炉${shatterPct}%`,
       rightPillX + rightPillW / 2,
       boardY + 33,
       rightPillW - 10,
@@ -335,10 +337,13 @@ export class AnvilStageRenderer {
 
     // 4. Bottom zones layout calculations
     const actionZoneY = height - safeBottom - 122;
-    const valStripH = 72;
-    const valStripY = actionZoneY - valStripH - 8;
+    const showCharmRow = !session.shattered && !session.cashedOut;
+    const charmStripH = showCharmRow ? 44 : 0;
+    const charmStripY = actionZoneY - charmStripH - (showCharmRow ? 8 : 0);
+    const valStripH = 70;
+    const valStripY = (showCharmRow ? charmStripY : actionZoneY) - valStripH - 6;
     const stageTop = boardBottom + 6;
-    const stageH = Math.max(170, valStripY - stageTop - 6);
+    const stageH = Math.max(156, valStripY - stageTop - 6);
     const stageScale = Math.min(1, stageH / 256);
 
     const shakeX = vfx?.anvilShakeX ?? 0;
@@ -517,7 +522,16 @@ export class AnvilStageRenderer {
     if (session.shattered) {
       ctx.fillStyle = '#ff8b6e';
       ctx.font = 'bold 13.5px "PingFang SC", sans-serif';
-      ctx.fillText('器胚炸毁 · 回收炉渣后再战一炉', width / 2, valStripY + 58, width - 56);
+      ctx.fillText('轰隆裂炉 · 跌级保底（炉渣回返）', width / 2, valStripY + 57, width - 56);
+    } else if (session.cracked) {
+      ctx.fillStyle = '#ffae52';
+      ctx.font = 'bold 13px "PingFang SC", sans-serif';
+      ctx.fillText(
+        `轰隆裂炉 · 跌级保底（估值 灵石+${val.stones} · 贡+${val.tributePoints}）`,
+        width / 2,
+        valStripY + 57,
+        width - 56,
+      );
     } else if (val.orderMatched) {
       const flashGold = Math.sin(nowSec * 9) > 0 ? '#ffd463' : '#fff2b2';
       ctx.fillStyle = flashGold;
@@ -526,7 +540,7 @@ export class AnvilStageRenderer {
       ctx.fillText(
         `悬赏命中! 灵石+${val.stones} · 贡+${val.tributePoints}${crys}`,
         width / 2,
-        valStripY + 58,
+        valStripY + 57,
         width - 56,
       );
     } else {
@@ -535,9 +549,56 @@ export class AnvilStageRenderer {
       ctx.fillText(
         `实时纳贡估值：灵石+${val.stones} · 天工贡+${val.tributePoints}`,
         width / 2,
-        valStripY + 58,
+        valStripY + 57,
         width - 56,
       );
+    }
+
+    if (showCharmRow) {
+      const hasCharm = save.materials.charms > 0;
+      const charmOn = Boolean(session.charmProtected);
+      if (hasCharm || charmOn) {
+        addButton(
+          'anvil_toggle_charm',
+          { x: 18, y: charmStripY, w: width - 36, h: 44 },
+          `护炉符 (${save.materials.charms}) · ${charmOn ? '已开启防裂保级' : '点击开启防裂保级'}`,
+          {
+            fontSize: 13.5,
+            variant: charmOn ? 'primary' : 'secondary',
+            topFill: charmOn ? '#4f3b16' : '#1d1b20',
+            bottomFill: charmOn ? '#2d200a' : '#131216',
+            stroke: charmOn ? '#ffd463' : 'rgba(216, 179, 102, 0.42)',
+            textColor: charmOn ? '#ffd463' : '#e8dcc2',
+          },
+        );
+      } else {
+        const adW = Math.min(132, Math.floor((width - 44) * 0.44));
+        const toggleW = width - 36 - 8 - adW;
+        addButton(
+          'anvil_toggle_charm',
+          { x: 18, y: charmStripY, w: toggleW, h: 44 },
+          `护炉符 (0) · 未保护`,
+          {
+            fontSize: 13,
+            variant: 'subtle',
+            stroke: 'rgba(255, 255, 255, 0.2)',
+            textColor: '#b7b3a8',
+          },
+        );
+        addButton(
+          'anvil_ad_charm',
+          { x: 18 + toggleW + 8, y: charmStripY, w: adW, h: 44 },
+          '观影领护符+1',
+          {
+            fontSize: 13,
+            variant: 'primary',
+            topFill: '#4f3b16',
+            bottomFill: '#2d200a',
+            stroke: '#ffd463',
+            textColor: '#ffd463',
+          },
+        );
+      }
     }
 
     // 7. Bottom Anti-Misclick Action Zone (y >= height - safeBottom - 122)
@@ -562,7 +623,7 @@ export class AnvilStageRenderer {
         mutate: '奇变',
         steady: '稳火',
         slip: '滑锤',
-        shatter: '炸炉',
+        shatter: '裂炉',
       };
       board.forEach((entry, idx) => {
         const row = idx < 4 ? 0 : 1;
@@ -845,7 +906,7 @@ export class AnvilStageRenderer {
       ctx.fillText(
         hasNotice
           ? `${cashOutNotice}（返还 灵石+${session.refundedStones} · 玄铁+${session.refundedIron}）`
-          : `炸炉回炉返还：灵石+${session.refundedStones} · 玄铁+${session.refundedIron}`,
+          : `轰隆裂炉 · 跌级保底（返还 灵石+${session.refundedStones} · 玄铁+${session.refundedIron}）`,
         width / 2,
         zoneY + 21,
         width - 52,

@@ -206,7 +206,7 @@ export class WorldRenderer {
     if (isTitle) {
       this.drawTitleSeal(ctx, engine);
     } else {
-      this.drawWorldProps(ctx, engine, camX, camY, viewW, viewH);
+      this.drawWorldProps(ctx, engine, camX, camY, viewW, viewH, nowSec);
       this.drawWorldEvents(ctx, engine, camX, camY, viewW, viewH, nowSec);
       this.drawTribulationAltar(ctx, engine, nowSec);
       this.drawQiVeinZone(ctx, engine, camX, camY, viewW, viewH);
@@ -716,8 +716,11 @@ export class WorldRenderer {
 
     // Sweet-spot inner reference dashed ring + imminent golden telegraph while charging up
     if (!isGolden) {
+      const sy = engine.getSkillSynergies();
       const maxR =
-        TUNING.maxRingRadius * (1 + stageCfg.ringRadiusPct) * hero.ringRadiusMult;
+        TUNING.maxRingRadius *
+        (1 + stageCfg.ringRadiusPct + sy.ringRadiusBonus) *
+        hero.ringRadiusMult;
       const sweetR = TUNING.minRingRadius + (maxR - TUNING.minRingRadius) * sweet;
       const nearSweet = p.chargeRatio >= sweet * 0.85;
       ctx.strokeStyle = nearSweet ? 'rgba(255, 212, 99, 0.62)' : 'rgba(255, 212, 99, 0.34)';
@@ -857,22 +860,22 @@ export class WorldRenderer {
       ctx.save();
       ctx.rotate(-nowSec * (0.9 + ownedDisk.level * 0.12));
       ctx.strokeStyle = rarityColor;
-      ctx.globalAlpha = ownedDisk.level >= 4 ? 0.72 : 0.42;
-      ctx.lineWidth = ownedDisk.level >= 4 ? 1.8 : 1.2;
+      ctx.globalAlpha = ownedDisk.level >= 4 ? 0.34 : 0.2;
+      ctx.lineWidth = ownedDisk.level >= 4 ? 1.5 : 1.1;
       const haloR = p.radius + 11;
       for (let i = 0; i < 4; i++) {
         const a0 = (i / 4) * Math.PI * 2 + 0.15;
         ctx.beginPath();
-        ctx.arc(0, 0, haloR, a0, a0 + Math.PI * 0.32);
+        ctx.arc(0, 0, haloR, a0, a0 + Math.PI * 0.28);
         ctx.stroke();
       }
       if (ownedDisk.level >= 5 || diskId === 'disk_celestial') {
         ctx.fillStyle = '#ffd463';
-        ctx.globalAlpha = 0.88;
+        ctx.globalAlpha = 0.52;
         for (let i = 0; i < 3; i++) {
           const a = (i / 3) * Math.PI * 2 + nowSec * 2.2;
           ctx.beginPath();
-          ctx.arc(Math.cos(a) * (haloR + 3), Math.sin(a) * (haloR + 3), 2.1, 0, Math.PI * 2);
+          ctx.arc(Math.cos(a) * (haloR + 3), Math.sin(a) * (haloR + 3), 1.9, 0, Math.PI * 2);
           ctx.fill();
         }
       }
@@ -903,35 +906,53 @@ export class WorldRenderer {
       ctx.restore();
     }
 
-    // Movement buff / Spring Surge / Dragon Stride wind-ring aura
+    // Movement buff / Spring Surge / Dragon Stride directional wake arcs (replaces competing full rings)
     const ext = engine as EngineWorldExt;
     const surgeActive = (ext.springSurgeTimerSec ?? 0) > 0;
     const boostActive =
       (ext.qiVeinBoostTimer ?? 0) > 0 || (ext.dragonComboStacks ?? 0) > 0 || surgeActive;
     const strideReady = Boolean(ext.dragonStrideReady);
     if (strideReady || boostActive) {
-      const auraColor = strideReady ? '#ffae52' : '#6ce6c1';
-      const windR = p.radius + (strideReady ? 14 : 11) + Math.sin(nowSec * 9) * 1.4;
+      const moveSpeedSq = p.vx * p.vx + p.vy * p.vy;
+      const heading =
+        moveSpeedSq > 16
+          ? Math.atan2(p.vy, p.vx)
+          : engine.heroCombat?.headingAngle ?? (p.facing < 0 ? Math.PI : 0);
+      const wakeAngle = heading + Math.PI;
+      const wakeDrift = (nowSec * 18) % 6;
+
       ctx.save();
-      ctx.rotate(nowSec * (strideReady ? 3.2 : 2.4));
-      ctx.strokeStyle = auraColor;
-      ctx.lineWidth = strideReady ? 2.2 : 1.8;
-      ctx.globalAlpha = strideReady ? 0.88 : 0.72;
-      const arcCount = strideReady ? 3 : 2;
-      for (let i = 0; i < arcCount; i++) {
-        const a0 = (i / arcCount) * Math.PI * 2;
-        ctx.beginPath();
-        ctx.arc(0, 0, windR, a0, a0 + Math.PI * (strideReady ? 0.48 : 0.6));
-        ctx.stroke();
-      }
-      if (strideReady && boostActive) {
-        ctx.strokeStyle = '#6ce6c1';
-        ctx.lineWidth = 1.4;
-        ctx.globalAlpha = 0.65;
+      if (strideReady) {
+        ctx.strokeStyle = '#ffae52';
         for (let i = 0; i < 2; i++) {
-          const a0 = i * Math.PI + 0.35;
+          const wr = p.radius + 9 + i * 5.5 + wakeDrift * 0.45;
+          ctx.globalAlpha = 0.78 - i * 0.28;
+          ctx.lineWidth = 2.1 - i * 0.4;
           ctx.beginPath();
-          ctx.arc(0, 0, windR - 3.5, a0, a0 + Math.PI * 0.55);
+          ctx.arc(
+            Math.cos(wakeAngle) * (2 + i * 2),
+            Math.sin(wakeAngle) * (2 + i * 2),
+            wr,
+            wakeAngle - 0.62,
+            wakeAngle + 0.62,
+          );
+          ctx.stroke();
+        }
+      }
+      if (boostActive) {
+        ctx.strokeStyle = '#6ce6c1';
+        for (let i = 0; i < 2; i++) {
+          const wr = p.radius + (strideReady ? 12 : 8) + i * 5 + wakeDrift * 0.35;
+          ctx.globalAlpha = 0.64 - i * 0.24;
+          ctx.lineWidth = 1.7 - i * 0.35;
+          ctx.beginPath();
+          ctx.arc(
+            Math.cos(wakeAngle) * (1.5 + i * 2.5),
+            Math.sin(wakeAngle) * (1.5 + i * 2.5),
+            wr,
+            wakeAngle - 0.5,
+            wakeAngle + 0.5,
+          );
           ctx.stroke();
         }
       }
@@ -983,20 +1004,21 @@ export class WorldRenderer {
       ctx.save();
       ctx.rotate(nowSec * 0.95);
       ctx.strokeStyle = '#ffd463';
-      ctx.lineWidth = 1.5;
-      ctx.globalAlpha = 0.72;
+      ctx.lineWidth = 1.2;
+      ctx.globalAlpha = 0.34;
       const haloR = p.radius + 17;
       for (let i = 0; i < 6; i++) {
         const a0 = (i / 6) * Math.PI * 2 + 0.12;
         ctx.beginPath();
-        ctx.arc(0, 0, haloR, a0, a0 + Math.PI * 0.22);
+        ctx.arc(0, 0, haloR, a0, a0 + Math.PI * 0.2);
         ctx.stroke();
       }
       ctx.fillStyle = '#fff3b8';
+      ctx.globalAlpha = 0.52;
       for (let i = 0; i < 4; i++) {
         const a = (i / 4) * Math.PI * 2;
         ctx.beginPath();
-        ctx.arc(Math.cos(a) * haloR, Math.sin(a) * haloR, 2, 0, Math.PI * 2);
+        ctx.arc(Math.cos(a) * haloR, Math.sin(a) * haloR, 1.8, 0, Math.PI * 2);
         ctx.fill();
       }
       ctx.restore();
@@ -1127,6 +1149,37 @@ export class WorldRenderer {
     }
 
     ctx.restore();
+
+    // 太虚劫雷尊: show player's next Yin/Yang burst polarity badge overhead
+    if (
+      engine.phase === 'PLAYING' &&
+      engine.boss.active &&
+      engine.bossRuntime?.bossId === 'boss_jielei' &&
+      engine.bossRuntime.polarity.active
+    ) {
+      const nextPol = engine.heroCombat.burstCount % 2 === 0 ? '阳' : '阴';
+      const isYang = nextPol === '阳';
+      const badgeColor = isYang ? '#ffd463' : '#b794ff';
+      const bgColor = isYang ? 'rgba(42, 32, 12, 0.88)' : 'rgba(26, 20, 44, 0.88)';
+      const badgeText = `下次破阵: ${nextPol}`;
+      const badgeY = p.y - p.radius - (hero.id === 'teyoupu' ? 34 : 24);
+      ctx.save();
+      ctx.font = 'bold 11.5px "PingFang SC", sans-serif';
+      const tw = ctx.measureText(badgeText).width;
+      const pw = tw + 14;
+      const ph = 20;
+      this.drawRoundedPill(ctx, p.x - pw / 2, badgeY - ph / 2, pw, ph, 10);
+      ctx.fillStyle = bgColor;
+      ctx.fill();
+      ctx.strokeStyle = badgeColor;
+      ctx.lineWidth = 1.2;
+      ctx.stroke();
+      ctx.fillStyle = badgeColor;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(badgeText, p.x, badgeY);
+      ctx.restore();
+    }
   }
 
   private drawTribulationAltar(
@@ -2073,20 +2126,103 @@ export class WorldRenderer {
     camY: number,
     vw: number,
     vh: number,
+    nowSec: number,
   ): void {
     const assets = this.sprites?.getBiomeAssets(engine.activeBiome);
+    const seaTidalWarn =
+      engine.boss.active && (engine.bossRuntime?.tidalPush?.warnFrames ?? 0) > 0;
+    const volcanoTelegraph =
+      engine.boss.active && engine.bossRuntime?.dive?.phase === 'telegraph';
+    const chargeRadius = engine.player.charging ? engine.getCurrentRingRadius() : 0;
+
     for (const prop of engine.worldProps) {
       const drawSz = prop.size * 1.18;
-      if (!this.isInView(prop.x, prop.y, drawSz + 12, camX, camY, vw, vh)) continue;
+      if (!this.isInView(prop.x, prop.y, drawSz + (seaTidalWarn ? 240 : 60), camX, camY, vw, vh)) {
+        continue;
+      }
+
+      const resolvedCol = resolvePropCollider(prop);
+      const col =
+        prop.solid !== undefined
+          ? {
+              solid: prop.solid,
+              colliderRadius: prop.colliderRadius ?? resolvedCol.colliderRadius,
+              role: prop.role ?? resolvedCol.role,
+            }
+          : resolvedCol;
+
+      // 1. Sea shelter shadow cone behind solid anchors during Boss tidalPush windup
+      if (seaTidalWarn && prop.biomeId === 'sea' && col.solid && col.colliderRadius > 0) {
+        const vx = prop.x - engine.boss.x;
+        const vy = prop.y - engine.boss.y;
+        const dp = Math.hypot(vx, vy);
+        if (dp > col.colliderRadius + 1) {
+          const centerAng = Math.atan2(vy, vx);
+          const halfCone = Math.asin(Math.min(1, col.colliderRadius / dp));
+          const coneLen = 220;
+          const pulse = 0.78 + Math.sin(nowSec * 9) * 0.22;
+          ctx.save();
+          ctx.translate(engine.boss.x, engine.boss.y);
+          ctx.fillStyle = `rgba(108, 230, 193, ${(0.18 * pulse).toFixed(3)})`;
+          ctx.strokeStyle = `rgba(108, 230, 193, ${(0.65 * pulse).toFixed(3)})`;
+          ctx.lineWidth = 1.6;
+          ctx.beginPath();
+          ctx.arc(0, 0, dp, centerAng - halfCone, centerAng + halfCone);
+          ctx.arc(0, 0, dp + coneLen, centerAng + halfCone, centerAng - halfCone, true);
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+          ctx.restore();
+
+          const ux = vx / dp;
+          const uy = vy / dp;
+          ctx.save();
+          ctx.fillStyle = '#6ce6c1';
+          ctx.font = 'bold 11.5px "PingFang SC", sans-serif';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(
+            '避潮区',
+            prop.x + ux * (col.colliderRadius + 24),
+            prop.y + uy * (col.colliderRadius + 24),
+          );
+          ctx.restore();
+        }
+      }
+
+      // 2. Crypt cauldron jade resonance preview while charging near cauldron
+      if (engine.player.charging && col.role === 'cauldron' && col.colliderRadius > 0) {
+        const distToPlayer = Math.hypot(engine.player.x - prop.x, engine.player.y - prop.y);
+        if (chargeRadius + col.colliderRadius + 28 >= distToPlayer) {
+          const pulseRadius = Math.max(84, Math.round(prop.size * 1.5));
+          const pulse = 0.5 + 0.5 * Math.sin(nowSec * 10);
+          ctx.save();
+          ctx.fillStyle = `rgba(89, 210, 176, ${(0.08 + pulse * 0.06).toFixed(3)})`;
+          ctx.strokeStyle = `rgba(108, 230, 193, ${(0.55 + pulse * 0.35).toFixed(3)})`;
+          ctx.lineWidth = 2;
+          ctx.setLineDash([6, 5]);
+          ctx.beginPath();
+          ctx.arc(prop.x, prop.y, pulseRadius, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+          ctx.setLineDash([]);
+          ctx.fillStyle = '#9ef5dd';
+          ctx.font = 'bold 11.5px "PingFang SC", sans-serif';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText('共鸣区', prop.x, prop.y - col.colliderRadius - 14);
+          ctx.restore();
+        }
+      }
+
       // Soft grounding shadow ellipse
       ctx.fillStyle = 'rgba(6, 7, 10, 0.45)';
       ctx.beginPath();
       ctx.ellipse(prop.x, prop.y + drawSz * 0.32, drawSz * 0.34, drawSz * 0.14, 0, 0, Math.PI * 2);
       ctx.fill();
 
-      const col = prop.solid !== undefined ? prop : resolvePropCollider(prop);
-      if (col.solid && (col.colliderRadius ?? 0) > 0) {
-        const cr = col.colliderRadius!;
+      if (col.solid && col.colliderRadius > 0) {
+        const cr = col.colliderRadius;
         ctx.save();
         ctx.strokeStyle =
           prop.biomeId === 'crypt'
@@ -2120,6 +2256,32 @@ export class WorldRenderer {
         ctx.arc(prop.x, prop.y, drawSz * 0.28, 0, Math.PI * 2);
         ctx.fill();
         ctx.stroke();
+      }
+
+      // 3. Volcano obsidian pillar amber target ring during Boss dive telegraph
+      if (
+        volcanoTelegraph &&
+        prop.biomeId === 'volcano' &&
+        col.role === 'pillar' &&
+        col.colliderRadius > 0 &&
+        Math.hypot(prop.x - engine.boss.x, prop.y - engine.boss.y) <= 620
+      ) {
+        const pulse = 0.5 + 0.5 * Math.sin(nowSec * 12);
+        const ringR = col.colliderRadius + 8 + pulse * 6;
+        ctx.save();
+        ctx.strokeStyle = `rgba(255, 174, 82, ${(0.58 + pulse * 0.38).toFixed(3)})`;
+        ctx.lineWidth = 2.4;
+        ctx.setLineDash([7, 4]);
+        ctx.beginPath();
+        ctx.arc(prop.x, prop.y, ringR, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.fillStyle = '#ffd463';
+        ctx.font = 'bold 12px "PingFang SC", sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('引撞!', prop.x, prop.y - col.colliderRadius - 14);
+        ctx.restore();
       }
     }
   }

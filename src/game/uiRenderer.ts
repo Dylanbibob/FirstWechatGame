@@ -435,22 +435,37 @@ export class UiRenderer {
     }
 
     // Bottom navigation bar: weighted hierarchy (#145, #132)
-    const btnY = height - safeBottom - 62;
-    const selY = btnY - (save.endlessUnlocked ? 116 : 80);
+    const compact = height < 640;
+    const totalPower = powerInfo.totalPower;
+    const btnH = compact ? 48 : 54;
+    const forgeH = compact ? 52 : 58;
+    const btnY = height - safeBottom - (compact ? 54 : 62);
+    const endlessH = compact ? 44 : 46;
+    const endlessY = btnY - (compact ? 50 : 58);
+    const selH = compact ? 54 : 58;
+    const selY = save.endlessUnlocked
+      ? endlessY - selH - (compact ? 6 : 10)
+      : btnY - selH - (compact ? 8 : 16);
     const biomeCfg = BIOME_MAP[save.selectedBiome];
     const isCleared = Boolean(save.clearedBiomes[biomeCfg.id]);
     const clearedCount = Object.values(save.clearedBiomes).filter(Boolean).length;
+    const meetsPower = totalPower >= biomeCfg.recommendPower;
+    const powerColor = meetsPower
+      ? biomeCfg.recommendPower > 0
+        ? '#6ce6c1'
+        : '#ffd463'
+      : '#ffae52';
 
-    this.addButton(ctx, engine, 'biome_prev', { x: 18, y: selY, w: 44, h: 48 }, '◀', {
+    this.addButton(ctx, engine, 'biome_prev', { x: 18, y: selY, w: 44, h: selH }, '◀', {
       fontSize: 15,
       variant: 'secondary',
       stroke: biomeCfg.borderColor,
     });
-    const centerRect: Rect = { x: 68, y: selY, w: width - 136, h: 48 };
+    const centerRect: Rect = { x: 68, y: selY, w: width - 136, h: selH };
     drawRecessedWell(ctx, centerRect, {
       radius: 10,
       fill: 'rgba(13, 13, 18, 0.9)',
-      stroke: biomeCfg.borderColor,
+      stroke: meetsPower ? biomeCfg.borderColor : '#ffae52',
       lineWidth: 1.3,
     });
     if (!this.suppressButtons) {
@@ -460,28 +475,37 @@ export class UiRenderer {
     ctx.textAlign = 'left';
     ctx.textBaseline = 'middle';
     ctx.fillStyle = biomeCfg.borderColor;
-    ctx.font = 'bold 15px "PingFang SC", "Microsoft YaHei", sans-serif';
+    ctx.font = `bold ${compact ? 14 : 15}px "PingFang SC", "Microsoft YaHei", sans-serif`;
     ctx.fillText(
       `[${biomeCfg.elementTag}] ${biomeCfg.name}${isCleared ? ' ✓' : ''}`,
-      centerRect.x + 12,
-      centerRect.y + 16,
-      centerRect.w - 64,
+      centerRect.x + 10,
+      centerRect.y + (compact ? 14 : 15),
+      centerRect.w - 58,
     );
     ctx.textAlign = 'right';
     ctx.fillStyle = '#ffd463';
-    ctx.font = 'bold 13px "PingFang SC", sans-serif';
-    ctx.fillText(multTag, centerRect.x + centerRect.w - 10, centerRect.y + 16);
+    ctx.font = 'bold 12.5px "PingFang SC", sans-serif';
+    ctx.fillText(multTag, centerRect.x + centerRect.w - 10, centerRect.y + (compact ? 14 : 15));
 
     ctx.textAlign = 'center';
-    ctx.fillStyle = 'rgba(229, 212, 178, 0.72)';
-    ctx.font = '13px "PingFang SC", sans-serif';
+    ctx.fillStyle = powerColor;
+    ctx.font = `bold ${compact ? 11.5 : 12.5}px "PingFang SC", sans-serif`;
     ctx.fillText(
-      `推荐:${biomeCfg.recommendRealm} · 已破 ${clearedCount}/5 界`,
+      `战力 ${totalPower}/${biomeCfg.recommendPower} · ${biomeCfg.recommendRealm}`,
       centerRect.x + centerRect.w / 2,
-      centerRect.y + 36,
-      centerRect.w - 18,
+      centerRect.y + (compact ? 30 : 33),
+      centerRect.w - 16,
     );
-    this.addButton(ctx, engine, 'biome_next', { x: width - 62, y: selY, w: 44, h: 48 }, '▶', {
+
+    ctx.fillStyle = meetsPower ? 'rgba(229, 212, 178, 0.72)' : '#ffae52';
+    ctx.font = `${meetsPower ? '' : 'bold '}${compact ? 11 : 12}px "PingFang SC", sans-serif`;
+    ctx.fillText(
+      meetsPower ? `已破 ${clearedCount}/5 界 · 推荐${biomeCfg.recommendRealm}` : '战力不足·越阶挑战',
+      centerRect.x + centerRect.w / 2,
+      centerRect.y + (compact ? 45 : 48),
+      centerRect.w - 16,
+    );
+    this.addButton(ctx, engine, 'biome_next', { x: width - 62, y: selY, w: 44, h: selH }, '▶', {
       fontSize: 15,
       variant: 'secondary',
       stroke: biomeCfg.borderColor,
@@ -492,10 +516,10 @@ export class UiRenderer {
         ctx,
         engine,
         'start_endless',
-        { x: (width - 204) / 2, y: btnY - 58, w: 204, h: 46 },
+        { x: (width - 204) / 2, y: endlessY, w: 204, h: endlessH },
         '无尽渡劫挑战',
         {
-          fontSize: 15,
+          fontSize: compact ? 14 : 15,
           variant: 'primary',
           topFill: '#4f2861',
           bottomFill: '#2c1538',
@@ -514,24 +538,31 @@ export class UiRenderer {
     const forgeReady =
       !save.tutorial.forgeVisited || (save.materials.iron >= 4 && save.spiritStones >= 15);
 
-    this.addButton(ctx, engine, 'open_forge', { x: 18, y: btnY - 4, w: forgeW, h: 58 }, '炼器坊', {
-      fontSize: 15,
-      subLabel: `玄铁 ${save.materials.iron}`,
-      icon: 'forge',
-      variant: forgeReady ? 'primary' : 'secondary',
-      topFill: forgeReady ? '#563c1a' : '#2d251d',
-      bottomFill: forgeReady ? '#2f200d' : '#1b1713',
-      stroke: forgeReady ? '#ffd463' : 'rgba(216, 179, 102, 0.58)',
-      textColor: '#ffd463',
-    });
+    this.addButton(
+      ctx,
+      engine,
+      'open_forge',
+      { x: 18, y: btnY - (compact ? 2 : 4), w: forgeW, h: forgeH },
+      '炼器坊',
+      {
+        fontSize: compact ? 14 : 15,
+        subLabel: `玄铁 ${save.materials.iron}`,
+        icon: 'forge',
+        variant: forgeReady ? 'primary' : 'secondary',
+        topFill: forgeReady ? '#563c1a' : '#2d251d',
+        bottomFill: forgeReady ? '#2f200d' : '#1b1713',
+        stroke: forgeReady ? '#ffd463' : 'rgba(216, 179, 102, 0.58)',
+        textColor: '#ffd463',
+      },
+    );
     this.addButton(
       ctx,
       engine,
       'open_codex',
-      { x: 18 + forgeW + gap, y: btnY, w: otherW, h: 54 },
+      { x: 18 + forgeW + gap, y: btnY, w: otherW, h: btnH },
       `图鉴 ${codexCount}/15`,
       {
-        fontSize: 13,
+        fontSize: compact ? 12.5 : 13,
         icon: 'codex',
         variant: 'secondary',
         topFill: '#242731',
@@ -543,10 +574,10 @@ export class UiRenderer {
       ctx,
       engine,
       'open_meta',
-      { x: 18 + forgeW + gap + (otherW + gap), y: btnY, w: otherW, h: 54 },
+      { x: 18 + forgeW + gap + (otherW + gap), y: btnY, w: otherW, h: btnH },
       `灵根 ${save.spiritStones}石`,
       {
-        fontSize: 13,
+        fontSize: compact ? 12.5 : 13,
         icon: 'meta',
         variant: 'secondary',
         topFill: '#242731',
@@ -558,10 +589,10 @@ export class UiRenderer {
       ctx,
       engine,
       'open_rank',
-      { x: 18 + forgeW + gap + (otherW + gap) * 2, y: btnY, w: otherW, h: 54 },
+      { x: 18 + forgeW + gap + (otherW + gap) * 2, y: btnY, w: otherW, h: btnH },
       '战力榜',
       {
-        fontSize: 13,
+        fontSize: compact ? 12.5 : 13,
         icon: 'rank',
         variant: 'secondary',
         topFill: '#242731',
@@ -581,7 +612,7 @@ export class UiRenderer {
       const bounce = Math.sin(engine.platform.now() * 0.007) * 3.5;
       const badgeRect: Rect = {
         x: 18 + Math.max(0, (forgeW - 72) / 2),
-        y: btnY - 27 + bounce,
+        y: (save.endlessUnlocked ? btnY - 12 : btnY - 27) + bounce,
         w: 72,
         h: 22,
       };
@@ -908,7 +939,7 @@ export class UiRenderer {
         }
       }
 
-      // Tutorial praise pill OR non-blocking Beat 2 & Beat 3 tutorial banner
+      // Tutorial praise pill OR non-blocking Beat 2 & Beat 3 tutorial banner (top HUD slot, clear of thumb zone)
       if ((ext.tutorialPraiseTimer ?? 0) > 0 && ext.tutorialPraiseText) {
         const { x: px, w: pw } = placeTopBanner(300, topBannerBottom + 8);
         const pr: Rect = { x: px, y: topBannerBottom + 8, w: pw, h: 36 };
@@ -918,33 +949,34 @@ export class UiRenderer {
         ctx.fillStyle = '#ffd463';
         ctx.font = 'bold 14px "PingFang SC", sans-serif';
         ctx.fillText(ext.tutorialPraiseText, pr.x + pr.w / 2, pr.y + pr.h / 2, pr.w - 16);
+        topBannerBottom = pr.y + pr.h + 4;
       } else if (!save.tutorial.completed && (!save.tutorial.charged || !save.tutorial.goldenReleased)) {
-        const rightMargin = 106;
-        const availW = Math.max(180, width - 14 - rightMargin);
-        const tutH = 58;
-        const tutY = height - safeBottom - 76;
-        const tutRect: Rect = { x: 14, y: tutY, w: availW, h: tutH };
+        const tutY = topBannerBottom + 8;
+        const tutH = 52;
+        const { x: tutX, w: tutW } = placeTopBanner(336, tutY);
+        const tutRect: Rect = { x: tutX, y: tutY, w: tutW, h: tutH };
         drawRoundRect(ctx, tutRect, 10, 'rgba(20, 18, 16, 0.9)', '#ffd463', 1.4);
 
-        const skipW = 78;
-        const textMaxW = Math.max(96, availW - skipW - 18);
+        const skipW = 76;
+        const textMaxW = Math.max(92, tutW - skipW - 18);
         const tutMsg = !save.tutorial.goldenReleased
           ? '单指走位躲弹 · 满金自动破阵 · 松手随时瞬爆'
           : '灵阵自动聚灵 · 走位聚怪触发连环金爆！';
         ctx.textAlign = 'left';
         ctx.textBaseline = 'middle';
         ctx.fillStyle = '#ffd463';
-        ctx.font = 'bold 13px "PingFang SC", sans-serif';
-        this.drawWrappedText(ctx, tutMsg, tutRect.x + 10, tutRect.y + 19, textMaxW, 18, 2);
+        ctx.font = 'bold 12.5px "PingFang SC", sans-serif';
+        this.drawWrappedText(ctx, tutMsg, tutRect.x + 10, tutRect.y + 17, textMaxW, 17, 2);
 
         this.addButton(
           ctx,
           engine,
           'skip_tutorial',
-          { x: tutRect.x + tutRect.w - skipW - 6, y: tutRect.y + 7, w: skipW, h: 44 },
+          { x: tutRect.x + tutRect.w - skipW - 6, y: tutRect.y + 4, w: skipW, h: 44 },
           '跳过指引',
           { fontSize: 13, stroke: 'rgba(255,255,255,0.28)', textColor: '#d8cfb8' },
         );
+        topBannerBottom = tutRect.y + tutRect.h + 4;
       }
     }
 

@@ -1004,8 +1004,12 @@ export class ForgeUiRenderer {
     drawArtifactWithInlays(ctx, def, target, 52, cardY + cardH / 2, 48, true, this.sprites, nowSec);
 
     const vPrefix = target.variant ? ARTIFACT_VARIANT_MAP[target.variant]?.prefix ?? '' : '';
-    const rightSpace = isEquipped ? 16 : 88;
-    const infoMaxW = width - 36 - 70 - rightSpace;
+    const anvilBtnW = 78;
+    const equipBtnW = 54;
+    const anvilBtnX = width - 24 - anvilBtnW;
+    const equipBtnX = anvilBtnX - 6 - equipBtnW;
+    const leftStopX = isEquipped ? anvilBtnX : equipBtnX;
+    const infoMaxW = Math.max(58, leftStopX - 90);
 
     ctx.textAlign = 'left';
     ctx.textBaseline = 'middle';
@@ -1032,16 +1036,29 @@ export class ForgeUiRenderer {
     const affixLabel = target.affix
       ? `觉醒「${AWAKENED_AFFIXES[target.affix].name}」${AWAKENED_AFFIXES[target.affix].desc}`
       : def.traitText;
-    ctx.fillText(affixLabel, 84, cardY + 65, width - 116);
+    ctx.fillText(affixLabel, 84, cardY + 66, width - 116);
 
     if (!isEquipped) {
       addButton(
         'forge_equip_selected',
-        { x: width - 86, y: cardY + 12, w: 62, h: 44 },
+        { x: equipBtnX, y: cardY + 10, w: equipBtnW, h: 44 },
         '穿戴',
-        { fontSize: 13.5, fill: '#2a3d34', stroke: '#6ce6c1' },
+        { fontSize: 13, fill: '#2a3d34', stroke: '#6ce6c1' },
       );
     }
+    addButton(
+      `forge_open_anvil_existing_${target.id}`,
+      { x: anvilBtnX, y: cardY + 10, w: anvilBtnW, h: 44 },
+      '上砧续锻',
+      {
+        fontSize: 13,
+        variant: 'primary',
+        topFill: '#563e1a',
+        bottomFill: '#32220c',
+        stroke: '#ffd463',
+        textColor: '#ffd463',
+      },
+    );
 
     // Additives row (enlarged 13px)
     const addY = cardY + cardH + 8;
