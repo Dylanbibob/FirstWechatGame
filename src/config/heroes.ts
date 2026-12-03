@@ -78,6 +78,8 @@ export interface HeroDef {
   shieldBonus: number;
   critChanceBonus: number;
   stoneDropBonus: number;
+  /** Whether evolution stages 3-4 grant cultivator flying swords (false/omitted for crossover kits). */
+  overrideStageSwords?: boolean;
   calloutTag: string;
 }
 
@@ -173,6 +175,7 @@ export const HERO_DEFS: readonly HeroDef[] = [
     shieldBonus: 0,
     critChanceBonus: 0,
     stoneDropBonus: 0,
+    overrideStageSwords: true,
     calloutTag: '太初正统',
   },
   {
@@ -212,7 +215,7 @@ export const HERO_DEFS: readonly HeroDef[] = [
     }),
     unlockCondition: {
       milestone: { kind: 'clear_biome', biomeId: 'land' },
-      milestoneText: '通关「镇妖荒原」',
+      milestoneText: '通关「青崖古坛」',
       stoneCost: 120,
       tributeCost: null,
     },
@@ -343,7 +346,7 @@ export const HERO_DEFS: readonly HeroDef[] = [
     title: '国粹麻将仙',
     tagline: '花衬衫大裤衩挂钥匙手搓麻将 · 推牌胡了清弹连爆',
     passiveSummary: '暴击+10% · 灵石掉率+18% · 伤-5% · 阵域-4%',
-    signatureSummary: '推牌胡了：走位洗牌蓄势；引爆沿面向推出麻将牌浪清弹扫敌，概率触发「碰/杠/自摸」暴击',
+    signatureSummary: '推牌胡了：4枚风牌环绕护身，走位洗牌蓄势；引爆沿面向推出麻将牌浪清弹扫敌，概率触发「碰/杠/自摸」暴击',
     spriteKey: 'hero_facai',
     stageSpriteKeys: FACAI_STAGE_SPRITES,
     stageForms: buildStageForms(FACAI_STAGE_SPRITES, {

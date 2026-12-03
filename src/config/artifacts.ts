@@ -122,7 +122,6 @@ export interface ArtifactDef {
   blastPct?: number;
   chargePct?: number;
   movePct?: number;
-  chargeMobilityBonus?: number;
   hpBonus?: number;
   waveShield?: number;
   sweetSpotShift?: number;
@@ -249,11 +248,10 @@ export const ARTIFACT_DEFS: ArtifactDef[] = [
     rarity: 'treasure',
     basePower: 240,
     codexPower: 80,
-    lore: '蓄力行阵仍可踏步如飞，妖邪难测身形。',
-    traitText: '气血 +1，移速 +18%，蓄力期间移速惩罚大幅减轻',
+    lore: '踏影步虚而行，妖邪难测身形。',
+    traitText: '气血 +1，移速 +32%',
     hpBonus: 1,
-    movePct: 0.18,
-    chargeMobilityBonus: 0.14,
+    movePct: 0.32,
   },
   {
     id: 'robe_dragon',
@@ -563,7 +561,7 @@ export function computePowerBreakdown(save: SaveData): PowerBreakdown {
   }
 
   const recordPower =
-    Math.min(1800, Math.floor(save.bestScore / 18)) + save.bestWave * 35;
+    Math.min(1800, Math.floor(save.bestScore / 18)) + Math.min(700, save.bestWave * 35);
 
   const totalPower = basePower + metaPower + equipPower + codexPower + recordPower;
   return {

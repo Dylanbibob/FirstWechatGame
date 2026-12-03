@@ -14,7 +14,7 @@ export interface EvolutionStageConfig {
   haloColor: string;
   scaleVisual: number;
   hitboxRadiusBonus: number;
-  chargeMobilityBonus: number;
+  moveSpeedBonus: number;
   ringRadiusPct: number;
   chargeSpeedBonus: number;
   goldenCritBonus: number;
@@ -37,14 +37,14 @@ export const EVOLUTION_STAGES: EvolutionStageConfig[] = [
     haloColor: '#6ce6c1',
     scaleVisual: 3.45,
     hitboxRadiusBonus: -1.5,
-    chargeMobilityBonus: 0.1,
+    moveSpeedBonus: 0.1,
     ringRadiusPct: 0,
     chargeSpeedBonus: 0,
     goldenCritBonus: 0,
     burstSwords: 0,
     chainRadiusPct: 0,
     doubleShockwave: false,
-    perkSummary: '灵珠轻盈 · 蓄力移速+10% · 受击判定更小',
+    perkSummary: '灵珠轻盈 · 移速+10% · 受击判定更小',
   },
   {
     stage: 2,
@@ -58,7 +58,7 @@ export const EVOLUTION_STAGES: EvolutionStageConfig[] = [
     haloColor: '#e8c373',
     scaleVisual: 4.05,
     hitboxRadiusBonus: 0,
-    chargeMobilityBonus: 0,
+    moveSpeedBonus: 0,
     ringRadiusPct: 0.1,
     chargeSpeedBonus: 0,
     goldenCritBonus: 0,
@@ -79,7 +79,7 @@ export const EVOLUTION_STAGES: EvolutionStageConfig[] = [
     haloColor: '#68d5e8',
     scaleVisual: 4.4,
     hitboxRadiusBonus: 0,
-    chargeMobilityBonus: 0,
+    moveSpeedBonus: 0,
     ringRadiusPct: 0.12,
     chargeSpeedBonus: 0.06,
     goldenCritBonus: 0.12,
@@ -100,7 +100,7 @@ export const EVOLUTION_STAGES: EvolutionStageConfig[] = [
     haloColor: '#ffd463',
     scaleVisual: 4.75,
     hitboxRadiusBonus: 0,
-    chargeMobilityBonus: 0.06,
+    moveSpeedBonus: 0.06,
     ringRadiusPct: 0.16,
     chargeSpeedBonus: 0.18,
     goldenCritBonus: 0.35,

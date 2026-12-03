@@ -97,7 +97,6 @@ export interface ArtifactVariantDef {
   blastPct?: number;
   chargePct?: number;
   movePct?: number;
-  chargeMobilityBonus?: number;
   hpBonus?: number;
   waveShield?: number;
   sweetSpotShift?: number;
@@ -300,7 +299,7 @@ export const ARTIFACT_VARIANTS: ArtifactVariantDef[] = [
     badge: '萌道奇变',
     tintColor: '#ffea70',
     flavorText: '头戴太极小金冠的洗澡黄鸭意外吸收了一缕太乙真水，走起路来嘎嘎生风，连天道雷公都不忍心劈太狠。',
-    effectText: '移速 +20%，蓄力移速惩罚减轻 +10%，渡劫成功率 +6%',
+    effectText: '移速 +20%，聚灵速度 +6%，渡劫成功率 +6%',
     tributeMult: 1.7,
     powerBonus: 145,
     animMode: 'bob',
@@ -308,7 +307,7 @@ export const ARTIFACT_VARIANTS: ArtifactVariantDef[] = [
     mountScale: 0.52,
     mountRotation: 0,
     movePct: 0.2,
-    chargeMobilityBonus: 0.1,
+    chargePct: 0.06,
     tribulationBonus: 0.06,
   },
   {

@@ -156,7 +156,7 @@ export class SynthAudio {
 
   playMisfire(): void {
     this.notifySfxDuck(220);
-    // #104 Clear dull feedback on overcharge misfire
+    // Generic error / insufficient-funds / blocked-action audio cue
     this.tone('sawtooth', 160, 72, 0.22, 0.16);
     this.tone('square', 110, 65, 0.16, 0.09, 0.03);
   }

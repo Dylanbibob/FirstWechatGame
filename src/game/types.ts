@@ -33,7 +33,7 @@ export type GamePhase =
   | 'CODEX'
   | 'LEADERBOARD';
 
-export type ChargeTier = 'light' | 'mid' | 'golden' | 'misfire';
+export type ChargeTier = 'light' | 'mid' | 'golden';
 
 export interface MaterialsBag {
   iron: number; // 玄铁
@@ -509,6 +509,8 @@ export interface AnvilStrikeResult {
   frenzyTriggered: boolean;
   phoenixRescued: boolean;
   shattered: boolean;
+  cracked?: boolean;
+  crackPenalty?: number;
   refundedStones: number;
   refundedIron: number;
   headline: string;
@@ -525,10 +527,14 @@ export interface AnvilSessionState {
   active: boolean;
   finished: boolean;
   shattered: boolean;
+  cracked?: boolean;
   cashedOut: boolean;
   slot: ArtifactSlot;
   furnaceId: FurnaceTierId;
   artifactId: string;
+  existingArtifactId?: string | null;
+  baseLevel?: number;
+  charmProtected?: boolean;
   baseRarity: ArtifactRarity;
   level: number;
   affix: AwakenedAffixId | null;

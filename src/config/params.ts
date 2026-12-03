@@ -13,33 +13,28 @@ export const TUNING = {
   arenaPadding: 18,
   playerRadius: 13,
   playerBaseSpeed: 248,
-  playerChargeSpeedMult: 0.64,
-  playerOverchargeSpeedMult: 0.42,
   playerBaseMaxHp: 4,
   playerInvulnFrames: 105, // ~1.75s post-hit or revive grace
   dragSensitivity: 1.05,
 
   // Charge & Risk-Reward Curve
   chargeDurationSec: 1.25, // Time to reach 100% base charge
-  overchargeGraceSec: 0.55, // Tension window above 100% before misfire
   minRingRadius: 34,
   maxRingRadius: 108,
   lightThreshold: 0.35, // <35% = 轻破
   sweetSpotStart: 0.82, // 82%~97% = 天人合一
   sweetSpotEnd: 0.97,
-  baseBlastDamage: 14,
+  baseBlastDamage: 16,
   lightDamageMult: 0.45,
   midDamageMult: 1.0,
-  autoStandardDamageMult: 1.05,
+  autoStandardDamageMult: 1.0,
   goldenDamageMult: 2.0,
-  misfireDamageMult: 0.38,
-  misfireRadius: 64,
+  manualSweetSpotBonusMult: 0.3,
 
   // Recovery & Input Buffering (#104, #191)
   lightRecoveryFrames: 13, // ~0.22s
   midRecoveryFrames: 9,
   goldenRecoveryFrames: 7,
-  misfireRecoveryFrames: 27, // ~0.45s punish
   inputBufferFrames: 6, // Captures touch start/end during hit-stop or recovery
   recoilFrames: 14, // Follow-through pose frames (#077)
 
@@ -78,6 +73,8 @@ export const TUNING = {
   waveClearHealChance: false,
   transitionDurationSec: 0.45, // #244 fast transition from title seal shatter -> wave 1
   maxPlayerHpCap: 6,
+  maxWaveShield: 3,
+  maxActiveBullets: 60,
   bloodTribulationCooldownSec: 10,
   qiVeinAnchorRadius: 72,
   qiVeinDepleteAfterBursts: 2,
@@ -125,6 +122,7 @@ export interface EnemyArchetypeConfig {
   score: number;
   xp: number;
   armorReduction: number; // 0..1 damage reduction against non-golden/non-pierce hits
+  desiredDist?: number; // preferred kiting distance for ranged archetypes (feather/wisp)
   color: string;
   accent: string;
 }
@@ -151,6 +149,7 @@ export const ENEMY_ARCHETYPES: Record<EnemyArchetypeId, EnemyArchetypeConfig> = 
     score: 45,
     xp: 3,
     armorReduction: 0,
+    desiredDist: 155,
     color: '#6e2324',
     accent: '#ff6e54',
   },
@@ -187,6 +186,7 @@ export const ENEMY_ARCHETYPES: Record<EnemyArchetypeId, EnemyArchetypeConfig> = 
     score: 70,
     xp: 4,
     armorReduction: 0,
+    desiredDist: 132,
     color: '#4f244d',
     accent: '#eb6ad2',
   },
