@@ -19,7 +19,7 @@ const BROWSER_ASSET_VERSIONS: Record<string, string> = {
 
 /** Resolve relative asset paths for browser HTTP loads and bust cache for replaced sprites. */
 export function resolveBrowserAssetSrc(src: string, assetBase = ''): string {
-  const version = BROWSER_ASSET_VERSIONS[src];
+  const version = BROWSER_ASSET_VERSIONS[src.split('?')[0]];
   const versioned = version
     ? `${src}${src.includes('?') ? '&' : '?'}v=${version}`
     : src;
@@ -123,13 +123,34 @@ export class BrowserAdapter implements PlatformAdapter {
 
   loadImage(src: string): Promise<PlatformImage | null> {
     return new Promise((resolve) => {
+      let settled = false;
+      let timer: ReturnType<typeof setTimeout> | null = null;
+      const img = new Image();
+      const finish = (res: PlatformImage | null, timedOut = false) => {
+        if (settled) return;
+        settled = true;
+        if (timer !== null) {
+          clearTimeout(timer);
+          timer = null;
+        }
+        img.onload = null;
+        img.onerror = null;
+        if (timedOut) {
+          try {
+            img.src = '';
+          } catch {
+            // Ignore reset error
+          }
+        }
+        resolve(res);
+      };
       try {
-        const img = new Image();
-        img.onload = () => resolve(img);
-        img.onerror = () => resolve(null);
+        timer = setTimeout(() => finish(null, true), 8000);
+        img.onload = () => finish(img);
+        img.onerror = () => finish(null);
         img.src = this.resolveAssetSrc(src);
       } catch {
-        resolve(null);
+        finish(null);
       }
     });
   }

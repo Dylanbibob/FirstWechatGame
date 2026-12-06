@@ -510,11 +510,75 @@ describe('角色静态关键帧雪碧图与状态映射测试', () => {
     expect(resolveBrowserAssetSrc('assets/sprites/hero-teyoupu.png')).toBe(
       'assets/sprites/hero-teyoupu.png?v=20261203',
     );
+    expect(resolveBrowserAssetSrc('assets/sprites/hero-teyoupu.png?r=1')).toBe(
+      'assets/sprites/hero-teyoupu.png?r=1&v=20261203',
+    );
     expect(resolveBrowserAssetSrc('assets/sprites/hero-teyoupu.png', '../')).toBe(
       '../assets/sprites/hero-teyoupu.png?v=20261203',
     );
     expect(resolveBrowserAssetSrc('assets/sprites/hero-teyoupu-s2.png')).toBe(
       'assets/sprites/hero-teyoupu-s2.png',
     );
+  });
+
+  it('SpriteBank 在四轮重试耗尽后冷却复活、浏览器重试加防缓存参数，并支持按需插队提权', async () => {
+    vi.useFakeTimers();
+    try {
+      const requested: string[] = [];
+      let forgeCalls = 0;
+      const { adapter } = createSpriteTestPlatform({});
+      const baseAdapter: PlatformAdapter = {
+        ...adapter,
+        kind: 'browser',
+        now: () => Date.now(),
+        loadImage: async (src: string) => {
+          requested.push(src);
+          if (src.startsWith(ATLAS_META.forge_tools.path)) {
+            forgeCalls += 1;
+            // Fail first 4 attempts (initial + 3 retries), succeed on 5th cooldown revival
+            return forgeCalls <= 4 ? null : { width: 256, height: 128 };
+          }
+          return { width: 256, height: 128 };
+        },
+      };
+
+      const bank = new SpriteBank();
+      bank.preload(baseAdapter, 'land');
+
+      // Touch forge_tools immediately while queue still holds Priority-1 items so it promotes to slot 5
+      expect(bank.getAtlas('forge_tools')).toBeNull();
+
+      // Unstarted lazy sprite lookup must not enqueue unsolicited load
+      const beforeCount = requested.length;
+      expect(bank.get('hero_kapibula')).toBeNull();
+      expect(requested.length).toBe(beforeCount);
+
+      // Flush first concurrent batch -> promoted forge_tools starts right after initial 4 Priority-0 slots
+      await vi.advanceTimersByTimeAsync(0);
+      const toolsIdx = requested.findIndex((s) => s.startsWith(ATLAS_META.forge_tools.path));
+      expect(toolsIdx).toBeGreaterThanOrEqual(4);
+      expect(toolsIdx).toBeLessThan(10);
+
+      // Flush initial load + 3 quick retries (max jitter 400ms per retry)
+      await vi.advanceTimersByTimeAsync(7500);
+      expect(forgeCalls).toBe(4);
+      expect(bank.getAtlas('forge_tools')).toBeNull();
+      expect(requested.some((s) => s === `${ATLAS_META.forge_tools.path}?r=1`)).toBe(true);
+      expect(requested.some((s) => s === `${ATLAS_META.forge_tools.path}?r=3`)).toBe(true);
+
+      // Before 5000ms cooldown expires, reading does not revive yet
+      await vi.advanceTimersByTimeAsync(3000);
+      expect(bank.getAtlas('forge_tools')).toBeNull();
+      expect(forgeCalls).toBe(4);
+
+      // Past 5000ms cooldown, next getAtlas('forge_tools') call revives and loads it
+      await vi.advanceTimersByTimeAsync(2500);
+      expect(bank.getAtlas('forge_tools')).toBeNull();
+      await vi.advanceTimersByTimeAsync(100);
+      expect(forgeCalls).toBe(5);
+      expect(bank.getAtlas('forge_tools')?.cols).toBe(2);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

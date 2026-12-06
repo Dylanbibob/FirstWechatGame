@@ -389,12 +389,14 @@ const PRIORITY2_ATLASES: readonly AtlasKey[] = [
 ];
 
 const RETRY_DELAYS_MS = [600, 1600, 3600] as const;
+const REVIVE_COOLDOWN_MS = 5000;
 const MAX_CONCURRENT = 4;
 
 interface QueuedLoadItem {
   priority: number;
   path: string;
   attempt: number;
+  retrySeq: number;
   onLoaded: (img: PlatformImage) => void;
 }
 
@@ -408,6 +410,7 @@ export class SpriteBank {
   private startedAtlases = new Set<AtlasKey>();
   private startedBiomes = new Set<BiomeId>();
   private queue: QueuedLoadItem[] = [];
+  private failedItems = new Map<string, { item: QueuedLoadItem; failedAt: number }>();
   private inFlight = 0;
 
   preload(
@@ -565,9 +568,24 @@ export class SpriteBank {
     path: string,
     attempt: number,
     onLoaded: (img: PlatformImage) => void,
+    retrySeq = 0,
   ): void {
-    this.queue.push({ priority, path, attempt, onLoaded });
+    this.queue.push({ priority, path, attempt, retrySeq, onLoaded });
     this.pumpQueue();
+  }
+
+  private touchPath(path: string): void {
+    for (let i = 0; i < this.queue.length; i++) {
+      if (this.queue[i].path === path && this.queue[i].priority > -1) {
+        this.queue[i].priority = -1;
+        return;
+      }
+    }
+    const failed = this.failedItems.get(path);
+    if (failed && this.platform && this.platform.now() - failed.failedAt >= REVIVE_COOLDOWN_MS) {
+      this.failedItems.delete(path);
+      this.enqueueLoad(-1, failed.item.path, 0, failed.item.onLoaded, failed.item.retrySeq);
+    }
   }
 
   private pumpQueue(): void {
@@ -585,6 +603,7 @@ export class SpriteBank {
       this.inFlight += 1;
 
       const scheduleRetry = () => {
+        const nextSeq = item.retrySeq + 1;
         if (item.attempt < RETRY_DELAYS_MS.length) {
           const jitter =
             platform.kind === 'browser' ? Math.floor(Math.random() * 400) : 0;
@@ -595,19 +614,31 @@ export class SpriteBank {
                 item.path,
                 item.attempt + 1,
                 item.onLoaded,
+                nextSeq,
               ),
             RETRY_DELAYS_MS[item.attempt] + jitter,
           );
+        } else {
+          this.failedItems.set(item.path, {
+            item: { ...item, attempt: 0, retrySeq: nextSeq },
+            failedAt: platform.now(),
+          });
         }
       };
 
+      const reqSrc =
+        platform.kind === 'browser' && item.retrySeq > 0
+          ? `${item.path}${item.path.includes('?') ? '&' : '?'}r=${item.retrySeq}`
+          : item.path;
+
       void platform
-        .loadImage(item.path)
+        .loadImage(reqSrc)
         .then((img) => {
           if (!img || img.width <= 0 || img.height <= 0) {
             scheduleRetry();
             return;
           }
+          this.failedItems.delete(item.path);
           item.onLoaded(img);
         })
         .catch(() => {
@@ -621,15 +652,32 @@ export class SpriteBank {
   }
 
   get(key: SpriteKey): SpriteEntry | null {
-    return this.entries[key] ?? null;
+    const entry = this.entries[key];
+    if (entry) return entry;
+    const meta = SPRITE_META[key];
+    if (meta) this.touchPath(meta.path);
+    return null;
   }
 
   getAtlas(key: AtlasKey): AtlasEntry | null {
-    return this.atlases[key] ?? null;
+    const entry = this.atlases[key];
+    if (entry) return entry;
+    const meta = ATLAS_META[key];
+    if (meta) this.touchPath(meta.path);
+    return null;
   }
 
   getBiomeAssets(id: BiomeId): BiomeAssetSet {
-    return this.ensureBiomeLoaded(id, 0);
+    const assetSet = this.ensureBiomeLoaded(id, 0);
+    if (!assetSet.tile || !assetSet.props[0] || !assetSet.props[1]) {
+      const biome = BIOME_LIST.find((b) => b.id === id);
+      if (biome) {
+        if (!assetSet.tile) this.touchPath(biome.tilePath);
+        if (!assetSet.props[0]) this.touchPath(biome.propPaths[0]);
+        if (!assetSet.props[1]) this.touchPath(biome.propPaths[1]);
+      }
+    }
+    return assetSet;
   }
 
   private buildFlashMask(
