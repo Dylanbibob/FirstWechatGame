@@ -557,18 +557,25 @@ export class AnvilStageRenderer {
     if (showCharmRow) {
       const hasCharm = save.materials.charms > 0;
       const charmOn = Boolean(session.charmProtected);
-      if (hasCharm || charmOn) {
+      const canAdCharm = engine.isRewardedAdAvailable?.('forge_charm') ?? true;
+      if (hasCharm || charmOn || !canAdCharm) {
         addButton(
           'anvil_toggle_charm',
           { x: 18, y: charmStripY, w: width - 36, h: 44 },
-          `护炉符 (${save.materials.charms}) · ${charmOn ? '已开启防裂保级' : '点击开启防裂保级'}`,
+          hasCharm || charmOn
+            ? `护炉符 (${save.materials.charms}) · ${charmOn ? '已开启防裂保级' : '点击开启防裂保级'}`
+            : '护炉符 (0) · 未保护',
           {
             fontSize: 13.5,
-            variant: charmOn ? 'primary' : 'secondary',
-            topFill: charmOn ? '#4f3b16' : '#1d1b20',
-            bottomFill: charmOn ? '#2d200a' : '#131216',
-            stroke: charmOn ? '#ffd463' : 'rgba(216, 179, 102, 0.42)',
-            textColor: charmOn ? '#ffd463' : '#e8dcc2',
+            variant: charmOn ? 'primary' : hasCharm ? 'secondary' : 'subtle',
+            topFill: charmOn ? '#4f3b16' : hasCharm ? '#1d1b20' : undefined,
+            bottomFill: charmOn ? '#2d200a' : hasCharm ? '#131216' : undefined,
+            stroke: charmOn
+              ? '#ffd463'
+              : hasCharm
+                ? 'rgba(216, 179, 102, 0.42)'
+                : 'rgba(255, 255, 255, 0.2)',
+            textColor: charmOn ? '#ffd463' : hasCharm ? '#e8dcc2' : '#b7b3a8',
           },
         );
       } else {

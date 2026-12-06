@@ -1,4 +1,5 @@
 import type { BiomeId } from './biomes';
+import { WECHAT_COMPLIANCE } from './compliance';
 import { EVOLUTION_MAP, type EvolutionStage, type PlayerSpriteKey } from './evolution';
 import type { CareerStats } from '../game/types';
 
@@ -122,63 +123,64 @@ const KAPIBULA_STAGE_SPRITES = buildCrossoverStageSprites('hero_kapibula');
 const FACAI_STAGE_SPRITES = buildCrossoverStageSprites('hero_facai');
 const MANONG_STAGE_SPRITES = buildCrossoverStageSprites('hero_manong');
 
-export const HERO_DEFS: readonly HeroDef[] = [
-  {
-    id: 'cultivator',
-    name: '灵阵剑修',
-    title: '太初古宗',
-    tagline: '八卦正统 · 随阶化形破万煞',
-    passiveSummary: '均衡属性 · 随灵阶演化御剑形态',
-    signatureSummary: '太初八卦：均衡蓄灵与引爆半径',
-    spriteKey: null,
-    stageSpriteKeys: CULTIVATOR_STAGE_SPRITES,
-    stageForms: buildStageForms(CULTIVATOR_STAGE_SPRITES, {
-      1: {
-        name: EVOLUTION_MAP[1].name,
-        shortName: EVOLUTION_MAP[1].shortName,
-        tribulationTitle: EVOLUTION_MAP[1].tribulationTitle,
-        perkSummary: EVOLUTION_MAP[1].perkSummary,
-      },
-      2: {
-        name: EVOLUTION_MAP[2].name,
-        shortName: EVOLUTION_MAP[2].shortName,
-        tribulationTitle: EVOLUTION_MAP[2].tribulationTitle,
-        perkSummary: EVOLUTION_MAP[2].perkSummary,
-      },
-      3: {
-        name: EVOLUTION_MAP[3].name,
-        shortName: EVOLUTION_MAP[3].shortName,
-        tribulationTitle: EVOLUTION_MAP[3].tribulationTitle,
-        perkSummary: EVOLUTION_MAP[3].perkSummary,
-      },
-      4: {
-        name: EVOLUTION_MAP[4].name,
-        shortName: EVOLUTION_MAP[4].shortName,
-        tribulationTitle: EVOLUTION_MAP[4].tribulationTitle,
-        perkSummary: EVOLUTION_MAP[4].perkSummary,
-      },
-    }),
-    unlockCondition: {
-      milestone: { kind: 'default' },
-      milestoneText: '初始解锁',
-      stoneCost: null,
-      tributeCost: null,
+const CULTIVATOR_DEF: HeroDef = {
+  id: 'cultivator',
+  name: '灵阵剑修',
+  title: '太初古宗',
+  tagline: '八卦正统 · 随阶化形破万煞',
+  passiveSummary: '均衡属性 · 随灵阶演化御剑形态',
+  signatureSummary: '太初八卦：均衡蓄灵与引爆半径',
+  spriteKey: null,
+  stageSpriteKeys: CULTIVATOR_STAGE_SPRITES,
+  stageForms: buildStageForms(CULTIVATOR_STAGE_SPRITES, {
+    1: {
+      name: EVOLUTION_MAP[1].name,
+      shortName: EVOLUTION_MAP[1].shortName,
+      tribulationTitle: EVOLUTION_MAP[1].tribulationTitle,
+      perkSummary: EVOLUTION_MAP[1].perkSummary,
     },
-    ringStyle: 'bagua',
-    primaryColor: '#4df3cf',
-    accentColor: '#ffd463',
-    ringRadiusMult: 1,
-    damageMult: 1,
-    chargeSpeedMult: 1,
-    moveSpeedMult: 1,
-    hpBonus: 0,
-    shieldBonus: 0,
-    critChanceBonus: 0,
-    stoneDropBonus: 0,
-    overrideStageSwords: true,
-    calloutTag: '太初正统',
+    2: {
+      name: EVOLUTION_MAP[2].name,
+      shortName: EVOLUTION_MAP[2].shortName,
+      tribulationTitle: EVOLUTION_MAP[2].tribulationTitle,
+      perkSummary: EVOLUTION_MAP[2].perkSummary,
+    },
+    3: {
+      name: EVOLUTION_MAP[3].name,
+      shortName: EVOLUTION_MAP[3].shortName,
+      tribulationTitle: EVOLUTION_MAP[3].tribulationTitle,
+      perkSummary: EVOLUTION_MAP[3].perkSummary,
+    },
+    4: {
+      name: EVOLUTION_MAP[4].name,
+      shortName: EVOLUTION_MAP[4].shortName,
+      tribulationTitle: EVOLUTION_MAP[4].tribulationTitle,
+      perkSummary: EVOLUTION_MAP[4].perkSummary,
+    },
+  }),
+  unlockCondition: {
+    milestone: { kind: 'default' },
+    milestoneText: '初始解锁',
+    stoneCost: null,
+    tributeCost: null,
   },
-  {
+  ringStyle: 'bagua',
+  primaryColor: '#4df3cf',
+  accentColor: '#ffd463',
+  ringRadiusMult: 1,
+  damageMult: 1,
+  chargeSpeedMult: 1,
+  moveSpeedMult: 1,
+  hpBonus: 0,
+  shieldBonus: 0,
+  critChanceBonus: 0,
+  stoneDropBonus: 0,
+  overrideStageSwords: true,
+  calloutTag: '太初正统',
+};
+
+function buildTeyoupuDef(): HeroDef {
+  return {
     id: 'teyoupu',
     name: '特有谱',
     title: 'MAGA 集会舞王',
@@ -231,8 +233,11 @@ export const HERO_DEFS: readonly HeroDef[] = [
     critChanceBonus: 0,
     stoneDropBonus: 0,
     calloutTag: 'BIG! HUGE!',
-  },
-  {
+  };
+}
+
+function buildMatelaDef(): HeroDef {
+  return {
     id: 'matela',
     name: '马特拉',
     title: '星舰狂人',
@@ -285,8 +290,11 @@ export const HERO_DEFS: readonly HeroDef[] = [
     critChanceBonus: 0,
     stoneDropBonus: 0,
     calloutTag: '星舰回收!',
-  },
-  {
+  };
+}
+
+function buildKapibulaDef(compliance: boolean): HeroDef {
+  return {
     id: 'kapibula',
     name: '卡皮不拉',
     title: '情绪稳定大师',
@@ -315,7 +323,7 @@ export const HERO_DEFS: readonly HeroDef[] = [
         perkSummary: '秘汤加持 · 每4次引爆稳步回血续战',
       },
       4: {
-        name: '万佛大橘仙',
+        name: compliance ? '蓬莱大橘仙' : '万佛大橘仙',
         shortName: '大橘仙',
         tribulationTitle: '浮桶飞升劫',
         perkSummary: '百邪不侵 · 蒸汽温泉弥漫镇压四方妖煞',
@@ -339,8 +347,11 @@ export const HERO_DEFS: readonly HeroDef[] = [
     critChanceBonus: 0,
     stoneDropBonus: 0,
     calloutTag: '情绪稳定',
-  },
-  {
+  };
+}
+
+function buildFacaiDef(compliance: boolean): HeroDef {
+  return {
     id: 'facai',
     name: '發财君',
     title: '国粹麻将仙',
@@ -363,10 +374,12 @@ export const HERO_DEFS: readonly HeroDef[] = [
         perkSummary: '连庄加番 · 灵石掉落与碰杠暴击更旺',
       },
       3: {
-        name: '赌城雀圣',
+        name: compliance ? '金殿雀圣' : '赌城雀圣',
         shortName: '雀圣',
         tribulationTitle: '金厅大四喜',
-        perkSummary: '大牌成胡 · 自摸暴击贯穿密集弹幕',
+        perkSummary: compliance
+          ? '妙手连阵 · 自摸暴击贯穿密集弹幕'
+          : '大牌成胡 · 自摸暴击贯穿密集弹幕',
       },
       4: {
         name: '天胡财神',
@@ -393,22 +406,31 @@ export const HERO_DEFS: readonly HeroDef[] = [
     critChanceBonus: 0.1,
     stoneDropBonus: 0.18,
     calloutTag: '推牌胡了!',
-  },
-  {
+  };
+}
+
+function buildManongDef(compliance: boolean): HeroDef {
+  return {
     id: 'manong',
     name: '码农君',
     title: 'Bug召唤师',
-    tagline: '格子衫配工牌手抱过热笔记本 · 框选矩阵 kill -9',
+    tagline: compliance
+      ? '格子衫配工牌手抱过热笔记本 · 框选矩阵进程清零'
+      : '格子衫配工牌手抱过热笔记本 · 框选矩阵 kill -9',
     passiveSummary: '蓄灵+10% · 移速+4% · 伤-6% · 生命-1',
-    signatureSummary: '终端框选：蓄力拖拽绿色矩形终端选框；引爆框内触发 kill -9 切片斩击并附带0.9秒 404 蓝屏降速',
+    signatureSummary: compliance
+      ? '终端框选：蓄力拖拽绿色矩形终端选框；引爆框内触发进程清零切片斩击并附带0.9秒终端蓝屏降速'
+      : '终端框选：蓄力拖拽绿色矩形终端选框；引爆框内触发 kill -9 切片斩击并附带0.9秒 404 蓝屏降速',
     spriteKey: 'hero_manong',
     stageSpriteKeys: MANONG_STAGE_SPRITES,
     stageForms: buildStageForms(MANONG_STAGE_SPRITES, {
       1: {
-        name: '实习牛马',
-        shortName: '实习生',
+        name: compliance ? '实习极客' : '实习牛马',
+        shortName: compliance ? '极客' : '实习生',
         tribulationTitle: '上线排错劫',
-        perkSummary: '框选调试 · 矩形终端框内触发 kill -9 斩击',
+        perkSummary: compliance
+          ? '框选调试 · 矩形终端框内触发进程清零斩击'
+          : '框选调试 · 矩形终端框内触发 kill -9 斩击',
       },
       2: {
         name: '全栈通宵侠',
@@ -426,7 +448,9 @@ export const HERO_DEFS: readonly HeroDef[] = [
         name: '赛博造物主',
         shortName: '造物主',
         tribulationTitle: '奇点编译劫',
-        perkSummary: '根权限开 · kill -9 瞬清弹幕并强控全场',
+        perkSummary: compliance
+          ? '根权限开 · 进程清零瞬清弹幕并强控全场'
+          : '根权限开 · kill -9 瞬清弹幕并强控全场',
       },
     }),
     unlockCondition: {
@@ -446,9 +470,44 @@ export const HERO_DEFS: readonly HeroDef[] = [
     shieldBonus: 0,
     critChanceBonus: 0,
     stoneDropBonus: 0,
-    calloutTag: 'kill -9 · 404!',
-  },
-] as const;
+    calloutTag: compliance ? '进程清零 · 蓝屏!' : 'kill -9 · 404!',
+  };
+}
+
+/** Build the hero roster for a specific compliance flag (exported for unit tests). */
+export function buildHeroDefsForCompliance(compliance: boolean): readonly HeroDef[] {
+  return compliance
+    ? [
+        CULTIVATOR_DEF,
+        buildKapibulaDef(true),
+        buildFacaiDef(true),
+        buildManongDef(true),
+      ]
+    : [
+        CULTIVATOR_DEF,
+        buildTeyoupuDef(),
+        buildMatelaDef(),
+        buildKapibulaDef(false),
+        buildFacaiDef(false),
+        buildManongDef(false),
+      ];
+}
+
+export const HERO_DEFS: readonly HeroDef[] = WECHAT_COMPLIANCE
+  ? [
+      CULTIVATOR_DEF,
+      buildKapibulaDef(true),
+      buildFacaiDef(true),
+      buildManongDef(true),
+    ]
+  : [
+      CULTIVATOR_DEF,
+      buildTeyoupuDef(),
+      buildMatelaDef(),
+      buildKapibulaDef(false),
+      buildFacaiDef(false),
+      buildManongDef(false),
+    ];
 
 export const HERO_MAP: Record<HeroId, HeroDef> = Object.fromEntries(
   HERO_DEFS.map((h) => [h.id, h]),

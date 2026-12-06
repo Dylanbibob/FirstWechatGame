@@ -1,5 +1,8 @@
-import { copyFileSync, existsSync, mkdirSync, readdirSync, rmSync, statSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs';
 import { join, resolve } from 'node:path';
+
+const isCompliance = !process.argv.includes('--full') && process.env.WECHAT_COMPLIANCE !== '0';
+const blockedHeroIds = ['teyoupu', 'matela'];
 
 const rootDir = resolve(process.cwd());
 const templateDir = join(rootDir, 'wechat-template');
@@ -9,6 +12,15 @@ const outDir = join(rootDir, 'dist', 'wechat');
 const skipAssetFiles = new Set([
   join(publicAssetsDir, 'brand', 'app-icon-512.png'),
   join(publicAssetsDir, 'brand', 'favicon-64.png'),
+  join(publicAssetsDir, 'brand', 'wechat-avatar-144.png'),
+  ...(isCompliance
+    ? blockedHeroIds.flatMap((h) => [
+        join(publicAssetsDir, 'sprites', `hero-${h}.png`),
+        join(publicAssetsDir, 'sprites', `hero-${h}-s2.png`),
+        join(publicAssetsDir, 'sprites', `hero-${h}-s3.png`),
+        join(publicAssetsDir, 'sprites', `hero-${h}-s4.png`),
+      ])
+    : []),
 ]);
 
 function copyDir(src, dst) {
@@ -50,7 +62,9 @@ if (existsSync(publicAssetsDir)) {
 }
 
 const biomeIds = ['land', 'sea', 'crypt', 'volcano', 'heaven'];
-const crossoverHeroIds = ['teyoupu', 'matela', 'kapibula', 'facai', 'manong'];
+const crossoverHeroIds = isCompliance
+  ? ['kapibula', 'facai', 'manong']
+  : ['teyoupu', 'matela', 'kapibula', 'facai', 'manong'];
 const bossIds = ['xuanming', 'haihuang', 'zhenmu', 'rongyan', 'jielei'];
 const requiredFiles = [
   'game.js',
@@ -97,10 +111,51 @@ for (const rel of requiredFiles) {
   }
 }
 
+if (isCompliance) {
+  const blockedAssets = blockedHeroIds.flatMap((h) => [
+    join('assets', 'sprites', `hero-${h}.png`),
+    join('assets', 'sprites', `hero-${h}-s2.png`),
+    join('assets', 'sprites', `hero-${h}-s3.png`),
+    join('assets', 'sprites', `hero-${h}-s4.png`),
+  ]);
+  for (const rel of blockedAssets) {
+    if (existsSync(join(outDir, rel))) {
+      console.error(`[build-wechat] ERROR: Blocked compliance asset leaked into package: ${rel}`);
+      process.exit(1);
+    }
+  }
+
+  const bundleCode = readFileSync(join(outDir, 'game.js'), 'utf-8');
+  const forbiddenStrings = [
+    'MAGA',
+    '特有谱',
+    '马特拉',
+    '宇宙大统领',
+    '大统领',
+    '星际殖民',
+    '赌城',
+    '实习牛马',
+    '万佛大橘仙',
+    'BIG! HUGE!',
+    'Y-M-C-A',
+    'kill -9',
+    '404 BSOD',
+    'hero-teyoupu',
+    'hero-matela',
+    '模拟激励视频播放中',
+  ];
+  const leaked = forbiddenStrings.filter((token) => bundleCode.includes(token));
+  if (leaked.length > 0) {
+    console.error(`[build-wechat] ERROR: Forbidden compliance strings found in dist/wechat/game.js: ${leaked.join(', ')}`);
+    process.exit(1);
+  }
+}
+
 const totalBytes = walkBytes(outDir);
 const totalKB = (totalBytes / 1024).toFixed(2);
 const limitBytes = 4 * 1024 * 1024;
 
+console.log(`[build-wechat] Mode: ${isCompliance ? 'COMPLIANCE (4 heroes)' : 'FULL (6 heroes)'}`);
 console.log(`[build-wechat] Exported WeChat Mini Game to: ${outDir}`);
 console.log(`[build-wechat] Total package size: ${totalKB} KB (${totalBytes} bytes / limit 4096 KB)`);
 

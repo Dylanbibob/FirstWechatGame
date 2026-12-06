@@ -15,7 +15,8 @@ import {
   type ArtifactVariantId,
   type ForgeRelicId,
 } from '../config/forgeTax';
-import type { MetaUpgradeId } from '../config/metaUpgrades';
+import { FEAT_MAP, type FeatId } from '../config/dailyAndFeats';
+import { META_UPGRADES, type MetaUpgradeId } from '../config/metaUpgrades';
 import type { PlatformAdapter } from '../platform/types';
 import type {
   CareerStats,
@@ -57,8 +58,11 @@ function ensureCareerStats(data: SaveData): CareerStats {
 function ensureUnlockedHeroes(data: SaveData): HeroId[] {
   if (!Array.isArray(data.unlockedHeroes)) {
     data.unlockedHeroes = ['cultivator'];
-  } else if (!data.unlockedHeroes.includes('cultivator')) {
-    data.unlockedHeroes = ['cultivator', ...data.unlockedHeroes];
+  } else {
+    data.unlockedHeroes = data.unlockedHeroes.filter((id): id is HeroId => id in HERO_MAP);
+    if (!data.unlockedHeroes.includes('cultivator')) {
+      data.unlockedHeroes = ['cultivator', ...data.unlockedHeroes];
+    }
   }
   return data.unlockedHeroes;
 }
@@ -133,10 +137,14 @@ export class SaveManager {
     if (!raw) return fallback;
     try {
       const parsed = JSON.parse(raw) as Partial<SaveData>;
-      const meta: Record<MetaUpgradeId, number> = {
-        ...fallback.metaLevels,
-        ...(parsed.metaLevels || {}),
-      };
+      const rawMeta: Partial<Record<MetaUpgradeId, number>> = parsed.metaLevels || {};
+      const meta: Record<MetaUpgradeId, number> = { ...fallback.metaLevels };
+      for (const def of META_UPGRADES) {
+        const v = Number(rawMeta[def.id]);
+        if (Number.isFinite(v) && v >= 0) {
+          meta[def.id] = Math.min(def.maxLevel, Math.floor(v));
+        }
+      }
       const isV1 = !parsed.version || parsed.version < 2;
       const isPreV5 = !parsed.version || parsed.version < 5;
       const materials: MaterialsBag = parsed.materials
@@ -344,6 +352,31 @@ export class SaveManager {
         tributeOrder,
       };
 
+      if (Array.isArray(parsed.claimedFeats)) {
+        migrated.claimedFeats = Array.from(
+          new Set(
+            parsed.claimedFeats.filter(
+              (id): id is FeatId => typeof id === 'string' && id in FEAT_MAP,
+            ),
+          ),
+        );
+      }
+      if (
+        typeof parsed.lastDailyClearDate === 'string' &&
+        /^\d{4}-\d{2}-\d{2}$/.test(parsed.lastDailyClearDate)
+      ) {
+        migrated.lastDailyClearDate = parsed.lastDailyClearDate;
+      }
+      if (Array.isArray(parsed.clearedHeroIds)) {
+        migrated.clearedHeroIds = Array.from(
+          new Set(
+            parsed.clearedHeroIds.filter(
+              (id): id is HeroId => typeof id === 'string' && id in HERO_MAP,
+            ),
+          ),
+        );
+      }
+
       for (const hero of HERO_DEFS) {
         if (!unlockedHeroSet.has(hero.id) && isHeroMilestoneSatisfied(hero.id, migrated)) {
           unlockedHeroSet.add(hero.id);
@@ -378,6 +411,7 @@ export class SaveManager {
 
   isHeroUnlocked(id: HeroId): boolean {
     if (id === 'cultivator') return true;
+    if (!(id in HERO_MAP)) return false;
     return ensureUnlockedHeroes(this.data).includes(id);
   }
 
@@ -491,8 +525,19 @@ export class SaveManager {
       this.data.bestPower = power;
     }
     this.save();
-    this.platform.uploadScore(this.data.bestScore, this.data.bestWave, power);
+    void this.platform.uploadScore(this.data.bestScore, this.data.bestWave, power);
     return power;
+  }
+
+  async syncPowerRecordAsync(): Promise<{ power: number; uploaded: boolean }> {
+    const power = computePowerBreakdown(this.data).totalPower;
+    if (power > this.data.bestPower) {
+      this.data.bestPower = power;
+    }
+    this.save();
+    const res = this.platform.uploadScore(this.data.bestScore, this.data.bestWave, power);
+    const uploaded = res ? await res : true;
+    return { power, uploaded };
   }
 
   recordRun(

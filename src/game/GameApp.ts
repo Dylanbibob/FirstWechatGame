@@ -55,6 +55,7 @@ export class GameApp {
 
     platform.onLifecycle(
       () => {
+        audio.onHide();
         this.bgm.onHide();
         this.engine.resetPointerInput();
         if (this.engine.phase === 'PLAYING') {
@@ -63,6 +64,7 @@ export class GameApp {
         }
       },
       () => {
+        audio.onShow();
         this.bgm.onShow();
         this.lastMs = platform.now();
         this.accumulator = 0;

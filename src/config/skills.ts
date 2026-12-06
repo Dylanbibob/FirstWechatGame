@@ -1,3 +1,5 @@
+import { WECHAT_COMPLIANCE } from './compliance';
+
 export type SkillId =
   | 'sword_echo'
   | 'spirit_vortex'
@@ -193,12 +195,13 @@ export const SKILL_DEFS: SkillDef[] = [
   {
     id: 'blood_tribulation',
     name: '渡劫回春',
-    tag: '连杀续航',
+    tag: WECHAT_COMPLIANCE ? '连破续航' : '连杀续航',
     rarity: 'spirit',
     synergy: 'ward',
     maxRank: 3,
     accent: '#76e07f',
-    describe: (r) => `单次破阵连杀满 ${Math.max(3, 6 - r)} 敌时回复 1 点气血（10秒冷却）`,
+    describe: (r) =>
+      `单次破阵${WECHAT_COMPLIANCE ? '连破' : '连杀'}满 ${Math.max(3, 6 - r)} 敌时回复 1 点气血（10秒冷却）`,
   },
   {
     id: 'golden_bell',
@@ -388,8 +391,9 @@ export function getSkillRarityWeights(
   }
 
   if (jiyuanLevel > 0) {
-    const immortalBonus = 1.5 * jiyuanLevel;
-    const treasureBonus = 2 * jiyuanLevel;
+    const effLv = Math.min(6, Math.max(0, jiyuanLevel));
+    const immortalBonus = 1.5 * effLv;
+    const treasureBonus = 2 * effLv;
     weights.immortal += immortalBonus;
     weights.treasure += treasureBonus;
     weights.common = Math.max(8, weights.common - (immortalBonus + treasureBonus));

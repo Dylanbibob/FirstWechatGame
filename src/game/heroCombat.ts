@@ -1,9 +1,12 @@
+import { WECHAT_COMPLIANCE } from '../config/compliance';
 import type { EvolutionStage } from '../config/evolution';
 import type { HeroId } from '../config/heroes';
 import type { Enemy, EnemyBullet } from './types';
 
-export type YmcaLetter = 'Y' | 'M' | 'C' | 'A';
-export const YMCA_LETTERS: readonly YmcaLetter[] = ['Y', 'M', 'C', 'A'];
+export type YmcaLetter = 'Y' | 'M' | 'C' | 'A' | '宫' | '商' | '角' | '徵';
+export const YMCA_LETTERS: readonly YmcaLetter[] = WECHAT_COMPLIANCE
+  ? ['宫', '商', '角', '徵']
+  : ['Y', 'M', 'C', 'A'];
 
 export const TEYOUPU_CONE_SPREAD_DEG = 75;
 export const TEYOUPU_CONE_SPREAD_RAD = (TEYOUPU_CONE_SPREAD_DEG * Math.PI) / 180;
@@ -514,9 +517,9 @@ export function onHeroBurst(
       result.spotlightSurge = spotlightSurge;
       if (spotlightSurge) {
         state.rallyHype = 0;
-        result.callout = 'BIG! HUGE! 聚光强袭!';
+        result.callout = WECHAT_COMPLIANCE ? '聚光强袭!' : 'BIG! HUGE! 聚光强袭!';
       } else {
-        result.callout = 'BIG! HUGE!';
+        result.callout = WECHAT_COMPLIANCE ? '金声破煞!' : 'BIG! HUGE!';
       }
       return result;
     }
@@ -671,7 +674,7 @@ export function onHeroBurst(
         maxLifeFrames: 18,
       });
       state.marqueeBox.active = false;
-      result.callout = 'kill -9 · 404 BSOD!';
+      result.callout = WECHAT_COMPLIANCE ? '进程清零 · 终端蓝屏!' : 'kill -9 · 404 BSOD!';
       return result;
     }
   }

@@ -1,4 +1,5 @@
 import type { ArtifactRarity, ArtifactSlot, FurnaceTierId } from './artifacts';
+import { WECHAT_COMPLIANCE } from './compliance';
 import type { TributeOrderState } from '../game/types';
 
 export type ArtifactVariantId =
@@ -244,7 +245,9 @@ export const ARTIFACT_VARIANTS: ArtifactVariantDef[] = [
     name: '金爪招财喵',
     badge: '福缘奇变',
     tintColor: '#ffe078',
-    flavorText: '一只专蹲炼器坊窗台蹭灵气的胖橘化入器魂，左爪疯狂招财、右爪替宿主顺走天劫几分杀意。',
+    flavorText: WECHAT_COMPLIANCE
+      ? '一只专蹲炼器坊窗台蹭灵气的胖橘化入器魂，左爪疯狂招财、右爪替宿主顺走天劫几分煞意。'
+      : '一只专蹲炼器坊窗台蹭灵气的胖橘化入器魂，左爪疯狂招财、右爪替宿主顺走天劫几分杀意。',
     effectText: '渡劫成功率 +10%，灵石与锻材收益 +25%',
     tributeMult: 2.2,
     powerBonus: 205,

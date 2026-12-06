@@ -714,6 +714,36 @@
         "technical_checks_passed": true,
         "approved_by": "create-game-assets QA Gate"
       }
+    },
+    {
+      "id": "wechat-avatar-144",
+      "role": "WeChat Mini Game MP Admin Console avatar (144x144 PNG < 2MB)",
+      "path": "public/assets/brand/wechat-avatar-144.png",
+      "status": "approved",
+      "technical": {
+        "dimensions": "144x144",
+        "alpha": false,
+        "bytes": 50537,
+        "anchor": "center",
+        "frames": 1,
+        "filtering": "linear"
+      },
+      "visual_locks": ["seed-player-raw", "guofeng-ink-cel-shading", "no-baked-text"],
+      "source": {
+        "kind": "derived",
+        "url_or_tool": "Pillow LANCZOS + ImageEnhance.Sharpness(1.12) from public/assets/brand/app-icon-512.png",
+        "creator": "FirstWechatGame pipeline",
+        "created_at": "2026-12-04",
+        "license": "project-owned clean-room original",
+        "attribution": "Derived from approved app-icon-512.png for WeChat Mini Game submission",
+        "prompt_or_source_record": "Normalized from approved 512x512 app-icon-512.png to 144x144 PNG (50537 bytes) and verified with asset_report.py"
+      },
+      "verification": {
+        "native_scale_reviewed": true,
+        "in_engine_reviewed": false,
+        "technical_checks_passed": true,
+        "approved_by": "create-game-assets QA Gate"
+      }
     }
   ]
 }

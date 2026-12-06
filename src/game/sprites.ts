@@ -1,13 +1,14 @@
 import { ARTIFACT_DEFS } from '../config/artifacts';
 import { BIOME_LIST, type BiomeId } from '../config/biomes';
 import { BIOME_BOSS_MAP, BOSS_DEFS, type BossSpriteKey } from '../config/bosses';
+import { WECHAT_COMPLIANCE } from '../config/compliance';
 import {
   ARTIFACT_VARIANTS,
   FORGE_RELICS,
   type ArtifactVariantId,
   type ForgeRelicId,
 } from '../config/forgeTax';
-import { HERO_MAP, type HeroId, type HeroSpriteKey } from '../config/heroes';
+import { HERO_DEFS, HERO_MAP, type HeroId, type HeroSpriteKey } from '../config/heroes';
 import { META_UPGRADES, type MetaUpgradeId } from '../config/metaUpgrades';
 import type { EnemyArchetypeId } from '../config/params';
 import type { SkillId } from '../config/skills';
@@ -219,19 +220,11 @@ export interface SpriteSheetMeta {
   cellSize: number;
 }
 
-export const SPRITE_META: Record<SpriteKey, SpriteSheetMeta> = {
+const BASE_SPRITE_META = {
   player_orb: { path: 'assets/sprites/player-orb.png', frames: 3, cellSize: 128 },
   player: { path: 'assets/sprites/player.png', frames: 5, cellSize: 128 },
   player_sword: { path: 'assets/sprites/player-sword.png', frames: 4, cellSize: 128 },
   player_immortal: { path: 'assets/sprites/player-immortal.png', frames: 4, cellSize: 128 },
-  hero_teyoupu: { path: 'assets/sprites/hero-teyoupu.png', frames: 4, cellSize: 128 },
-  hero_teyoupu_s2: { path: 'assets/sprites/hero-teyoupu-s2.png', frames: 4, cellSize: 128 },
-  hero_teyoupu_s3: { path: 'assets/sprites/hero-teyoupu-s3.png', frames: 4, cellSize: 128 },
-  hero_teyoupu_s4: { path: 'assets/sprites/hero-teyoupu-s4.png', frames: 4, cellSize: 128 },
-  hero_matela: { path: 'assets/sprites/hero-matela.png', frames: 4, cellSize: 128 },
-  hero_matela_s2: { path: 'assets/sprites/hero-matela-s2.png', frames: 4, cellSize: 128 },
-  hero_matela_s3: { path: 'assets/sprites/hero-matela-s3.png', frames: 4, cellSize: 128 },
-  hero_matela_s4: { path: 'assets/sprites/hero-matela-s4.png', frames: 4, cellSize: 128 },
   hero_kapibula: { path: 'assets/sprites/hero-kapibula.png', frames: 4, cellSize: 128 },
   hero_kapibula_s2: { path: 'assets/sprites/hero-kapibula-s2.png', frames: 4, cellSize: 128 },
   hero_kapibula_s3: { path: 'assets/sprites/hero-kapibula-s3.png', frames: 4, cellSize: 128 },
@@ -254,30 +247,28 @@ export const SPRITE_META: Record<SpriteKey, SpriteSheetMeta> = {
   boss_zhenmu: { path: 'assets/sprites/boss-zhenmu.png', frames: 4, cellSize: 192 },
   boss_rongyan: { path: 'assets/sprites/boss-rongyan.png', frames: 4, cellSize: 192 },
   boss_jielei: { path: 'assets/sprites/boss-jielei.png', frames: 4, cellSize: 192 },
-};
+} as const;
 
-export const HERO_SPRITE_KEYS: readonly SpriteKey[] = [
-  'hero_teyoupu',
-  'hero_teyoupu_s2',
-  'hero_teyoupu_s3',
-  'hero_teyoupu_s4',
-  'hero_matela',
-  'hero_matela_s2',
-  'hero_matela_s3',
-  'hero_matela_s4',
-  'hero_kapibula',
-  'hero_kapibula_s2',
-  'hero_kapibula_s3',
-  'hero_kapibula_s4',
-  'hero_facai',
-  'hero_facai_s2',
-  'hero_facai_s3',
-  'hero_facai_s4',
-  'hero_manong',
-  'hero_manong_s2',
-  'hero_manong_s3',
-  'hero_manong_s4',
-];
+const RESTRICTED_HERO_SPRITE_META = {
+  hero_teyoupu: { path: 'assets/sprites/hero-teyoupu.png', frames: 4, cellSize: 128 },
+  hero_teyoupu_s2: { path: 'assets/sprites/hero-teyoupu-s2.png', frames: 4, cellSize: 128 },
+  hero_teyoupu_s3: { path: 'assets/sprites/hero-teyoupu-s3.png', frames: 4, cellSize: 128 },
+  hero_teyoupu_s4: { path: 'assets/sprites/hero-teyoupu-s4.png', frames: 4, cellSize: 128 },
+  hero_matela: { path: 'assets/sprites/hero-matela.png', frames: 4, cellSize: 128 },
+  hero_matela_s2: { path: 'assets/sprites/hero-matela-s2.png', frames: 4, cellSize: 128 },
+  hero_matela_s3: { path: 'assets/sprites/hero-matela-s3.png', frames: 4, cellSize: 128 },
+  hero_matela_s4: { path: 'assets/sprites/hero-matela-s4.png', frames: 4, cellSize: 128 },
+} as const;
+
+export const SPRITE_META: Record<SpriteKey, SpriteSheetMeta> = (
+  WECHAT_COMPLIANCE
+    ? BASE_SPRITE_META
+    : { ...BASE_SPRITE_META, ...RESTRICTED_HERO_SPRITE_META }
+) as Record<SpriteKey, SpriteSheetMeta>;
+
+export const HERO_SPRITE_KEYS: readonly SpriteKey[] = HERO_DEFS.flatMap((hero) =>
+  hero.spriteKey ? (Object.values(hero.stageSpriteKeys) as SpriteKey[]) : [],
+);
 
 export const BOSS_SPRITE_KEYS: readonly BossSpriteKey[] = BOSS_DEFS.map((b) => b.spriteKey);
 
@@ -432,7 +423,7 @@ export class SpriteBank {
     if (initialHeroOrSprite) {
       if (initialHeroOrSprite in HERO_MAP) {
         const heroDef = HERO_MAP[initialHeroOrSprite as HeroId];
-        if (heroDef.spriteKey) {
+        if (heroDef?.spriteKey) {
           this.loadSpriteKey(heroDef.spriteKey, 0);
           for (const stageKey of Object.values(heroDef.stageSpriteKeys)) {
             this.loadSpriteKey(stageKey as SpriteKey, 1);
@@ -471,6 +462,7 @@ export class SpriteBank {
     if (!this.platform) return;
     if (heroIdOrKey in HERO_MAP) {
       const heroDef = HERO_MAP[heroIdOrKey as HeroId];
+      if (!heroDef) return;
       for (const stageKey of Object.values(heroDef.stageSpriteKeys)) {
         this.loadSpriteKey(stageKey as SpriteKey, 1);
       }
@@ -488,9 +480,9 @@ export class SpriteBank {
   }
 
   private loadSpriteKey(key: SpriteKey, priority: number): void {
-    if (this.startedSprites.has(key)) return;
-    this.startedSprites.add(key);
     const meta = SPRITE_META[key];
+    if (!meta || this.startedSprites.has(key)) return;
+    this.startedSprites.add(key);
     this.enqueueLoad(priority, meta.path, 0, (img) => {
       const multi = meta.frames > 1 && img.width >= img.height * meta.frames;
       const frames = multi ? meta.frames : 1;

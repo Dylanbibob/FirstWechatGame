@@ -1,0 +1,3318 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="obsidian">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <title>《灵阵破煞》微信小游戏 IAA 变现与投流全流程路书</title>
+    <link rel="icon" type="image/png" href="../public/assets/brand/favicon-64.png" />
+    <style>
+      :root {
+        --bg: #0d0e14;
+        --bg-elevated: #141722;
+        --bg-subtle: #1a1e2c;
+        --bg-code: #0a0b10;
+        --text: #f0e6cf;
+        --text-muted: #aca596;
+        --text-dim: #7f796e;
+        --border: rgba(223, 184, 108, 0.24);
+        --border-subtle: rgba(240, 230, 207, 0.1);
+        --gold: #dfb86c;
+        --gold-bright: #ffd463;
+        --gold-soft: rgba(223, 184, 108, 0.13);
+        --jade: #59d2b0;
+        --jade-soft: rgba(89, 210, 176, 0.14);
+        --cinnabar: #ff6e54;
+        --cinnabar-soft: rgba(255, 110, 84, 0.14);
+        --violet: #c28bff;
+        --violet-soft: rgba(194, 139, 255, 0.14);
+        --sky: #68d5e8;
+        --sky-soft: rgba(104, 213, 232, 0.14);
+        --amber-soft: rgba(255, 196, 77, 0.14);
+        --radius-card: 14px;
+        --radius-sm: 8px;
+        --sidebar-w: 276px;
+        --font-sans: 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans SC', system-ui, -apple-system, sans-serif;
+        --font-mono: 'JetBrains Mono', 'Cascadia Code', Consolas, ui-monospace, monospace;
+        color-scheme: dark;
+      }
+
+      [data-theme='parchment'] {
+        --bg: #f6f1e6;
+        --bg-elevated: #fffdf8;
+        --bg-subtle: #eee7d7;
+        --bg-code: #23211d;
+        --text: #221d16;
+        --text-muted: #5c5345;
+        --text-dim: #7f7565;
+        --border: rgba(145, 103, 35, 0.28);
+        --border-subtle: rgba(34, 29, 22, 0.12);
+        --gold: #9a691b;
+        --gold-bright: #7d4d04;
+        --gold-soft: rgba(154, 105, 27, 0.12);
+        --jade: #147a60;
+        --jade-soft: rgba(20, 122, 96, 0.11);
+        --cinnabar: #c53b25;
+        --cinnabar-soft: rgba(197, 59, 37, 0.11);
+        --violet: #6d3ab0;
+        --violet-soft: rgba(109, 58, 176, 0.11);
+        --sky: #166f87;
+        --sky-soft: rgba(22, 111, 135, 0.11);
+        --amber-soft: rgba(189, 121, 12, 0.12);
+        color-scheme: light;
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      html {
+        scroll-behavior: smooth;
+      }
+
+      @media (prefers-reduced-motion: reduce) {
+        html {
+          scroll-behavior: auto;
+        }
+        *,
+        *::before,
+        *::after {
+          transition-duration: 0.01ms !important;
+          animation-duration: 0.01ms !important;
+        }
+      }
+
+      body {
+        margin: 0;
+        background: var(--bg);
+        color: var(--text);
+        font-family: var(--font-sans);
+        font-size: 15px;
+        line-height: 1.68;
+        -webkit-font-smoothing: antialiased;
+      }
+
+      a {
+        color: var(--sky);
+        text-decoration: none;
+      }
+      a:hover {
+        text-decoration: underline;
+      }
+
+      :focus-visible {
+        outline: 2px solid var(--gold-bright);
+        outline-offset: 2px;
+      }
+
+      ::-webkit-scrollbar {
+        width: 8px;
+        height: 8px;
+      }
+      ::-webkit-scrollbar-track {
+        background: var(--bg);
+      }
+      ::-webkit-scrollbar-thumb {
+        background: var(--border);
+        border-radius: 999px;
+      }
+
+      /* Layout Shell */
+      .app-shell {
+        display: grid;
+        grid-template-columns: var(--sidebar-w) minmax(0, 1fr);
+        min-height: 100dvh;
+      }
+
+      .sidebar {
+        position: sticky;
+        top: 0;
+        height: 100dvh;
+        display: flex;
+        flex-direction: column;
+        background: var(--bg-elevated);
+        border-right: 1px solid var(--border);
+        z-index: 50;
+      }
+
+      .sidebar-header {
+        padding: 16px 16px 14px;
+        border-bottom: 1px solid var(--border-subtle);
+      }
+
+      .brand-row {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+      }
+
+      .brand-emblem {
+        width: 38px;
+        height: 38px;
+        border-radius: 9px;
+        border: 1px solid var(--border);
+        background: #13151c;
+        display: grid;
+        place-items: center;
+        flex-shrink: 0;
+      }
+
+      .brand-title {
+        font-size: 15px;
+        font-weight: 700;
+        margin: 0;
+        line-height: 1.25;
+      }
+
+      .brand-meta {
+        margin-top: 2px;
+        font-size: 11px;
+        font-family: var(--font-mono);
+        color: var(--gold);
+      }
+
+      /* Progress Bar in Sidebar */
+      .progress-panel {
+        margin-top: 12px;
+        padding: 10px 11px;
+        border-radius: var(--radius-sm);
+        background: var(--bg-subtle);
+        border: 1px solid var(--border-subtle);
+      }
+
+      .progress-head {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        font-size: 12px;
+        color: var(--text-muted);
+        margin-bottom: 6px;
+      }
+
+      .progress-count {
+        font-family: var(--font-mono);
+        font-weight: 700;
+        color: var(--jade);
+      }
+
+      .progress-track {
+        width: 100%;
+        height: 7px;
+        border-radius: 999px;
+        background: rgba(128, 128, 128, 0.18);
+        overflow: hidden;
+      }
+
+      .progress-fill {
+        height: 100%;
+        width: 0%;
+        background: linear-gradient(90deg, var(--jade), var(--gold-bright));
+        border-radius: 999px;
+        transition: width 0.25s ease;
+      }
+
+      /* Search */
+      .search-wrap {
+        margin-top: 10px;
+        position: relative;
+      }
+
+      .search-input {
+        width: 100%;
+        padding: 8px 54px 8px 10px;
+        border-radius: var(--radius-sm);
+        border: 1px solid var(--border-subtle);
+        background: var(--bg-subtle);
+        color: var(--text);
+        font-size: 13px;
+        font-family: inherit;
+      }
+
+      .search-input::placeholder {
+        color: var(--text-dim);
+      }
+
+      .search-kbd {
+        position: absolute;
+        right: 8px;
+        top: 50%;
+        transform: translateY(-50%);
+        font-family: var(--font-mono);
+        font-size: 11px;
+        color: var(--text-dim);
+        padding: 1px 5px;
+        border: 1px solid var(--border-subtle);
+        border-radius: 4px;
+        pointer-events: none;
+      }
+
+      .search-clear {
+        position: absolute;
+        right: 32px;
+        top: 50%;
+        transform: translateY(-50%);
+        border: none;
+        background: transparent;
+        color: var(--text-muted);
+        cursor: pointer;
+        font-size: 14px;
+        padding: 2px 5px;
+        display: none;
+      }
+
+      .search-clear.visible {
+        display: inline-block;
+      }
+
+      .search-status {
+        margin-top: 6px;
+        font-size: 11px;
+        color: var(--text-muted);
+        min-height: 16px;
+      }
+
+      /* Nav */
+      .sidebar-nav {
+        flex: 1;
+        overflow-y: auto;
+        padding: 10px 10px 16px;
+      }
+
+      .nav-group-label {
+        font-size: 11px;
+        font-weight: 700;
+        color: var(--text-dim);
+        text-transform: uppercase;
+        letter-spacing: 0.06em;
+        padding: 10px 10px 4px;
+      }
+
+      .nav-link {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        padding: 7px 10px;
+        border-radius: var(--radius-sm);
+        color: var(--text-muted);
+        font-size: 13px;
+        border: 1px solid transparent;
+        margin-bottom: 2px;
+        transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+      }
+
+      .nav-link:hover {
+        text-decoration: none;
+        color: var(--text);
+        background: var(--bg-subtle);
+      }
+
+      .nav-link.active {
+        color: var(--gold-bright);
+        background: var(--gold-soft);
+        border-color: var(--border);
+        font-weight: 600;
+      }
+
+      .nav-pill {
+        font-family: var(--font-mono);
+        font-size: 11px;
+        padding: 1px 6px;
+        border-radius: 999px;
+        background: rgba(128, 128, 128, 0.15);
+        color: var(--text-muted);
+        flex-shrink: 0;
+      }
+
+      .nav-pill.done {
+        background: var(--jade-soft);
+        color: var(--jade);
+      }
+
+      /* Sidebar Footer */
+      .sidebar-footer {
+        padding: 10px 12px 12px;
+        border-top: 1px solid var(--border-subtle);
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 6px;
+      }
+
+      .tool-btn {
+        appearance: none;
+        border: 1px solid var(--border-subtle);
+        background: var(--bg-subtle);
+        color: var(--text);
+        border-radius: var(--radius-sm);
+        padding: 7px 8px;
+        font-size: 12px;
+        font-family: inherit;
+        cursor: pointer;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 5px;
+        transition: border-color 0.15s ease, background 0.15s ease;
+      }
+
+      .tool-btn:hover {
+        border-color: var(--border);
+        background: var(--gold-soft);
+      }
+
+      .tool-btn.danger:hover {
+        border-color: var(--cinnabar);
+        background: var(--cinnabar-soft);
+        color: var(--cinnabar);
+      }
+
+      .reset-confirm {
+        grid-column: 1 / -1;
+        display: none;
+        align-items: center;
+        justify-content: space-between;
+        gap: 6px;
+        padding: 6px 8px;
+        border-radius: var(--radius-sm);
+        background: var(--cinnabar-soft);
+        border: 1px solid rgba(255, 110, 84, 0.4);
+        font-size: 12px;
+      }
+
+      .reset-confirm.open {
+        display: flex;
+      }
+
+      .reset-confirm button {
+        border: none;
+        border-radius: 5px;
+        padding: 3px 8px;
+        font-size: 11px;
+        cursor: pointer;
+        font-family: inherit;
+      }
+
+      .btn-yes {
+        background: var(--cinnabar);
+        color: #fff;
+        font-weight: 600;
+      }
+
+      .btn-no {
+        background: var(--bg-elevated);
+        color: var(--text);
+      }
+
+      /* Mobile Header & Drawer */
+      .mobile-topbar {
+        display: none;
+        position: sticky;
+        top: 0;
+        z-index: 40;
+        background: var(--bg-elevated);
+        border-bottom: 1px solid var(--border);
+        padding: 10px 14px;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+      }
+
+      .menu-trigger {
+        border: 1px solid var(--border);
+        background: var(--bg-subtle);
+        color: var(--text);
+        border-radius: var(--radius-sm);
+        padding: 6px 10px;
+        font-size: 13px;
+        font-family: inherit;
+        cursor: pointer;
+      }
+
+      .drawer-backdrop {
+        display: none;
+        position: fixed;
+        inset: 0;
+        background: rgba(0, 0, 0, 0.58);
+        z-index: 45;
+      }
+
+      .drawer-backdrop.open {
+        display: block;
+      }
+
+      /* Main Content */
+      .main-content {
+        padding: 28px 32px 72px;
+        max-width: 1020px;
+        width: 100%;
+        margin: 0 auto;
+      }
+
+      .hero-card {
+        background: radial-gradient(circle at top right, rgba(223, 184, 108, 0.14), transparent 55%),
+          radial-gradient(circle at bottom left, rgba(89, 210, 176, 0.08), transparent 50%),
+          var(--bg-elevated);
+        border: 1px solid var(--border);
+        border-radius: 18px;
+        padding: 28px 28px 24px;
+        margin-bottom: 24px;
+      }
+
+      .eyebrow {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        font-size: 12px;
+        font-weight: 600;
+        color: var(--gold-bright);
+        background: var(--gold-soft);
+        border: 1px solid var(--border);
+        padding: 3px 10px;
+        border-radius: 999px;
+        margin-bottom: 10px;
+      }
+
+      h1 {
+        margin: 0 0 10px;
+        font-size: clamp(22px, 3vw, 30px);
+        line-height: 1.25;
+        letter-spacing: 0.01em;
+      }
+
+      .lead {
+        margin: 0;
+        color: var(--text-muted);
+        font-size: 15px;
+      }
+
+      .metrics-grid {
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 12px;
+        margin-top: 20px;
+      }
+
+      .metric-card {
+        background: var(--bg-subtle);
+        border: 1px solid var(--border-subtle);
+        border-radius: 12px;
+        padding: 13px 14px;
+      }
+
+      .metric-label {
+        font-size: 12px;
+        color: var(--text-muted);
+      }
+
+      .metric-value {
+        font-size: 20px;
+        font-weight: 700;
+        font-family: var(--font-mono);
+        margin: 4px 0 3px;
+        color: var(--gold-bright);
+      }
+
+      .metric-value.jade {
+        color: var(--jade);
+      }
+      .metric-value.sky {
+        color: var(--sky);
+      }
+
+      .metric-sub {
+        font-size: 12px;
+        color: var(--text-dim);
+        line-height: 1.45;
+      }
+
+      /* Section Blocks */
+      .section-block {
+        margin-top: 32px;
+        scroll-margin-top: 20px;
+      }
+
+      .section-header {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        margin-bottom: 14px;
+        padding-bottom: 10px;
+        border-bottom: 1px solid var(--border-subtle);
+      }
+
+      .section-title-wrap {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        flex-wrap: wrap;
+      }
+
+      .phase-tag {
+        font-family: var(--font-mono);
+        font-size: 12px;
+        font-weight: 700;
+        padding: 3px 9px;
+        border-radius: 6px;
+        background: var(--gold-soft);
+        color: var(--gold-bright);
+        border: 1px solid var(--border);
+      }
+
+      .phase-tag.jade {
+        background: var(--jade-soft);
+        color: var(--jade);
+        border-color: rgba(89, 210, 176, 0.35);
+      }
+
+      .phase-tag.sky {
+        background: var(--sky-soft);
+        color: var(--sky);
+        border-color: rgba(104, 213, 232, 0.35);
+      }
+
+      .phase-tag.violet {
+        background: var(--violet-soft);
+        color: var(--violet);
+        border-color: rgba(194, 139, 255, 0.35);
+      }
+
+      h2 {
+        margin: 0;
+        font-size: 20px;
+        line-height: 1.3;
+      }
+
+      h3 {
+        margin: 0 0 10px;
+        font-size: 16px;
+        line-height: 1.35;
+      }
+
+      .time-badge {
+        font-size: 12px;
+        color: var(--text-muted);
+        background: var(--bg-elevated);
+        border: 1px solid var(--border-subtle);
+        padding: 3px 10px;
+        border-radius: 999px;
+      }
+
+      /* Plain Language Callout */
+      .plain-callout {
+        background: linear-gradient(90deg, var(--jade-soft), rgba(89, 210, 176, 0.03));
+        border: 1px solid rgba(89, 210, 176, 0.32);
+        border-left: 4px solid var(--jade);
+        border-radius: 10px;
+        padding: 12px 15px;
+        margin-bottom: 16px;
+        font-size: 14.5px;
+      }
+
+      .plain-callout strong {
+        color: var(--jade);
+      }
+
+      .warn-callout {
+        background: linear-gradient(90deg, var(--cinnabar-soft), rgba(255, 110, 84, 0.03));
+        border: 1px solid rgba(255, 110, 84, 0.34);
+        border-left: 4px solid var(--cinnabar);
+        border-radius: 10px;
+        padding: 12px 15px;
+        margin: 14px 0;
+        font-size: 14px;
+      }
+
+      .warn-callout strong {
+        color: var(--cinnabar);
+      }
+
+      .tip-callout {
+        background: linear-gradient(90deg, var(--gold-soft), rgba(223, 184, 108, 0.03));
+        border: 1px solid var(--border);
+        border-left: 4px solid var(--gold-bright);
+        border-radius: 10px;
+        padding: 12px 15px;
+        margin: 14px 0;
+        font-size: 14px;
+      }
+
+      .tip-callout strong {
+        color: var(--gold-bright);
+      }
+
+      /* Cards & Grids */
+      .card {
+        background: var(--bg-elevated);
+        border: 1px solid var(--border-subtle);
+        border-radius: var(--radius-card);
+        padding: 18px 20px;
+        margin-bottom: 14px;
+      }
+
+      .grid-2 {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 14px;
+      }
+
+      .grid-3 {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 12px;
+      }
+
+      .grid-4 {
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 12px;
+      }
+
+      /* Badges */
+      .badge {
+        display: inline-block;
+        font-size: 11.5px;
+        font-weight: 600;
+        padding: 2px 8px;
+        border-radius: 999px;
+        vertical-align: middle;
+      }
+
+      .badge-done {
+        background: var(--jade-soft);
+        color: var(--jade);
+      }
+      .badge-todo {
+        background: var(--gold-soft);
+        color: var(--gold-bright);
+      }
+      .badge-danger {
+        background: var(--cinnabar-soft);
+        color: var(--cinnabar);
+      }
+      .badge-info {
+        background: var(--sky-soft);
+        color: var(--sky);
+      }
+      .badge-violet {
+        background: var(--violet-soft);
+        color: var(--violet);
+      }
+
+      /* Tables */
+      .table-wrap {
+        overflow-x: auto;
+        border: 1px solid var(--border-subtle);
+        border-radius: 12px;
+        background: var(--bg-elevated);
+        margin-bottom: 14px;
+      }
+
+      table {
+        width: 100%;
+        border-collapse: collapse;
+        font-size: 13.5px;
+      }
+
+      th,
+      td {
+        padding: 10px 12px;
+        text-align: left;
+        border-bottom: 1px solid var(--border-subtle);
+        vertical-align: top;
+      }
+
+      th {
+        background: var(--bg-subtle);
+        color: var(--gold-bright);
+        font-weight: 700;
+        white-space: nowrap;
+      }
+
+      tr:last-child td {
+        border-bottom: none;
+      }
+
+      /* Route Tabs */
+      .tab-bar {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        margin-bottom: 12px;
+      }
+
+      .tab-btn {
+        border: 1px solid var(--border-subtle);
+        background: var(--bg-subtle);
+        color: var(--text-muted);
+        border-radius: 999px;
+        padding: 6px 14px;
+        font-size: 13px;
+        font-family: inherit;
+        cursor: pointer;
+        transition: all 0.15s ease;
+      }
+
+      .tab-btn.active {
+        background: var(--gold-soft);
+        color: var(--gold-bright);
+        border-color: var(--border);
+        font-weight: 700;
+      }
+
+      .route-panel {
+        display: none;
+      }
+
+      .route-panel.active {
+        display: block;
+      }
+
+      /* Checklist */
+      .checklist-box {
+        background: var(--bg-elevated);
+        border: 1px solid var(--border);
+        border-radius: var(--radius-card);
+        padding: 14px 18px;
+        margin-top: 14px;
+      }
+
+      .checklist-title {
+        font-size: 14px;
+        font-weight: 700;
+        color: var(--gold-bright);
+        margin: 0 0 10px;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+      }
+
+      .task-list {
+        list-style: none;
+        margin: 0;
+        padding: 0;
+        display: grid;
+        gap: 8px;
+      }
+
+      .task-item {
+        display: flex;
+        align-items: flex-start;
+        gap: 10px;
+        padding: 9px 11px;
+        border-radius: 9px;
+        background: var(--bg-subtle);
+        border: 1px solid var(--border-subtle);
+        cursor: pointer;
+        transition: border-color 0.15s ease, opacity 0.15s ease;
+      }
+
+      .task-item:hover {
+        border-color: var(--border);
+      }
+
+      .task-item input[type='checkbox'] {
+        width: 17px;
+        height: 17px;
+        margin-top: 2px;
+        accent-color: var(--jade);
+        flex-shrink: 0;
+        cursor: pointer;
+      }
+
+      .task-text {
+        flex: 1;
+        font-size: 13.8px;
+      }
+
+      .task-item.completed .task-text {
+        text-decoration: line-through;
+        color: var(--text-dim);
+      }
+
+      .task-sub {
+        display: block;
+        font-size: 12px;
+        color: var(--text-muted);
+        margin-top: 2px;
+        text-decoration: none !important;
+      }
+
+      /* Code & Copy */
+      .code-block {
+        background: var(--bg-code);
+        border: 1px solid var(--border-subtle);
+        border-radius: 10px;
+        padding: 12px 14px;
+        font-family: var(--font-mono);
+        font-size: 12.8px;
+        color: #e8e1d0;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        margin-bottom: 8px;
+        overflow-x: auto;
+      }
+
+      .code-block code {
+        white-space: pre;
+      }
+
+      .copy-btn {
+        border: 1px solid rgba(255, 255, 255, 0.18);
+        background: rgba(255, 255, 255, 0.08);
+        color: #f4ebd8;
+        border-radius: 6px;
+        padding: 4px 10px;
+        font-size: 12px;
+        font-family: var(--font-sans);
+        cursor: pointer;
+        flex-shrink: 0;
+      }
+
+      .copy-btn:hover {
+        background: var(--gold-soft);
+        border-color: var(--gold);
+      }
+
+      code.inline {
+        font-family: var(--font-mono);
+        font-size: 12.5px;
+        background: var(--bg-subtle);
+        border: 1px solid var(--border-subtle);
+        padding: 1px 6px;
+        border-radius: 5px;
+        color: var(--gold-bright);
+      }
+
+      /* Details Accordion */
+      details.accordion {
+        background: var(--bg-elevated);
+        border: 1px solid var(--border-subtle);
+        border-radius: 12px;
+        margin-bottom: 10px;
+        overflow: hidden;
+      }
+
+      details.accordion summary {
+        padding: 13px 16px;
+        font-weight: 700;
+        font-size: 14.5px;
+        cursor: pointer;
+        list-style: none;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        background: var(--bg-subtle);
+      }
+
+      details.accordion summary::-webkit-details-marker {
+        display: none;
+      }
+
+      details.accordion summary::after {
+        content: '展开 ＋';
+        font-size: 12px;
+        color: var(--gold);
+        font-weight: 600;
+      }
+
+      details.accordion[open] summary::after {
+        content: '收起 －';
+      }
+
+      .accordion-body {
+        padding: 14px 16px;
+        border-top: 1px solid var(--border-subtle);
+      }
+
+      /* SVG Diagrams */
+      .diagram-wrap {
+        background: var(--bg-elevated);
+        border: 1px solid var(--border-subtle);
+        border-radius: var(--radius-card);
+        padding: 16px;
+        overflow-x: auto;
+        margin-bottom: 14px;
+      }
+
+      .diagram-wrap svg {
+        display: block;
+        width: 100%;
+        min-width: 680px;
+        height: auto;
+      }
+
+      /* Glossary */
+      .term-card {
+        background: var(--bg-elevated);
+        border: 1px solid var(--border-subtle);
+        border-radius: 11px;
+        padding: 12px 14px;
+      }
+
+      .term-name {
+        font-weight: 700;
+        font-size: 14px;
+        color: var(--gold-bright);
+        margin-bottom: 4px;
+      }
+
+      .term-desc {
+        font-size: 13px;
+        color: var(--text-muted);
+        margin: 0;
+      }
+
+      /* Calculator */
+      .calc-grid {
+        display: grid;
+        grid-template-columns: 1.08fr 0.92fr;
+        gap: 16px;
+        align-items: start;
+      }
+
+      .calc-panel {
+        background: var(--bg-elevated);
+        border: 1px solid var(--border);
+        border-radius: var(--radius-card);
+        padding: 18px 20px;
+      }
+
+      .preset-row {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        margin-bottom: 14px;
+      }
+
+      .field-group {
+        margin-bottom: 13px;
+      }
+
+      .field-head {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 8px;
+        font-size: 13px;
+        margin-bottom: 5px;
+      }
+
+      .field-head label {
+        font-weight: 600;
+      }
+
+      .field-input-row {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+      }
+
+      .field-input-row input[type='range'] {
+        flex: 1;
+        accent-color: var(--gold-bright);
+        cursor: pointer;
+      }
+
+      .field-num {
+        width: 92px;
+        padding: 5px 8px;
+        border-radius: 6px;
+        border: 1px solid var(--border-subtle);
+        background: var(--bg-subtle);
+        color: var(--text);
+        font-family: var(--font-mono);
+        font-size: 13px;
+        text-align: right;
+      }
+
+      .field-select {
+        width: 100%;
+        padding: 7px 10px;
+        border-radius: 7px;
+        border: 1px solid var(--border-subtle);
+        background: var(--bg-subtle);
+        color: var(--text);
+        font-family: inherit;
+        font-size: 13px;
+      }
+
+      .calc-outputs {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 10px;
+        margin-bottom: 12px;
+      }
+
+      .out-card {
+        background: var(--bg-subtle);
+        border: 1px solid var(--border-subtle);
+        border-radius: 10px;
+        padding: 11px 12px;
+      }
+
+      .out-label {
+        font-size: 12px;
+        color: var(--text-muted);
+      }
+
+      .out-val {
+        font-size: 18px;
+        font-weight: 700;
+        font-family: var(--font-mono);
+        color: var(--gold-bright);
+        margin-top: 2px;
+      }
+
+      .out-val.jade {
+        color: var(--jade);
+      }
+      .out-val.sky {
+        color: var(--sky);
+      }
+
+      .verdict-banner {
+        border-radius: 10px;
+        padding: 12px 14px;
+        font-size: 13.5px;
+        margin-top: 10px;
+        border: 1px solid transparent;
+      }
+
+      .verdict-good {
+        background: var(--jade-soft);
+        border-color: rgba(89, 210, 176, 0.4);
+      }
+      .verdict-warn {
+        background: var(--amber-soft);
+        border-color: rgba(255, 196, 77, 0.45);
+      }
+      .verdict-bad {
+        background: var(--cinnabar-soft);
+        border-color: rgba(255, 110, 84, 0.45);
+      }
+
+      .mix-bar {
+        height: 10px;
+        border-radius: 999px;
+        overflow: hidden;
+        display: flex;
+        background: var(--bg-subtle);
+        margin: 10px 0 6px;
+      }
+
+      .mix-rv {
+        background: var(--gold-bright);
+      }
+      .mix-disp {
+        background: var(--sky);
+      }
+
+      /* Search Filter Dimming */
+      .search-hidden {
+        display: none !important;
+      }
+
+      .toast {
+        position: fixed;
+        right: 20px;
+        bottom: 20px;
+        background: var(--bg-elevated);
+        color: var(--gold-bright);
+        border: 1px solid var(--gold);
+        border-radius: 10px;
+        padding: 10px 14px;
+        font-size: 13px;
+        box-shadow: 0 10px 28px rgba(0, 0, 0, 0.35);
+        opacity: 0;
+        pointer-events: none;
+        transform: translateY(8px);
+        transition: opacity 0.2s ease, transform 0.2s ease;
+        z-index: 90;
+      }
+
+      .toast.show {
+        opacity: 1;
+        transform: translateY(0);
+      }
+
+      .muted {
+        color: var(--text-muted);
+      }
+      .small {
+        font-size: 12.8px;
+      }
+
+      @media (max-width: 960px) {
+        .app-shell {
+          grid-template-columns: 1fr;
+        }
+        .mobile-topbar {
+          display: flex;
+        }
+        .sidebar {
+          position: fixed;
+          left: 0;
+          top: 0;
+          width: min(86vw, 300px);
+          transform: translateX(-105%);
+          transition: transform 0.22s ease;
+        }
+        .sidebar.open {
+          transform: translateX(0);
+        }
+        .main-content {
+          padding: 18px 16px 56px;
+        }
+        .metrics-grid,
+        .grid-4 {
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+        .grid-3,
+        .grid-2,
+        .calc-grid {
+          grid-template-columns: 1fr;
+        }
+      }
+
+      @media (max-width: 520px) {
+        .metrics-grid,
+        .grid-4,
+        .calc-outputs {
+          grid-template-columns: 1fr;
+        }
+      }
+
+      @media print {
+        :root,
+        [data-theme='obsidian'] {
+          --bg: #ffffff;
+          --bg-elevated: #ffffff;
+          --bg-subtle: #f5f5f5;
+          --text: #111111;
+          --text-muted: #444444;
+          --text-dim: #666666;
+          --border: #cccccc;
+          --border-subtle: #dddddd;
+          --gold: #7a5410;
+          --gold-bright: #5e3f07;
+          --jade: #0d5e49;
+          --cinnabar: #a62b17;
+          --sky: #135a6e;
+          color-scheme: light;
+        }
+        .sidebar,
+        .mobile-topbar,
+        .drawer-backdrop,
+        .copy-btn,
+        .preset-row,
+        .toast {
+          display: none !important;
+        }
+        .app-shell {
+          display: block;
+        }
+        .main-content {
+          max-width: 100%;
+          padding: 0;
+        }
+        .card,
+        .hero-card,
+        .checklist-box,
+        .calc-panel {
+          break-inside: avoid;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="mobile-topbar">
+      <button type="button" class="menu-trigger" id="mobileMenuBtn" aria-label="打开目录菜单">☰ 路书目录</button>
+      <strong style="font-size: 14px">《灵阵破煞》IAA 变现与投流路书</strong>
+      <span class="nav-pill" id="mobileProgressPill">0/0</span>
+    </div>
+    <div class="drawer-backdrop" id="drawerBackdrop"></div>
+
+    <div class="app-shell">
+      <aside class="sidebar" id="sidebar" aria-label="路书目录导航">
+        <div class="sidebar-header">
+          <div class="brand-row">
+            <div class="brand-emblem" aria-hidden="true">
+              <svg width="26" height="26" viewBox="0 0 26 26" fill="none">
+                <circle cx="13" cy="13" r="10.5" stroke="#dfb86c" stroke-width="1.6" stroke-dasharray="3 2" />
+                <circle cx="13" cy="13" r="6" stroke="#59d2b0" stroke-width="1.5" />
+                <path d="M13 4.5L15.2 10.8L21.5 13L15.2 15.2L13 21.5L10.8 15.2L4.5 13L10.8 10.8Z" fill="#ffd463" opacity="0.88" />
+              </svg>
+            </div>
+            <div>
+              <h2 class="brand-title">《灵阵破煞》IAA 路书</h2>
+              <div class="brand-meta">WeChat Mini Game · Pure IAA</div>
+            </div>
+          </div>
+
+          <div class="progress-panel" aria-live="polite">
+            <div class="progress-head">
+              <span>实战打卡进度</span>
+              <span class="progress-count" id="overallProgressText">0 / 0 (0%)</span>
+            </div>
+            <div class="progress-track">
+              <div class="progress-fill" id="overallProgressBar"></div>
+            </div>
+          </div>
+
+          <div class="search-wrap">
+            <input
+              type="search"
+              id="searchInput"
+              class="search-input"
+              placeholder="搜关键词：软著 / 500UV / 广告金…"
+              aria-label="搜索路书内容"
+            />
+            <button type="button" class="search-clear" id="searchClear" aria-label="清空搜索">✕</button>
+            <span class="search-kbd">/</span>
+          </div>
+          <div class="search-status" id="searchStatus"></div>
+        </div>
+
+        <nav class="sidebar-nav" id="sidebarNav">
+          <div class="nav-group-label">总览与扫盲</div>
+          <a class="nav-link active" href="#overview" data-section="overview">
+            <span>0. 全链路总览 & 现状</span>
+          </a>
+          <a class="nav-link" href="#glossary" data-section="glossary">
+            <span>先分清：流量主 vs 广告主</span>
+          </a>
+
+          <div class="nav-group-label">上线与变现 7 步走</div>
+          <a class="nav-link" href="#phase-0" data-section="phase-0">
+            <span>阶段 0 · 定主体选路线</span>
+            <span class="nav-pill" data-phase-pill="p0">0/3</span>
+          </a>
+          <a class="nav-link" href="#phase-1" data-section="phase-1">
+            <span>阶段 1 · 资质与合规门槛</span>
+            <span class="nav-pill" data-phase-pill="p1">0/7</span>
+          </a>
+          <a class="nav-link" href="#copyright-guide" data-section="copyright-guide">
+            <span>↳ 软著自助申请材料包</span>
+            <span class="nav-pill" data-phase-pill="cr">0/5</span>
+          </a>
+          <a class="nav-link" href="#phase-2" data-section="phase-2">
+            <span>阶段 2 · 打包调试与提审</span>
+            <span class="nav-pill" data-phase-pill="p2">0/7</span>
+          </a>
+          <a class="nav-link" href="#phase-3" data-section="phase-3">
+            <span>阶段 3 · 破 500 UV 拿流量主</span>
+            <span class="nav-pill" data-phase-pill="p3">0/6</span>
+          </a>
+          <a class="nav-link" href="#phase-4" data-section="phase-4">
+            <span>阶段 4 · 接真广告与防封红线</span>
+            <span class="nav-pill" data-phase-pill="p4">0/6</span>
+          </a>
+          <a class="nav-link" href="#phase-5" data-section="phase-5">
+            <span>阶段 5 · 广告主开户与投流</span>
+            <span class="nav-pill" data-phase-pill="p5">0/6</span>
+          </a>
+          <a class="nav-link" href="#calculator" data-section="calculator">
+            <span>🧮 收益与买量 ROI 计算器</span>
+          </a>
+          <a class="nav-link" href="#phase-6" data-section="phase-6">
+            <span>阶段 6 · 创意评级与多端放大</span>
+            <span class="nav-pill" data-phase-pill="p6">0/3</span>
+          </a>
+          <a class="nav-link" href="#links" data-section="links">
+            <span>官方入口速查 & 政策说明</span>
+          </a>
+        </nav>
+
+        <div class="sidebar-footer">
+          <button type="button" class="tool-btn" id="themeToggleBtn">☀️ 切换亮色</button>
+          <button type="button" class="tool-btn" id="printBtn">🖨️ 导出 PDF</button>
+          <button type="button" class="tool-btn" id="exportBtn">📋 导出进度</button>
+          <button type="button" class="tool-btn danger" id="resetTriggerBtn">↺ 重置打勾</button>
+          <div class="reset-confirm" id="resetConfirmBox">
+            <span>清空所有打勾记录？</span>
+            <div>
+              <button type="button" class="btn-yes" id="resetYesBtn">确认</button>
+              <button type="button" class="btn-no" id="resetNoBtn">取消</button>
+            </div>
+          </div>
+        </div>
+      </aside>
+
+      <main class="main-content" id="mainContent">
+        <!-- HERO & OVERVIEW -->
+        <section class="hero-card section-block" id="overview" data-searchable>
+          <div class="eyebrow">《灵阵破煞》实战作战地图 · 基于当前代码库与 2026 微信生态规则</div>
+          <h1>从「代码写完了」到「广告收钱 + 投流放量」全流程路书</h1>
+          <p class="lead">
+            不讲虚话，直接把你接下来要办的证、要过的审、怎么在微信生态里拿到<strong>「流量主（收广告费）」</strong>和<strong>「广告主（花钱买量）」</strong>两个权益、怎么投流算 ROI、有哪些坑千万别踩，按先后顺序拆成可打勾的行动清单。
+          </p>
+
+          <div class="metrics-grid">
+            <div class="metric-card">
+              <div class="metric-label">当前微信合规包体</div>
+              <div class="metric-value jade">2.40 MB</div>
+              <div class="metric-sub">主代码 <code class="inline">game.js</code> 415.75 KB（上限 500 KB / 整包 4 MB），已达标</div>
+            </div>
+            <div class="metric-card">
+              <div class="metric-label">首审代码隐患清理</div>
+              <div class="metric-value jade">已就绪</div>
+              <div class="metric-sub">未配真实 ID 自动隐藏 4 个广告位；禁用 3 秒假广告；切后台严格停音</div>
+            </div>
+            <div class="metric-card">
+              <div class="metric-label">主体 &amp; 认证 &amp; 资质</div>
+              <div class="metric-value jade">已完成</div>
+              <div class="metric-sub">企业主体（复用公众号「珺石AI」免 300 元认证过审）+ 纯 IAA 资质已完成</div>
+            </div>
+            <div class="metric-card">
+              <div class="metric-label">当前真实卡点</div>
+              <div class="metric-value sky">等备案</div>
+              <div class="metric-sub">小游戏备案「主管部门审核中」；通过后方可发起小程序 ICP 备案</div>
+            </div>
+          </div>
+        </section>
+
+        <section class="section-block" data-searchable>
+          <div class="card" style="border-color: rgba(89, 210, 176, 0.4); background: linear-gradient(135deg, rgba(89, 210, 176, 0.08), var(--bg-elevated))">
+            <div style="display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; margin-bottom: 10px">
+              <h3 style="margin: 0; color: var(--jade)">📍 当前实时进度快照（截至 2026-12-06）</h3>
+              <span class="badge badge-done">企业公司主体 · 纯 IAA</span>
+            </div>
+            <div class="table-wrap" style="margin-bottom: 10px">
+              <table>
+                <tbody>
+                  <tr>
+                    <td><strong>主体 &amp; 微信认证</strong></td>
+                    <td><span class="badge badge-done">✅ 已通过</span></td>
+                    <td>企业公司主体，复用同主体公众号<strong>「珺石AI」</strong>快速认证通过（<strong>无需支付 300 元</strong>）。记得后续公众号年审到期要按时续审。</td>
+                  </tr>
+                  <tr>
+                    <td><strong>体验版代码包</strong></td>
+                    <td><span class="badge badge-done">✅ 已上传</span></td>
+                    <td>首审提交前，请再跑一次最新 <code class="inline">npm run build:wechat</code> 并刷新上传体验版（已剔除假广告倒计时隐患）。</td>
+                  </tr>
+                  <tr>
+                    <td><strong>1. 资质提交（纯 IAA）</strong></td>
+                    <td><span class="badge badge-done">✅ 已完成</span></td>
+                    <td>选「不同时申请支付」，纯 IAA 免版号资质已确认完成。</td>
+                  </tr>
+                  <tr>
+                    <td><strong>2. 小游戏备案</strong></td>
+                    <td><span class="badge badge-info">⏳ 主管部门审核中</span></td>
+                    <td>已过微信平台初审，正在主管部门审批中（官方预计约 <strong>10 个工作日</strong>）。</td>
+                  </tr>
+                  <tr>
+                    <td><strong>3. 小程序 ICP 备案</strong></td>
+                    <td><span class="badge badge-todo">🟡 等前置完成</span></td>
+                    <td><strong>已确认顺序规则：必须等「资质提交」和「小游戏备案」两项全部完成 + 认证通过后，才能点开「开始备案」</strong>（预计 3~10 个工作日，注意 24 小时短信核验）。</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+            <div class="warn-callout" style="margin: 0">
+              <strong>🚨 眼下“三不动”铁律：</strong>在「小程序备案」彻底完成前，<strong>千万不要修改游戏名称、不要点更新备案信息、不要迁移主体</strong>，否则正在审批的小游戏备案会直接作废重来！
+            </div>
+          </div>
+
+          <div class="plain-callout">
+            <strong>💬 一句话先定心：</strong>企业认证、纯 IAA 资质提交和体验版你都已经顺利过了！现在唯一要等的就是<strong>「小游戏备案通过 → 立刻点小程序 ICP 备案」</strong>；这 1~2 周空窗期正好顺手去版权中心官网免费排一个企业软著，并把最新无假广告隐患的合规包刷新到体验版。
+          </div>
+
+          <div class="diagram-wrap" aria-label="IAA 上线变现与投流全链路图">
+            <svg viewBox="0 0 920 220" role="img" aria-label="阶段 0 到阶段 6 的业务闭环流程图">
+              <defs>
+                <marker id="arrowGold" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                  <path d="M 0 1 L 10 5 L 0 9 z" fill="#dfb86c" />
+                </marker>
+                <marker id="arrowJade" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                  <path d="M 0 1 L 10 5 L 0 9 z" fill="#59d2b0" />
+                </marker>
+              </defs>
+
+              <!-- Done node -->
+              <rect x="10" y="24" width="112" height="72" rx="10" fill="rgba(89,210,176,0.14)" stroke="#59d2b0" stroke-width="1.6" />
+              <text x="66" y="48" text-anchor="middle" fill="#59d2b0" font-size="11.5" font-weight="700">✅ 代码已完成</text>
+              <text x="66" y="67" text-anchor="middle" fill="#f0e6cf" font-size="12" font-weight="700">核心玩法 + 合规包</text>
+              <text x="66" y="84" text-anchor="middle" fill="#aca596" font-size="10.5">2.40 MB · 4 广告位</text>
+
+              <line x1="122" y1="60" x2="146" y2="60" stroke="#dfb86c" stroke-width="1.8" marker-end="url(#arrowGold)" />
+
+              <!-- P0 -->
+              <rect x="150" y="24" width="108" height="72" rx="10" fill="#1a1e2c" stroke="#dfb86c" stroke-width="1.4" />
+              <text x="204" y="46" text-anchor="middle" fill="#ffd463" font-size="11" font-weight="700">阶段 0</text>
+              <text x="204" y="66" text-anchor="middle" fill="#f0e6cf" font-size="12" font-weight="700">定主体选路线</text>
+              <text x="204" y="84" text-anchor="middle" fill="#aca596" font-size="10.5">个人 vs 个体/公司</text>
+
+              <line x1="258" y1="60" x2="282" y2="60" stroke="#dfb86c" stroke-width="1.8" marker-end="url(#arrowGold)" />
+
+              <!-- P1 -->
+              <rect x="286" y="24" width="114" height="72" rx="10" fill="#1a1e2c" stroke="#dfb86c" stroke-width="1.4" />
+              <text x="343" y="46" text-anchor="middle" fill="#ffd463" font-size="11" font-weight="700">阶段 1</text>
+              <text x="343" y="66" text-anchor="middle" fill="#f0e6cf" font-size="12" font-weight="700">资质与双备案</text>
+              <text x="343" y="84" text-anchor="middle" fill="#aca596" font-size="10.5">双备案+资质/软著</text>
+
+              <line x1="400" y1="60" x2="424" y2="60" stroke="#dfb86c" stroke-width="1.8" marker-end="url(#arrowGold)" />
+
+              <!-- P2 -->
+              <rect x="428" y="24" width="110" height="72" rx="10" fill="#1a1e2c" stroke="#dfb86c" stroke-width="1.4" />
+              <text x="483" y="46" text-anchor="middle" fill="#ffd463" font-size="11" font-weight="700">阶段 2</text>
+              <text x="483" y="66" text-anchor="middle" fill="#f0e6cf" font-size="12" font-weight="700">真机测试提审</text>
+              <text x="483" y="84" text-anchor="middle" fill="#aca596" font-size="10.5">首审先隐假广告</text>
+
+              <line x1="538" y1="60" x2="562" y2="60" stroke="#dfb86c" stroke-width="1.8" marker-end="url(#arrowGold)" />
+
+              <!-- P3 -->
+              <rect x="566" y="24" width="114" height="72" rx="10" fill="#1a1e2c" stroke="#59d2b0" stroke-width="1.4" />
+              <text x="623" y="46" text-anchor="middle" fill="#59d2b0" font-size="11" font-weight="700">阶段 3</text>
+              <text x="623" y="66" text-anchor="middle" fill="#f0e6cf" font-size="12" font-weight="700">破 500 UV</text>
+              <text x="623" y="84" text-anchor="middle" fill="#aca596" font-size="10.5">开通流量主收钱</text>
+
+              <line x1="680" y1="60" x2="704" y2="60" stroke="#dfb86c" stroke-width="1.8" marker-end="url(#arrowGold)" />
+
+              <!-- P4 -->
+              <rect x="708" y="24" width="104" height="72" rx="10" fill="#1a1e2c" stroke="#59d2b0" stroke-width="1.4" />
+              <text x="760" y="46" text-anchor="middle" fill="#59d2b0" font-size="11" font-weight="700">阶段 4</text>
+              <text x="760" y="66" text-anchor="middle" fill="#f0e6cf" font-size="12" font-weight="700">接真 adUnitId</text>
+              <text x="760" y="84" text-anchor="middle" fill="#aca596" font-size="10.5">调留存与 ARPU</text>
+
+              <line x1="812" y1="60" x2="834" y2="60" stroke="#68d5e8" stroke-width="1.8" marker-end="url(#arrowGold)" />
+
+              <!-- P5 -->
+              <rect x="838" y="24" width="74" height="72" rx="10" fill="rgba(104,213,232,0.12)" stroke="#68d5e8" stroke-width="1.4" />
+              <text x="875" y="46" text-anchor="middle" fill="#68d5e8" font-size="11" font-weight="700">阶段 5</text>
+              <text x="875" y="66" text-anchor="middle" fill="#f0e6cf" font-size="11.5" font-weight="700">广告主</text>
+              <text x="875" y="84" text-anchor="middle" fill="#aca596" font-size="10">买量投流</text>
+
+              <!-- Feedback loop -->
+              <rect x="210" y="138" width="540" height="58" rx="12" fill="rgba(223,184,108,0.08)" stroke="rgba(223,184,108,0.45)" stroke-dasharray="5 3" />
+              <text x="480" y="161" text-anchor="middle" fill="#ffd463" font-size="13" font-weight="700">
+                💰 正向放大飞轮（阶段 5 → 阶段 6）
+              </text>
+              <text x="480" y="182" text-anchor="middle" fill="#f0e6cf" font-size="12">
+                腾讯广告投流拉新 → 新玩家看激励视频变现 → 微信返还 35%~40% 广告金 → 抵扣下波买量成本
+              </text>
+              <path d="M 875 96 L 875 167 L 756 167" fill="none" stroke="#59d2b0" stroke-width="1.7" marker-end="url(#arrowJade)" />
+              <path d="M 210 167 L 175 167 L 175 125 L 623 125 L 623 102" fill="none" stroke="#59d2b0" stroke-width="1.5" stroke-dasharray="4 3" marker-end="url(#arrowJade)" />
+            </svg>
+          </div>
+
+          <div class="tip-callout">
+            <strong>📌 你现在手头素材的小提醒：</strong>我看到你的仓库里已经有 <code class="inline">docs/for-permissions/</code>（放了不少截图）。提交给微信做软著/提审/备案截图时，<strong>一定要确认这些截图是用合规安全版（只有 4 个角色、没有「赌城 / kill -9 / 特有谱 / 马特拉」）截出来的</strong>，否则容易因为图文不一致被打回！
+          </div>
+        </section>
+
+        <!-- GLOSSARY -->
+        <section class="section-block" id="glossary" data-searchable>
+          <div class="section-header">
+            <div class="section-title-wrap">
+              <span class="phase-tag sky">先分清概念</span>
+              <h2>别搞混！微信里的「流量主」和「广告主」是两码事</h2>
+            </div>
+          </div>
+
+          <div class="plain-callout">
+            <strong>💬 大白话总结：</strong><strong>流量主 = 你是“房东”</strong>，在自己游戏里租墙面给别人贴广告，你<strong>收钱</strong>；<strong>广告主 = 你是“金主”</strong>，去朋友圈/视频号包广告位吆喝大家来玩你的游戏，你<strong>花钱</strong>。绝大多数个人/小团队都是先做「流量主」把自然流量变现跑通，确定能赚钱了再开通「广告主」去投流放大。
+          </div>
+
+          <div class="grid-2">
+            <div class="card" style="border-color: rgba(89, 210, 176, 0.35)">
+              <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px">
+                <h3 style="margin: 0; color: var(--jade)">💰 流量主（收钱方 · 变现端）</h3>
+                <span class="badge badge-done">优先拿</span>
+              </div>
+              <p class="small muted" style="margin-top: 0">
+                你在微信公众平台（<code class="inline">mp.weixin.qq.com</code>）申请。开通后拿到 <code class="inline">adUnitId</code> 填进游戏，玩家点复活、双倍灵石看广告，腾讯按曝光和点击给你分账。
+              </p>
+              <ul class="small" style="margin: 0; padding-left: 18px">
+                <li><strong>门槛：</strong>小游戏累计独立访客 <strong>UV &gt; 500</strong>（无刷粉、无严重违规）</li>
+                <li><strong>分成：</strong>普通小游戏 <strong>50%</strong>；拿了“创意小游戏”标识可达 <strong>70%</strong>（日流水 200 万内）</li>
+                <li><strong>适合时机：</strong>刚上线凑够 500 多个真实玩家就立刻开</li>
+              </ul>
+            </div>
+
+            <div class="card" style="border-color: rgba(104, 213, 232, 0.35)">
+              <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px">
+                <h3 style="margin: 0; color: var(--sky)">📣 广告主（花钱方 · 买量端）</h3>
+                <span class="badge badge-info">留存达标后再开</span>
+              </div>
+              <p class="small muted" style="margin-top: 0">
+                你在腾讯广告平台（<code class="inline">e.qq.com</code>，也可找官方代理商）开户充值。上传录屏素材到朋友圈、视频号、别的小游戏里展示，把玩家买进《灵阵破煞》。
+              </p>
+              <ul class="small" style="margin: 0; padding-left: 18px">
+                <li><strong>门槛：</strong>企业/个体户资质更容易开户投全版位；<strong>个人主体</strong>权限窄、无发票、极难跑正 ROI</li>
+                <li><strong>核心玩法：</strong>用“买来的玩家看的广告费 + 官方广告金返还”盖过买量成本</li>
+                <li><strong>适合时机：</strong>自然量次日留存 ≥ 25%、人均日看激励 ≥ 3 次后再小额测试</li>
+              </ul>
+            </div>
+          </div>
+
+          <h3 style="margin-top: 16px">📖 IAA 术语口袋词典（1 分钟看懂行话）</h3>
+          <div class="grid-4">
+            <div class="term-card">
+              <div class="term-name">IAA / IAP / 混变</div>
+              <p class="term-desc"><strong>IAA</strong>=纯看广告免费玩（免版号）；<strong>IAP</strong>=玩家充值买道具（必须有版号）；<strong>混变</strong>=既充值又看广告。</p>
+            </div>
+            <div class="term-card">
+              <div class="term-name">UV vs DAU</div>
+              <p class="term-desc"><strong>UV</strong>=累计来过多少个不重复的人（开流量主要看累计 UV）；<strong>DAU</strong>=每天有多少人打开玩。</p>
+            </div>
+            <div class="term-card">
+              <div class="term-name">次留 D1 / 七留 D7</div>
+              <p class="term-desc">今天新来 100 个人，明天还有多少人回来玩就是<strong>次留</strong>（IAA 投流及格线一般看 25%~30%+）。</p>
+            </div>
+            <div class="term-card">
+              <div class="term-name">eCPM（千次曝光收入）</div>
+              <p class="term-desc">每放 1000 次广告一共产生多少流水。小游戏激励视频常见 20~60 元，格子/横幅通常 4~15 元。</p>
+            </div>
+            <div class="term-card">
+              <div class="term-name">ARPDAU</div>
+              <p class="term-desc">每个活跃玩家平均每天给你带来多少广告收益。比如 1000 人一天总分成 80 元，ARPDAU 就是 0.08 元。</p>
+            </div>
+            <div class="term-card">
+              <div class="term-name">LTV（生命周期价值）</div>
+              <p class="term-desc">一个新玩家从进游戏到彻底流失，一共能贡献多少广告钱。投流能不能赚，就看 <strong>LTV 能不能大于 CPA</strong>。</p>
+            </div>
+            <div class="term-card">
+              <div class="term-name">CPA（买量单价）</div>
+              <p class="term-desc">花广告费拉来 1 个新玩家进游戏的平均成本（比如花 500 元带来 200 个新注册，CPA = 2.5 元）。</p>
+            </div>
+            <div class="term-card">
+              <div class="term-name">ROI / 账面 ROI / 广告金</div>
+              <p class="term-desc"><strong>ROI</strong>=收回来的钱 ÷ 花出去的钱（&gt;100% 才回本）。微信会按规则返 35%~40%<strong>广告金</strong>抵扣下次买量，所以还要算<strong>账面 ROI</strong>。</p>
+            </div>
+          </div>
+        </section>
+
+        <!-- PHASE 0 -->
+        <section class="section-block" id="phase-0" data-searchable>
+          <div class="section-header">
+            <div class="section-title-wrap">
+              <span class="phase-tag">阶段 0</span>
+              <h2>选主体：个人直接上，还是注册个体户/公司？</h2>
+            </div>
+            <span class="time-badge">⏱ 第 1 天决定（极关键）</span>
+          </div>
+
+          <div class="plain-callout">
+            <strong>💬 大白话总结：</strong>如果你只想<strong>零成本上线、赚点自然流量的零花钱</strong>，选<strong>个人主体</strong>最省事；但只要你<strong>明确打算花钱投流买量、吃广告金返现</strong>，建议花小几百块注册一个<strong>个体工商户或公司</strong>——因为个人主体小游戏后期<strong>不能直接改成企业主体</strong>！
+          </div>
+
+          <div class="tab-bar" role="tablist" aria-label="主体路线选择">
+            <button type="button" class="tab-btn active" data-route-tab="personal">👤 路线 A：个人主体（轻量化试水）</button>
+            <button type="button" class="tab-btn" data-route-tab="sole">🏪 路线 B：个体工商户（低成本兼顾投流）</button>
+            <button type="button" class="tab-btn" data-route-tab="company">🏢 路线 C：有限责任公司（正规买量/矩阵）</button>
+          </div>
+
+          <div class="card route-panel active" data-route-panel="personal">
+            <h3>👤 路线 A：个人主体（适合先验证产品、不想折腾工商税务）</h3>
+            <ul class="small" style="margin: 0; padding-left: 18px">
+              <li><strong>优点：</strong>微信认证 <strong>0 元</strong>；无需营业执照和银行对公账户；纯 IAA 休闲类免版号可正常上架、可正常开通流量主分 50% 广告费。</li>
+              <li><strong>缺点：</strong>① 提现时由微信代扣劳务个税（约 <strong>20%</strong> 档位）；② 腾讯广告个人开户流量版位受限多、走私卡无发票，<strong>不适合大额花钱买量</strong>；③ <strong>不可逆锁死：</strong>小游戏上架后无法直接主体变更为公司。</li>
+            </ul>
+          </div>
+
+          <div class="card route-panel" data-route-panel="sole">
+            <h3>🏪 路线 B：个体工商户（适合独立开发者想试水小额投流）</h3>
+            <ul class="small" style="margin: 0; padding-left: 18px">
+              <li><strong>优点：</strong>注册与注销成本比公司低；微信认证费 300 元/年；可在腾讯广告开商业投放账户（支持法人银行卡验证与官方返还广告金）；小规模纳税人税负通常远低于个人 20% 代扣。</li>
+              <li><strong>缺点：</strong>需要真实经营地址/挂靠注册并按期做零申报/报税；后期如果要拿融资或多人股权合作不如有限公司规范。</li>
+            </ul>
+          </div>
+
+          <div class="card route-panel" data-route-panel="company">
+            <h3>🏢 路线 C：有限责任公司（适合长线做小游戏矩阵、全量买量）</h3>
+            <ul class="small" style="margin: 0; padding-left: 18px">
+              <li><strong>优点：</strong>腾讯广告全部版位、深度转化回传、代理商返点与<strong>IAA 广告金转出</strong>链路最顺畅；对公打款开具增值税发票合规；同公司多款小游戏可共享矩阵老带新加速开流量主。</li>
+              <li><strong>缺点：</strong>每年有对公银行账户年费与代理记账成本（通常 1500~3000 元/年），微信年审 300 元/年。</li>
+            </ul>
+          </div>
+
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>对比项</th>
+                  <th>个人主体</th>
+                  <th>个体工商户</th>
+                  <th>有限责任公司</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td><strong>纯 IAA 免版号</strong></td>
+                  <td>✅ 可以（限轻休闲无内购）</td>
+                  <td>✅ 可以（限轻休闲无内购）</td>
+                  <td>✅ 可以（未来办下版号还能转混变）</td>
+                </tr>
+                <tr>
+                  <td><strong>微信账号认证费</strong></td>
+                  <td><span class="badge badge-done">免费</span></td>
+                  <td>300 元 / 年</td>
+                  <td>300 元 / 年</td>
+                </tr>
+                <tr>
+                  <td><strong>软著（纯 IAA）</strong></td>
+                  <td>⚠️ 条件触发（纯中文无 IP 可先用自我声明；建议免费补办）</td>
+                  <td>⚠️ 条件触发（准备买量投流强烈建议办齐）</td>
+                  <td>⚠️ 条件触发（投流 / 创意评级 / 防抄袭标配）</td>
+                </tr>
+                <tr>
+                  <td><strong>广告分成税负参考</strong></td>
+                  <td>平台代扣劳务个税（约 <strong>20%</strong>）</td>
+                  <td>按个体经营申报（税负较低）</td>
+                  <td>对公收款自行开票申报（通常 0%~6% 视政策）</td>
+                </tr>
+                <tr>
+                  <td><strong>腾讯广告买量 / 广告金</strong></td>
+                  <td>⚠️ 权限受限、难开票、不建议重买量</td>
+                  <td>✅ 支持开户、可承接广告金转出</td>
+                  <td>✅ 全权限支持、对接代理商返点顺畅</td>
+                </tr>
+                <tr>
+                  <td><strong>后期改主体难度</strong></td>
+                  <td colspan="3"><span class="badge badge-danger">重要</span> 个人主体游戏通常无法直接变更为企业；建议决定好再注册 AppID！</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+          <div class="warn-callout">
+            <strong>⚠️ 四证主体一致铁律：</strong>不管选个人还是企业，<strong>① 微信小游戏 AppID 主体、② 软著著作权人（如已办理/后续补办）、③ 腾讯广告开户主体、④ 银行收款账户</strong>，这 4 个名字必须一模一样！不然提现、开户、转广告金都会卡死。
+          </div>
+
+          <div class="checklist-box">
+            <div class="checklist-title">
+              <span>☑️ 阶段 0 行动清单</span>
+              <span class="small muted">勾选自动保存</span>
+            </div>
+            <ul class="task-list">
+              <li>
+                <label class="task-item">
+                  <input type="checkbox" data-task-id="p0-1" data-phase="p0" />
+                  <span class="task-text">确定本次发行的主体路线（只靠自然量试水选「个人」，打算买量投流选「个体户/公司」）</span>
+                </label>
+              </li>
+              <li>
+                <label class="task-item">
+                  <input type="checkbox" data-task-id="p0-2" data-phase="p0" />
+                  <span class="task-text">核对四端主体名称完全一致（公众平台账号、软著著作权人、广告账户、收款卡/对公户）</span>
+                </label>
+              </li>
+              <li>
+                <label class="task-item">
+                  <input type="checkbox" data-task-id="p0-3" data-phase="p0" />
+                  <span class="task-text">登录 <code class="inline">mp.weixin.qq.com</code> 注册小游戏账号并完成微信认证，拿到正式 <code class="inline">AppID</code></span>
+                </label>
+              </li>
+            </ul>
+          </div>
+        </section>
+
+        <!-- PHASE 1 -->
+        <section class="section-block" id="phase-1" data-searchable>
+          <div class="section-header">
+            <div class="section-title-wrap">
+              <span class="phase-tag">阶段 1</span>
+              <h2>办齐上线资质 &amp; 摸清微信合规门槛</h2>
+            </div>
+            <span class="time-badge">⏱ 第 1 ~ 4 周（最先启动，别等代码完再办）</span>
+          </div>
+
+          <div class="plain-callout">
+            <strong>💬 大白话总结：</strong>开通「流量主」这一步<strong>本身不单独查软著</strong>；前置「小游戏上架」对纯 IAA 属于<strong>条件触发制</strong>：《灵阵破煞》是纯中文原创名、无内购、无第三方 IP/公众人物、非棋牌，在 MP 后台通常可先凭<strong>《游戏自审自查报告》+《著作权自我声明》</strong>提交（具体以 MP 后台 <code class="inline">设置 → 游戏设置 → 资质管理</code> 实时必填项为准）。同时建议去中国版权保护中心官网 <strong>0 元免费</strong> 排一个官方软著，为后续投流、申创意小游戏和防抄袭铺路！
+          </div>
+
+          <div class="card">
+            <h3>🔍 什么时候免交软著 vs 什么时候必须交软著？</h3>
+            <div class="table-wrap" style="margin-bottom: 10px">
+              <table>
+                <thead>
+                  <tr>
+                    <th>你的小游戏情况</th>
+                    <th>是否必须先交软著</th>
+                    <th>需要提交什么 / 实操说明</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td><strong>纯中文原创 + 纯 IAA 无内购</strong><br />（无英文/“软件”字样、无第三方 IP/品牌/名人、非棋牌类）</td>
+                    <td><span class="badge badge-done">通常条件豁免</span></td>
+                    <td>按 MP 后台指引提交<strong>《游戏自审自查报告》（必填）</strong> + <strong>《著作权自我声明》/ 承诺函</strong> + 双备案即可尝试先上架（建议同时免费排队补官方软著）。</td>
+                  </tr>
+                  <tr>
+                    <td><strong>触发任一强制条件：</strong><br />① 名称含英文或“软件”字样；② 涉第三方 IP/品牌/公众人物；③ 棋牌等特殊类目；④ 开通内购（IAP）</td>
+                    <td><span class="badge badge-danger">强制必须</span></td>
+                    <td>必须上传<strong>《计算机软件著作权登记证书》</strong>（开内购还要额外有游戏版号）。</td>
+                  </tr>
+                  <tr>
+                    <td><strong>后期买量投流 / 申创意小游戏 / 维权防抄袭 / 抽查</strong></td>
+                    <td><span class="badge badge-todo">强烈建议备齐</span></td>
+                    <td>仅凭《自我声明》在买量开户、平台版权抽查或被同行抢注/抄袭时站不住脚；趁着上线冷启动期间免费拿证最稳妥。</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+            <p class="small muted" style="margin: 0">
+              💡 <strong>为什么网上搜出来说法打架？</strong> 一方面大量代办中介文章会把条件触发写死成“一律必须”，另一方面部分省局备案或类目复核时也会抽查版权证明——最权威的判断方式是直接看你 MP 后台【资质管理】选完「纯 IAA 不申请支付」后系统列出的实时必填清单。
+            </p>
+          </div>
+
+          <div class="card">
+            <h3>📜 纯 IAA 免版号资质清单（按办理顺序排列）</h3>
+            <div class="table-wrap" style="margin-bottom: 0">
+              <table>
+                <thead>
+                  <tr>
+                    <th>材料 / 流程</th>
+                    <th>作用与去哪办</th>
+                    <th>耗时 &amp; 费用参考</th>
+                    <th>最容易踩的坑</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td><strong>1. 软著（官方电子证，条件触发）</strong></td>
+                    <td>
+                      • <strong>官方直报（最推荐）：</strong>去<strong>中国版权保护中心官网</strong>（<code class="inline">ccopyright.com.cn</code>）自主填报，全程无纸化，审核后发<strong>官方电子版权证书</strong>（与纸质同等法律效力，微信认可度最高）。<br />
+                      • <strong>第三方电子版权：</strong>如易版权等第三方认证，抖音/快手/安卓商店普遍认可，但微信官方硬性核验时可能不直接替代官方软著。
+                    </td>
+                    <td>
+                      • 官方直报：<strong>0 元官费（全免费）</strong>，通常约 30 工作日出证；<br />
+                      • 第三方电子版权 / 加急代理：几百元，数天至十余工作日（购买前务必先核实微信当前通道是否认）。
+                    </td>
+                    <td><strong>名称必须一字不差！</strong>证书上的全称/简称必须跟微信小游戏后台填的「灵阵破煞」完全匹配，别夹杂英文，改名就要重办或变更。</td>
+                  </tr>
+                  <tr>
+                    <td><strong>2. 小游戏备案（内容前置备案）</strong><br /><span class="badge badge-info">当前：主管部门审核中</span></td>
+                    <td>在微信公众平台（MP 后台）填游戏简介、玩法截图、适龄提示、自查信息，由微信初审后报主管部门；<strong>与第 1 步「资质提交」可同时进行、无先后顺序</strong></td>
+                    <td>免费；预计约 10 个工作日（当前已进入主管部门审核）</td>
+                    <td>截图和文字介绍必须<strong>100% 来自微信合规版</strong>（4 角色、无被剔除的梗图与禁用词）；审批期间切勿改名或更新备案信息。</td>
+                  </tr>
+                  <tr>
+                    <td><strong>3. ICP / 小程序备案</strong><br /><span class="badge badge-todo">当前：等前置两项全部完成</span></td>
+                    <td>工信部要求所有上架小游戏都要备案；<strong>严格顺序限制：必须等「资质提交」+「小游戏备案」两项全部完成，且微信认证通过后，才能在 MP 后台发起</strong>（不可提前并行）</td>
+                    <td>免费；管局审核通常 3 ~ 10 个工作日</td>
+                    <td><strong>短信核验只有 24 小时！</strong>提交后工信部会发核验短信，务必在 24 小时内点链接填验证码，超时直接作废重来。</td>
+                  </tr>
+                  <tr>
+                    <td><strong>4. 辅助承诺函 / 资质文件</strong></td>
+                    <td>《游戏自审自查报告》、无内购纯广告变现声明、非棋牌非侵权承诺（MP 后台提审界面提供模板或上传入口）</td>
+                    <td>免费，按模板签署盖章/签名上传</td>
+                    <td>千万不要选错成需要版号的重度/棋牌类目；选<strong>「游戏 → 休闲游戏」</strong>下对应的动作/闯关/肉鸽二级类目。</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <h3 style="margin-top: 18px">🛡️ 微信小游戏 6 维合规门槛全景检查表</h3>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>合规维度</th>
+                  <th>平台卡什么？</th>
+                  <th>《灵阵破煞》当前状态与你还要人工核对的事项</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td><strong>① 角色与文本内容</strong></td>
+                  <td>严禁现实政要/政治口号、涉赌词汇、宗教敏感词、暴力血腥或低俗梗</td>
+                  <td>
+                    <span class="badge badge-done">代码已自动脱敏</span>
+                    编译开关已剔除 <code class="inline">teyoupu</code> / <code class="inline">matela</code> 及其 8 张图，并将 <code class="inline">赌城→金殿</code>、<code class="inline">万佛→蓬莱</code>、<code class="inline">实习牛马→实习极客</code>、<code class="inline">kill -9/404→进程清零/终端蓝屏</code>、<code class="inline">连杀→连破</code>、<code class="inline">鬼灯→幽灯</code>。<br />
+                    <span class="badge badge-todo">需人工核对</span> 小游戏头像（<code class="inline">wechat-avatar-144.png</code>）、分享图（<code class="inline">share-card.jpg</code>）、后台简介文案与提审截图。
+                  </td>
+                </tr>
+                <tr>
+                  <td><strong>② 玩法与纯 IAA 边界</strong></td>
+                  <td>无版号严禁任何形式付费充值、引导加微信/跳外链扫码买道具、类棋牌/抽盲盒涉赌</td>
+                  <td>
+                    <span class="badge badge-done">完全符合</span> 全游零支付接口、无外部充值引导；<code class="inline">發财君</code> 麻将牌浪属于动作清弹技能且已去除“赌城”文案，提审说明中强调“仙法符牌消除弹幕动作闯关”。
+                  </td>
+                </tr>
+                <tr>
+                  <td><strong>③ 广告体验规范</strong></td>
+                  <td>禁强弹战斗中断流插屏、禁透明按钮骗点击、禁文案误导（看了不给奖或未看完先给奖）</td>
+                  <td>
+                    <span class="badge badge-done">体验克制</span> 当前仅在选功法、复活、结算、护炉符提供自愿点击入口，看完才回调发奖。<br />
+                    <span class="badge badge-danger">首审特别注意</span> 还没拿到真实 <code class="inline">adUnitId</code> 前，首审包<strong>别让审核员点出 3 秒假模拟广告</strong>（详见阶段 2）。
+                  </td>
+                </tr>
+                <tr>
+                  <td><strong>④ 社交分享红线</strong></td>
+                  <td>严禁“分享到群才能复活 / 领灵石 / 解锁角色”等诱导分享行为</td>
+                  <td>
+                    <span class="badge badge-done">安全</span> 目前 <code class="inline">shareScore</code> 仅用于分享战绩炫耀，未与任何游戏奖励挂钩，保持即可。
+                  </td>
+                </tr>
+                <tr>
+                  <td><strong>⑤ 未成年人保护 &amp; 适龄</strong></td>
+                  <td>小游戏须遵循微信官方实名认证与防沉迷机制，并在界面/后台展示合规适龄提示（如 8+ / 12+）</td>
+                  <td>
+                    <span class="badge badge-todo">提审前确认</span> 微信小游戏宿主会自动托管大多数实名与防沉迷限制；需在 MP 后台按要求配置<strong>适龄提示</strong>，若提审类目要求画面展示适龄角标，记得在标题页补充。
+                  </td>
+                </tr>
+                <tr>
+                  <td><strong>⑥ 包体、性能与隐私</strong></td>
+                  <td>首包 &lt; 4 MB、代码包 &lt; 500 KB、无白屏卡死、胶囊安全区不遮挡、完整隐私协议</td>
+                  <td>
+                    <span class="badge badge-done">已达标</span> 当前合规包 <strong>2.40 MB</strong>、胶囊避让与切后台静音已适配；在 MP 后台补充「用户隐私保护指引」（声明仅用本地存档与好友榜云存储）。
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+          <div class="checklist-box">
+            <div class="checklist-title">
+              <span>☑️ 阶段 1 行动清单</span>
+              <span class="small muted">可与阶段 2 同步推进</span>
+            </div>
+            <ul class="task-list">
+              <li>
+                <label class="task-item">
+                  <input type="checkbox" data-task-id="p1-1" data-phase="p1" />
+                  <span class="task-text">登录 MP 后台【设置 → 游戏设置 → 资质管理】选「纯 IAA 不申请支付」，确认当前类目是否允许先用《著作权自我声明》+《游戏自审自查报告》上架（如触发强制软著再先等证）</span>
+                </label>
+              </li>
+              <li>
+                <label class="task-item">
+                  <input type="checkbox" data-task-id="p1-2" data-phase="p1" />
+                  <span class="task-text">将 <code class="inline">wechat-template/project.config.json</code> 中的 <code class="inline">touristappid</code> 改为正式 <code class="inline">AppID</code></span>
+                </label>
+              </li>
+              <li>
+                <label class="task-item">
+                  <input type="checkbox" data-task-id="p1-3" data-phase="p1" />
+                  <span class="task-text">在微信公众平台填写小程序/小游戏信息、类目（休闲动作/闯关）并上传合规头像与介绍图</span>
+                </label>
+              </li>
+              <li>
+                <label class="task-item">
+                  <input type="checkbox" data-task-id="p1-4" data-phase="p1" />
+                  <span class="task-text">提交「小游戏内容备案」并配置适龄提示与《游戏自审自查报告》</span>
+                </label>
+              </li>
+              <li>
+                <label class="task-item">
+                  <input type="checkbox" data-task-id="p1-5" data-phase="p1" />
+                  <span class="task-text">提交「ICP / 小程序备案」，并在收到工信部核验短信 24 小时内完成确认</span>
+                </label>
+              </li>
+              <li>
+                <label class="task-item">
+                  <input type="checkbox" data-task-id="p1-6" data-phase="p1" />
+                  <span class="task-text">在 MP 后台补全「用户隐私保护指引」（本地存档 + 微信好友排行数据声明）</span>
+                </label>
+              </li>
+              <li>
+                <label class="task-item">
+                  <input type="checkbox" data-task-id="p1-7" data-phase="p1" />
+                  <span class="task-text">核对 <code class="inline">docs/for-permissions/</code> 里的提审截图全部来自合规安全版（只有 4 个角色、无敏感词）</span>
+                </label>
+              </li>
+            </ul>
+          </div>
+        </section>
+
+        <!-- COPYRIGHT GUIDE -->
+        <section class="section-block" id="copyright-guide" data-searchable>
+          <div class="section-header">
+            <div class="section-title-wrap">
+              <span class="phase-tag">软著实操包</span>
+              <h2>中国版权保护中心（官方免费）软著申请材料清单</h2>
+            </div>
+            <span class="time-badge">💰 0 元官费 · 无纸化电子证书</span>
+          </div>
+
+          <div class="plain-callout">
+            <strong>💬 大白话总结：</strong>去中国版权保护中心官网（<code class="inline">ccopyright.com.cn</code>）自己申请软著<strong>一分钱官费都不用花，也不用寄快递</strong>，过审后直接下载官方电子证书！你只需准备 <strong>4 样东西</strong>：在线填申请表、身份证/营业执照扫描件、60 页源代码 PDF、以及一份 15~30 页的图文操作手册 PDF。
+          </div>
+
+          <div class="card">
+            <h3>📝 《灵阵破煞》申请表核心字段速填参考</h3>
+            <div class="grid-4">
+              <div class="metric-card">
+                <div class="metric-label">软件全称 / 简称</div>
+                <div class="metric-value" style="font-size: 16px">灵阵破煞游戏软件</div>
+                <div class="metric-sub">简称填「灵阵破煞」，须与微信小游戏名完全一致，别加英文</div>
+              </div>
+              <div class="metric-card">
+                <div class="metric-label">版本号</div>
+                <div class="metric-value" style="font-size: 16px">V1.0</div>
+                <div class="metric-sub">页眉里的版本号必须一字不差（如统一写 V1.0）</div>
+              </div>
+              <div class="metric-card">
+                <div class="metric-label">源程序量</div>
+                <div class="metric-value jade" style="font-size: 16px">约 27,550 行</div>
+                <div class="metric-sub">当前 <code class="inline">src/</code> 共 34 个 TS 文件（不含测试），按去空行导出结果填</div>
+              </div>
+              <div class="metric-card">
+                <div class="metric-label">开发语言 &amp; 环境</div>
+                <div class="metric-value sky" style="font-size: 16px">TypeScript</div>
+                <div class="metric-sub">运行环境填：微信小游戏（Canvas 2D / Web Audio）</div>
+              </div>
+            </div>
+          </div>
+
+          <div class="card">
+            <h3>📦 软著必备 4 样材料规格与避坑指南</h3>
+            <div class="table-wrap" style="margin-bottom: 0">
+              <table>
+                <thead>
+                  <tr>
+                    <th>材料名称</th>
+                    <th>具体格式与内容要求</th>
+                    <th>针对《灵阵破煞》的实操与防补正要点</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td><strong>1. 计算机软件著作权登记申请表</strong></td>
+                    <td>在官网填报系统在线填写后自动生成 PDF，下载打印后签字/盖章再扫描上传（按系统最新无纸化提示操作）</td>
+                    <td>• 开发方式选「独立开发」，发表状态按实际情况填（未公开发表或填写首次发表日期）。<br />• 个人主体手写签字；企业主体加盖公章。</td>
+                  </tr>
+                  <tr>
+                    <td><strong>2. 身份证明文件</strong></td>
+                    <td>清晰彩色扫描件或照片（JPG / PDF）</td>
+                    <td>• <strong>个人：</strong>本人身份证正反面。<br />• <strong>企业/个体户：</strong>最新营业执照副本复印件加盖公章。</td>
+                  </tr>
+                  <tr>
+                    <td><strong>3. 源代码（源程序鉴别材料 · PDF）</strong></td>
+                    <td>
+                      • <strong>页数：</strong>代码超过 3,000 行，只交<strong>前连续 30 页 + 后连续 30 页 = 共 60 页</strong>（不足 60 页的小项目全部提交，无需凑数）。<br />
+                      • <strong>排版：</strong><strong>每页 ≥ 50 行</strong>（9pt/小五号等宽字体，固定行距约 12pt，删掉大段空行与冗余注释）。<br />
+                      • <strong>页眉：</strong>每页左上角写「软件全称 + 版本号」，右上角标页码（<code class="inline">第 1 页 共 60 页</code>）。
+                    </td>
+                    <td>
+                      • <strong>首尾完整：</strong>第 1 页从入口/启动代码开始（如 <code class="inline">src/entries/wechat.ts</code>、<code class="inline">GameApp.ts</code>）；第 60 页必须在完整函数/类闭合 <code class="inline">}</code> 处结束，绝不能截断在半行代码里。<br />
+                      • <strong>⚠️ 专属避坑：</strong>导出代码前<strong>排除 <code class="inline">src/__tests__/</code> 测试目录</strong>，并避开包含被裁剪角色（<code class="inline">teyoupu</code>、<code class="inline">matela</code>、<code class="inline">MAGA</code>、<code class="inline">kill -9</code>）的代码段！
+                    </td>
+                  </tr>
+                  <tr>
+                    <td><strong>4. 软件说明书（用户操作手册 · PDF）</strong></td>
+                    <td>
+                      • <strong>页数：</strong>前、后各连续 30 页（最多 60 页）；不足 60 页则全部提交，小游戏实操写 <strong>15 ~ 30 页</strong>图文并茂即可。<br />
+                      • <strong>页眉：</strong>同样每页标「软件全称 + 版本号」及右上角页码。<br />
+                      • <strong>内容：</strong>游戏背景、运行环境、各界面高清截图 + 操作文字说明。
+                    </td>
+                    <td>
+                      • <strong>推荐章节：</strong>① 软件简介与环境 → ② 标题界面与破阵入门 → ③ 核心玩法（单指蓄力、天人合一连爆、消弹）→ ④ 功法三选一与羁绊 → ⑤ 五大灵境与 Boss 战 → ⑥ 渡劫化形 → ⑦ 炼器坊铁砧强化/奇变 → ⑧ 角色选择（仅截 4 名安全角色）→ ⑨ 好友榜/设置与图鉴。<br />
+                      • <strong>⚠️ 高频补正坑：</strong>截图中<strong>不能出现晚于“开发完成日期”的时间</strong>、真实手机号、第三方水印或非合规角色图。
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="card">
+            <h3>🪜 自助免费办理 5 步走（不用花钱找中介）</h3>
+            <ol class="small" style="margin: 0; padding-left: 18px">
+              <li><strong>注册实名（1~3 工作日）：</strong>登录 <code class="inline">https://www.ccopyright.com.cn</code> 注册账号，完成个人或企业实名认证。</li>
+              <li><strong>整理 PDF：</strong>用 Word / WPS 按上述页眉、行数规范排版，另存为《源代码.pdf》（60 页）与《用户操作手册.pdf》（15~30 页）。</li>
+              <li><strong>在线填报上传：</strong>进入「软件著作权登记（R11）」填表、上传身份证明及两份 PDF，确认信息无误后提交（0 元缴费）。</li>
+              <li><strong>关注补正通知：</strong>审核期约 30 个工作日；如果官方提示“页眉不一致 / 代码行数不足 50 行 / 截图日期问题”，按意见改完重传即可。</li>
+              <li><strong>下载电子证书：</strong>审查通过后，直接在用户中心下载<strong>官方电子版《计算机软件著作权登记证书》</strong>，效力与纸质版完全一致。</li>
+            </ol>
+          </div>
+
+          <div class="checklist-box">
+            <div class="checklist-title">
+              <span>☑️ 软著自助材料准备清单（并行办理不卡上架）</span>
+              <span class="small muted">每项可勾选保存</span>
+            </div>
+            <ul class="task-list">
+              <li>
+                <label class="task-item">
+                  <input type="checkbox" data-task-id="cr-1" data-phase="cr" />
+                  <span class="task-text">在 <code class="inline">ccopyright.com.cn</code> 注册账号并完成个人/企业实名认证（约 1~3 工作日）</span>
+                </label>
+              </li>
+              <li>
+                <label class="task-item">
+                  <input type="checkbox" data-task-id="cr-2" data-phase="cr" />
+                  <span class="task-text">准备好身份证明清晰扫描件（个人身份证正反面 / 企业营业执照副本盖公章）</span>
+                </label>
+              </li>
+              <li>
+                <label class="task-item">
+                  <input type="checkbox" data-task-id="cr-3" data-phase="cr" />
+                  <span class="task-text">导出 60 页源代码 PDF（前 30 + 后 30 页、每页 ≥50 行、含统一页眉页码、首尾完整、排除测试与敏感角色代码）</span>
+                </label>
+              </li>
+              <li>
+                <label class="task-item">
+                  <input type="checkbox" data-task-id="cr-4" data-phase="cr" />
+                  <span class="task-text">编写 15~30 页图文操作手册 PDF（使用合规版 4 角色截图、核对时间不晚于开发完成日、统一页眉页码）</span>
+                </label>
+              </li>
+              <li>
+                <label class="task-item">
+                  <input type="checkbox" data-task-id="cr-5" data-phase="cr" />
+                  <span class="task-text">在线提交免费登记申请并留意补正通知，过审后下载官方电子软著证书</span>
+                </label>
+              </li>
+            </ul>
+          </div>
+        </section>
+
+        <!-- PHASE 2 -->
+        <section class="section-block" id="phase-2" data-searchable>
+          <div class="section-header">
+            <div class="section-title-wrap">
+              <span class="phase-tag">阶段 2</span>
+              <h2>打包合规包、真机验收与提交审核</h2>
+            </div>
+            <span class="time-badge">⏱ 第 3 ~ 5 周</span>
+          </div>
+
+          <div class="plain-callout">
+            <strong>💬 大白话总结：</strong>在电脑上跑 4 条命令导出 <code class="inline">dist/wechat/</code> 合规包，用「微信开发者工具」打开后扫二维码在自己手机真机玩两把，确认不卡、不遮挡、没假广告弹窗穿帮，再点「上传 → 提交审核」。
+          </div>
+
+          <div class="card">
+            <h3>💻 1. 一键打微信合规包（Windows PowerShell 依次执行）</h3>
+            <p class="small muted" style="margin-top: 0">
+              默认就会开启 <code class="inline">__WECHAT_COMPLIANCE__ = true</code> 并自动安检。点右侧按钮可复制命令：
+            </p>
+            <div class="code-block">
+              <code>npm run typecheck; if ($LASTEXITCODE -eq 0) { npm test }</code>
+              <button type="button" class="copy-btn" data-copy="npm run typecheck; if ($LASTEXITCODE -eq 0) { npm test }">复制</button>
+            </div>
+            <div class="code-block">
+              <code>npm run build:wechat; if ($LASTEXITCODE -eq 0) { npm run smoke:wechat }</code>
+              <button type="button" class="copy-btn" data-copy="npm run build:wechat; if ($LASTEXITCODE -eq 0) { npm run smoke:wechat }">复制</button>
+            </div>
+            <div class="code-block">
+              <code>npm run dev -- --mode compliance</code>
+              <button type="button" class="copy-btn" data-copy="npm run dev -- --mode compliance">复制（电脑预览安全版）</button>
+            </div>
+            <div class="warn-callout" style="margin-bottom: 0">
+              <strong>🚫 严禁拿全量调试包提审：</strong><code class="inline">npm run build:wechat:full</code> 只是给你自己本地玩 6 个角色用的，<strong>千万别把这个目录上传提审！</strong>
+            </div>
+          </div>
+
+          <div class="plain-callout" style="margin-bottom: 14px">
+            <strong>✅ 首审假广告与切后台声音隐患已清理完成：</strong><br />
+            • 当微信包未配置真实 <code class="inline">adUnitId</code> 时，游戏会自动隐藏全部 4 个激励入口（选功法重随、战败直接进入结算跳过复活框、结算不显示双倍按钮、铁砧/淬炼隐藏领护符按钮），彻底删除 3 秒模拟假广告倒计时；<br />
+            • <code class="inline">npm run build:wechat</code> 已加入检测规则，禁止 <code class="inline">模拟激励视频播放中</code> 文案进入正式微信包，同时修复了 <code class="inline">wx.onHide</code> 时底层 Web Audio 音效未挂起的问题。<br />
+            👉 <strong>你唯一要做的：</strong>正式提审前重新执行一次 <code class="inline">npm run build:wechat</code>，在微信开发者工具里点「上传」刷新一版体验版即可！
+          </div>
+
+          <div class="card">
+            <h3>📱 2. 导入微信开发者工具 &amp; 真机体检 5 件事</h3>
+            <ol class="small" style="margin: 0; padding-left: 18px">
+              <li>打开 <strong>微信开发者工具</strong> → 小游戏 → 导入项目 → 目录选 <code class="inline">D:\Desktop\FirstWechatGame\dist\wechat</code>。</li>
+              <li>点击右上角「预览」用自己微信扫码进真机测试，重点检查刘海屏/挖孔屏右上角<strong>胶囊按钮有没有挡住暂停/灵石数字</strong>。</li>
+              <li>测试<strong>单手拖曳</strong>时如果另一只手掌边缘碰到屏幕，主手指聚灵环不能断。</li>
+              <li>测试游戏切到微信聊天后台（<code class="inline">wx.onHide</code>），声音必须立刻静音；切回来继续不卡顿、不丢音效。</li>
+              <li>测试完没问题，点开发者工具右上角「上传」→ 去 <code class="inline">mp.weixin.qq.com</code> 后台选为体验版后再点「提交审核」。</li>
+            </ol>
+          </div>
+
+          <details class="accordion">
+            <summary>🛠️ 微信首审最常见的 6 个驳回原因 &amp; 秒改对照表</summary>
+            <div class="accordion-body">
+              <div class="table-wrap" style="margin-bottom: 0">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>审核驳回提示</th>
+                      <th>大白话原因</th>
+                      <th>怎么快速解决</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr>
+                      <td>资质名称不一致 / 缺授权</td>
+                      <td>游戏名跟软著证书/备案主体名字差了字或符号</td>
+                      <td>改游戏名对齐证书，或者找版权机构做名称变更证明</td>
+                    </tr>
+                    <tr>
+                      <td>按钮/文字被胶囊遮挡</td>
+                      <td>右上角系统“···”胶囊盖住了你的 UI</td>
+                      <td>检查 <code class="inline">capsuleLeft / capsuleBottom</code> 避让，真机截图复查</td>
+                    </tr>
+                    <tr>
+                      <td>切后台声音还在响</td>
+                      <td>按 Home 键或来电话时游戏 BGM 没停</td>
+                      <td>检查 <code class="inline">wx.onHide</code> 里是否同时暂停了 WebAudio 和 InnerAudioContext</td>
+                    </tr>
+                    <tr>
+                      <td>广告功能异常 / 假倒计时</td>
+                      <td>没开通流量主前点了激励按钮出现 3 秒模拟框</td>
+                      <td>未填入真实 <code class="inline">adUnitId</code> 时在正式包隐藏广告入口，通过审核后再热更开启</td>
+                    </tr>
+                    <tr>
+                      <td>含敏感词 / 未备案内容</td>
+                      <td>提审截图或简介里出现了合规版已删掉的老图/老词</td>
+                      <td>重新用合规包截图并把后台图文全刷成新图（4 名安全角色）</td>
+                    </tr>
+                    <tr>
+                      <td>低端机卡顿或黑屏</td>
+                      <td>首次进包加载图片过多阻塞渲染</td>
+                      <td>当前已按 Priority 0/1/3 分级加载且关闭了 <code class="inline">shadowBlur</code>，确认体验版首帧正常即可</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </details>
+
+          <div class="checklist-box">
+            <div class="checklist-title">
+              <span>☑️ 阶段 2 行动清单</span>
+            </div>
+            <ul class="task-list">
+              <li>
+                <label class="task-item">
+                  <input type="checkbox" data-task-id="p2-1" data-phase="p2" />
+                  <span class="task-text">运行 <code class="inline">npm run build:wechat</code> 与 <code class="inline">npm run smoke:wechat</code>，确认输出 <code class="inline">COMPLIANCE (4 heroes)</code> 与 50 项资源通过</span>
+                </label>
+              </li>
+              <li>
+                <label class="task-item">
+                  <input type="checkbox" data-task-id="p2-2" data-phase="p2" />
+                  <span class="task-text">处理首审无 <code class="inline">adUnitId</code> 时的按钮展示（避免审核员误触 3 秒模拟假广告）</span>
+                </label>
+              </li>
+              <li>
+                <label class="task-item">
+                  <input type="checkbox" data-task-id="p2-3" data-phase="p2" />
+                  <span class="task-text">用微信开发者工具导入 <code class="inline">dist/wechat</code>，确认不依赖游客域名校验也可本地启动</span>
+                </label>
+              </li>
+              <li>
+                <label class="task-item">
+                  <input type="checkbox" data-task-id="p2-4" data-phase="p2" />
+                  <span class="task-text">在 iOS + Android 至少各 1 台真机体验版完成安全区、单指手感、震动、切后台静音验收</span>
+                </label>
+              </li>
+              <li>
+                <label class="task-item">
+                  <input type="checkbox" data-task-id="p2-5" data-phase="p2" />
+                  <span class="task-text">验证正式 AppID 下好友榜（<code class="inline">wx.setUserCloudStorage</code> + 开放数据域）能正常写入展示</span>
+                </label>
+              </li>
+              <li>
+                <label class="task-item">
+                  <input type="checkbox" data-task-id="p2-6" data-phase="p2" />
+                  <span class="task-text">上传代码包到 MP 后台，填写清晰的版本提审说明并提交首审</span>
+                </label>
+              </li>
+              <li>
+                <label class="task-item">
+                  <input type="checkbox" data-task-id="p2-7" data-phase="p2" />
+                  <span class="task-text">首审通过后点击「发布上线」，让全网微信用户搜得到、点得开</span>
+                </label>
+              </li>
+            </ul>
+          </div>
+        </section>
+
+        <!-- PHASE 3 -->
+        <section class="section-block" id="phase-3" data-searchable>
+          <div class="section-header">
+            <div class="section-title-wrap">
+              <span class="phase-tag jade">阶段 3</span>
+              <h2>冷启动跨过 500 UV，拿下「流量主」收钱权益</h2>
+            </div>
+            <span class="time-badge">⏱ 上线后 1 ~ 2 周</span>
+          </div>
+
+          <div class="plain-callout">
+            <strong>💬 大白话总结：</strong>游戏一发布还不能马上放广告，必须先攒够 <strong>500 个真实玩家（UV &gt; 500）</strong>或者走游戏圈通道，才能在微信后台点「开通流量主」——开了之后，你才真正拿到能收钱的广告位 ID！
+          </div>
+
+          <div class="tip-callout">
+            <strong>🔄 规则纠偏提醒：</strong>老教程常写「1000 UV 才能开流量主」（那是早期普通小程序的标准）。按微信小游戏最新官方规则，<strong>小游戏累计独立访客 UV &gt; 500 即可申请开通流量主</strong>（数据次日刷新，达标第二天去后台点开通）。
+          </div>
+
+          <div class="grid-3">
+            <div class="card">
+              <h3>通道 A · 常规流量</h3>
+              <p class="small muted">小游戏上线后累计独立访客 <strong>UV &gt; 500</strong>，且历史无刷粉行为、无严重违规记录，次日即可在「MP后台 → 功能 → 流量主」一键开通。</p>
+            </div>
+            <div class="card">
+              <h3>通道 B · 游戏圈加速</h3>
+              <p class="small muted">若暂未凑满 500 UV，可在后台开通<strong>内置游戏圈</strong>，引导首批玩家进圈发帖互动（产生有效活跃）并发布 <strong>5 篇官方帖</strong> 尝试加速申请。</p>
+            </div>
+            <div class="card">
+              <h3>通道 C · 同主体矩阵复用</h3>
+              <p class="small muted">同一企业主体下如果已经有老小游戏开通了流量主、连续 <strong>1 个季度稳定变现</strong>且无违规，新小游戏可快捷开通。</p>
+            </div>
+          </div>
+
+          <div class="card">
+            <h3>📣 零花钱撬动前 500 个真实玩家的 5 个合规动作</h3>
+            <ul class="small" style="margin: 0; padding-left: 18px">
+              <li><strong>🌟 你的专属王牌 · 关联同主体公众号「珺石AI」：</strong>游戏正式发布当天，在 MP 后台将小游戏与同主体公众号<strong>「珺石AI」</strong>官方关联，把《灵阵破煞》挂进公众号自定义菜单栏，并写 1~2 篇开发故事/试玩推文在正文插入小游戏卡片——<strong>这是 100% 合规、零刷量风险最快冲过 500 UV 的路径！</strong></li>
+              <li><strong>吃透微信「搜一搜」：</strong>在 MP 后台把小游戏简介、关键词标签填满（如：肉鸽、割草、弹幕清屏、修仙、单手解压、铁砧锻造）。</li>
+              <li><strong>发实机爽感短视频：</strong>用手机录 15 秒“单指蓄力满屏连爆清弹 + 铁砧敲出飞碟奇变”，发<strong>视频号（可尝试合规挂载小游戏链接）、抖音、小红书、B 站</strong>。</li>
+              <li><strong>用好已有战绩炫耀卡：</strong>玩家打完 Boss 或炼出极品法宝后，用你写好的 <code class="inline">shareScore</code> 发微信群晒战力图（记住：<strong>纯粹晒图挑战，不能送复活/送灵石</strong>）。</li>
+              <li><strong>开游戏圈 &amp; 建种子玩家微信群 + 严禁作弊：</strong>先拉 30~50 个朋友体验；<span class="badge badge-danger">红线</span> 绝对不要去买“刷量/任务墙/机刷 UV”，微信风控一抓一个准，轻则驳回流量主，重则永久封号。</li>
+            </ul>
+          </div>
+
+          <div class="card">
+            <h3>💵 开通流量主后怎么分钱？</h3>
+            <p class="small" style="margin: 0">
+              • <strong>普通小游戏：</strong>你拿单日广告流水的 <strong>50%</strong>（不设上限）。<br />
+              • <strong>创意小游戏（高阶目标）：</strong>如果官方评定你的玩法/美术有原创突破并授予“创意”标识，单日流水 200 万元以内的部分你拿 <strong>70%</strong>！<br />
+              • <strong>结算方式：</strong>常规按半月周期结算（MP 后台确认账单）。个人主体代扣个税（约 20%）后提现到绑定银行卡；企业主体确认对公发票后打款至对公账户。
+            </p>
+          </div>
+
+          <div class="checklist-box">
+            <div class="checklist-title">
+              <span>☑️ 阶段 3 行动清单</span>
+            </div>
+            <ul class="task-list">
+              <li>
+                <label class="task-item">
+                  <input type="checkbox" data-task-id="p3-1" data-phase="p3" />
+                  <span class="task-text">完善 MP 后台小游戏简介与搜一搜关键词标签</span>
+                </label>
+              </li>
+              <li>
+                <label class="task-item">
+                  <input type="checkbox" data-task-id="p3-2" data-phase="p3" />
+                  <span class="task-text">开通小游戏内置「游戏圈」并发布 5 篇玩法攻略 / 版本公告官方帖</span>
+                </label>
+              </li>
+              <li>
+                <label class="task-item">
+                  <input type="checkbox" data-task-id="p3-3" data-phase="p3" />
+                  <span class="task-text">发 3~5 条真机连爆/奇变锻造短视频引流首批自然玩家（严禁刷粉刷量）</span>
+                </label>
+              </li>
+              <li>
+                <label class="task-item">
+                  <input type="checkbox" data-task-id="p3-4" data-phase="p3" />
+                  <span class="task-text">达成累计 <strong>UV &gt; 500</strong>（或满足游戏圈通道条件），次日在 MP 后台申请开通「流量主」</span>
+                </label>
+              </li>
+              <li>
+                <label class="task-item">
+                  <input type="checkbox" data-task-id="p3-5" data-phase="p3" />
+                  <span class="task-text">在流量主后台录入并核对正确的银行卡 / 企业对公结算账户与税务信息</span>
+                </label>
+              </li>
+              <li>
+                <label class="task-item">
+                  <input type="checkbox" data-task-id="p3-6" data-phase="p3" />
+                  <span class="task-text">在流量主后台为不同场景分别创建广告位，拿到各自的 <code class="inline">adUnitId</code></span>
+                </label>
+              </li>
+            </ul>
+          </div>
+        </section>
+
+        <!-- PHASE 4 -->
+        <section class="section-block" id="phase-4" data-searchable>
+          <div class="section-header">
+            <div class="section-title-wrap">
+              <span class="phase-tag jade">阶段 4</span>
+              <h2>代码接入真实广告 &amp; 不伤手感的增收改造</h2>
+            </div>
+            <span class="time-badge">⏱ 开通流量主后立即上线第 2 版</span>
+          </div>
+
+          <div class="plain-callout">
+            <strong>💬 大白话总结：</strong>拿到 <code class="inline">adUnitId</code> 后不要只填一个通用 ID！把 4 个激励场景拆开各自建 ID，顺便把<strong>实例预加载、看广告时自动静音、结算页原生模板广告、以及 We分析 漏斗埋点</strong>补齐，同样的玩家人数收入能直接涨 30%~80%。
+          </div>
+
+          <div class="card">
+            <h3>🧩 1. 《灵阵破煞》混合广告位推荐矩阵（钱要赚，手感绝不毁）</h3>
+            <div class="table-wrap" style="margin-bottom: 0">
+              <table>
+                <thead>
+                  <tr>
+                    <th>广告组件</th>
+                    <th>收入占比</th>
+                    <th>游戏内位置与触发时机</th>
+                    <th>核心护栏（别把玩家劝退）</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td><strong>激励视频（主力）</strong><br /><code class="inline">createRewardedVideoAd</code></td>
+                    <td><strong>65% ~ 80%</strong><br />(eCPM 最高)</td>
+                    <td>
+                      • <strong>已有 4 个：</strong>复活续命 / 功法重随 / 结算双倍 / 护炉符<br />
+                      • <strong>建议加 2 个：</strong>① 未解锁角色（发财君/卡皮不拉/码农君）看 1 次视频<strong>单局免费试玩</strong>；② 宗门悬赏免费刷新或每日体力/材料补给
+                    </td>
+                    <td>
+                      给 <code class="inline">forge_charm</code>（护炉符）加<strong>每日上限</strong>（如 5 次/天），防刷爆养成线；<br />
+                      必须完整看完 <code class="inline">res.isEnded</code> 才发奖。
+                    </td>
+                  </tr>
+                  <tr>
+                    <td><strong>原生模板（横幅 / 格子）</strong><br /><code class="inline">createCustomAd</code></td>
+                    <td><strong>15% ~ 25%</strong></td>
+                    <td>
+                      放在 <strong>结算页（RESULT）底部</strong>、<strong>灵根商店 / 炼器主界面底部</strong> 留白处（格子模板还能推荐其他小游戏）
+                    </td>
+                    <td>
+                      <strong>进入 PLAYING 战斗前必须调用 <code class="inline">.hide()</code>！</strong>绝对不准挡住单手拖曳走位区或按钮热区。
+                    </td>
+                  </tr>
+                  <tr>
+                    <td><strong>插屏广告（克制）</strong><br /><code class="inline">createInterstitialAd</code></td>
+                    <td><strong>5% ~ 10%</strong></td>
+                    <td>
+                      仅在<strong>非首局结束、玩家从结算页点「返回主界面」</strong>的自然停顿点弹出
+                    </td>
+                    <td>
+                      前 3 分钟新手期不弹；两次间隔 ≥ 120 秒；单日每名玩家上限 3~5 次；<strong>严禁局中或刚开局强弹！</strong>
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="card">
+            <h3>🔧 2. 广告工程底座状态（前 4 项及基础埋点已落地！）</h3>
+            <ol class="small" style="margin: 0; padding-left: 18px">
+              <li><strong><span class="badge badge-done">✅ 已就绪</span> 拆多广告位配置（<code class="inline">src/config/params.ts</code>）：</strong>已支持 <code class="inline">VITE_WX_AD_UNIT_REVIVE / REROLL / DOUBLE_STONES / FORGE_CHARM</code> 四个独立广告位 ID（也可填通用兜底 ID）。拿到 ID 填进去重新打包即可自动亮出对应入口。</li>
+              <li><strong><span class="badge badge-done">✅ 已就绪</span> 实例缓存 + 预加载（<code class="inline">src/platform/wechatAdapter.ts</code>）：</strong>已按 <code class="inline">adUnitId</code> 缓存激励视频单例并在启动时预加载，拉取失败（如 1004）自动友好提示并回传错误码。</li>
+              <li><strong><span class="badge badge-done">✅ 已就绪</span> 看广告音频静音防串音（<code class="inline">src/game/engine.ts</code>）：</strong>播广告前自动暂停 BGM 并挂起 Web Audio，关闭广告后无论成功失败都会恢复音频，规避 iOS 看完广告无声问题。</li>
+              <li><strong><span class="badge badge-done">✅ 已就绪</span> 生产态禁走假广告：</strong>未配置真实 ID 时微信包直接隐藏按钮且绝不弹 3 秒模拟假广告。</li>
+              <li><strong><span class="badge badge-done">✅ 基础已接</span> We分析 漏斗埋点（<code class="inline">wx.reportEvent</code>）：</strong>已接入 <code class="inline">ad_btn_click</code>、<code class="inline">ad_load_fail</code>、<code class="inline">ad_reward_ok</code>（后续第 2 版按需再补原生模板广告 <code class="inline">CustomAd</code>、克制插屏 <code class="inline">InterstitialAd</code>、限定角色试玩与护炉符每日上限即可）。</li>
+            </ol>
+          </div>
+
+          <div class="warn-callout">
+            <strong>🚨 流量主封号 6 大高压线（一旦触发可能直接没收当月收益）：</strong>
+            ① 自己拿多台手机天天狂刷自家广告；② 把关闭按钮做小或把广告盖在「开始游戏」按钮下诱导误触；③ 用透明层挡住原生广告；④ 弹出假关闭按钮；⑤ 拉取广告失败时照样扣玩家东西或不给提示直接卡死；⑥ 战斗中突然强弹插屏打断手指拖曳。
+          </div>
+
+          <div class="checklist-box">
+            <div class="checklist-title">
+              <span>☑️ 阶段 4 行动清单</span>
+            </div>
+            <ul class="task-list">
+              <li>
+                <label class="task-item">
+                  <input type="checkbox" data-task-id="p4-1" data-phase="p4" />
+                  <span class="task-text">升级 <code class="inline">params.ts</code> &amp; <code class="inline">wechatAdapter.ts</code>：接入 4 个独立激励视频 ID、单例预加载与防假广告保护</span>
+                </label>
+              </li>
+              <li>
+                <label class="task-item">
+                  <input type="checkbox" data-task-id="p4-2" data-phase="p4" />
+                  <span class="task-text">接入广告前强制静音、广告关闭后延迟恢复 BGM 逻辑（真机测 iOS 不静音）</span>
+                </label>
+              </li>
+              <li>
+                <label class="task-item">
+                  <input type="checkbox" data-task-id="p4-3" data-phase="p4" />
+                  <span class="task-text">在结算页与主界面底部接入原生模板广告（<code class="inline">CustomAd</code>），并确保开战秒隐藏</span>
+                </label>
+              </li>
+              <li>
+                <label class="task-item">
+                  <input type="checkbox" data-task-id="p4-4" data-phase="p4" />
+                  <span class="task-text">增加「限定角色单局试玩」激励位 + 护炉符每日次数上限</span>
+                </label>
+              </li>
+              <li>
+                <label class="task-item">
+                  <input type="checkbox" data-task-id="p4-5" data-phase="p4" />
+                  <span class="task-text">接入 We分析 <code class="inline">wx.reportEvent</code> 广告漏斗与关卡留存埋点</span>
+                </label>
+              </li>
+              <li>
+                <label class="task-item">
+                  <input type="checkbox" data-task-id="p4-6" data-phase="p4" />
+                  <span class="task-text">提审并发布「真广告正式版」，连续观察 7 天自然量留存与 ARPDAU</span>
+                </label>
+              </li>
+            </ul>
+          </div>
+        </section>
+
+        <!-- PHASE 5 -->
+        <section class="section-block" id="phase-5" data-searchable>
+          <div class="section-header">
+            <div class="section-title-wrap">
+              <span class="phase-tag sky">阶段 5</span>
+              <h2>拿下「广告主」权益 &amp; 微信生态投流买量实战</h2>
+            </div>
+            <span class="time-badge">⏱ 先算账，再小额测投</span>
+          </div>
+
+          <div class="plain-callout">
+            <strong>💬 大白话总结：</strong>买量就是“拿 1 块钱买 1 个玩家进来，指望他未来给你看回 1.3 块钱的广告”。<strong>在自然流量留存没达标之前千万别充值买量！</strong>达标后，去腾讯广告（<code class="inline">e.qq.com</code>）开「广告主」户，用官方的<strong>35%~40% 广告金返还</strong>当杠杆，按“300~500 元/天小预算测素材 → 看回本周期 → 逐步加钱”的节奏跑飞轮。
+          </div>
+
+          <div class="card">
+            <h3>🛑 投流前必看：4 条硬指标门禁（不达标请先改游戏，别充钱！）</h3>
+            <div class="grid-4">
+              <div class="metric-card">
+                <div class="metric-label">次日留存率（D1）</div>
+                <div class="metric-value jade">≥ 25%~30%</div>
+                <div class="metric-sub">低于 20% 买量基本必亏，先查前 30 秒新手引导与第 1 波爽感</div>
+              </div>
+              <div class="metric-card">
+                <div class="metric-label">7 日留存率（D7）</div>
+                <div class="metric-value">≥ 8%~10%</div>
+                <div class="metric-sub">决定长尾能不能收回钱，靠铁砧锻造 + 5 大灵境图鉴拉长线</div>
+              </div>
+              <div class="metric-card">
+                <div class="metric-label">人均激励观看</div>
+                <div class="metric-value sky">≥ 3~5 次/日</div>
+                <div class="metric-sub">人均看得太少说明复活/重随/护炉符诱因不够或广告填充太差</div>
+              </div>
+              <div class="metric-card">
+                <div class="metric-label">真实数据已跑通</div>
+                <div class="metric-value jade">7 天采样</div>
+                <div class="metric-sub">在 MP 和 We分析里已算出真实的 7 日/30 日单用户广告毛利</div>
+              </div>
+            </div>
+          </div>
+
+          <div class="card">
+            <h3>🔑 1. 如何拿到「广告主」投流权益（开通腾讯广告账户）</h3>
+            <div class="grid-2">
+              <div style="padding: 12px; border-radius: 10px; background: var(--bg-subtle); border: 1px solid var(--border-subtle)">
+                <h4 style="margin: 0 0 6px; color: var(--gold-bright)">方式 A：官方直客开户（<code class="inline">e.qq.com</code>）</h4>
+                <p class="small muted" style="margin: 0">
+                  自己上腾讯广告官网注册提交营业执照/个体户执照、法人身份证、对公打款验证、软著与已过审小游戏 AppID。适合懂一点后台操作的团队，直接联系官方客户经理对接政策。
+                </p>
+              </div>
+              <div style="padding: 12px; border-radius: 10px; background: var(--bg-subtle); border: 1px solid var(--border-subtle)">
+                <h4 style="margin: 0 0 6px; color: var(--jade)">方式 B：官方认证服务商 / 代理商开户</h4>
+                <p class="small muted" style="margin: 0">
+                  找腾讯广告授权的一级/优质代理商开子客账户。好处是<strong>专人帮忙预审资质、搭第一批投流计划、部分有少量返点</strong>；注意核验代理商授权资质与起充门槛，走正规对公合同。
+                </p>
+              </div>
+            </div>
+            <div class="warn-callout" style="margin-bottom: 0">
+              <strong>⚠️ 无版号纯 IAA 投流口径提示：</strong>腾讯广告对不同主体（个人 vs 企业）及无版号纯 IAA 小游戏开放的投放版位、开户要求会随平台规则动态调整；<strong>强烈建议使用企业或个体工商户开户</strong>，并在充值打款前向官方客服或正规服务商确认《灵阵破煞》当前无版号纯 IAA 账号可投的版位清单。
+            </div>
+          </div>
+
+          <div class="card">
+            <h3>🔄 2. 买量回血核心：微信「流量主广告金」返还政策</h3>
+            <p class="small muted" style="margin-top: 0">
+              为什么市面上很多 IAA 小游戏首日 ROI 看起来只有 40%~60% 还敢继续投？秘密就在于微信官方把一部分广告收入以<strong>「广告金（抵用金）」</strong>形式返给你继续买量：
+            </p>
+            <ul class="small" style="margin: 0; padding-left: 18px">
+              <li><strong>长效激励两档任选：</strong>轻中度可选 <strong>注册后 1~30 天广告流水的 40%</strong>；长线玩法（比如你这带局外锻造的肉鸽）可选 <strong>1~180 天流水的 35%</strong>！</li>
+              <li><strong>有效用户门槛极低：</strong>从过去的当活 &gt;5 分钟优化为<strong>历史累计活跃时长 &gt; 3 分钟</strong>，玩家只要玩完第 1 局基本就达标。</li>
+              <li><strong>流失召回同享：</strong>把超过 <strong>45 天未登录</strong>的老玩家通过买量唤回且累计活跃 &gt; 3 分钟，照样算新激励。</li>
+              <li><strong>怎么花掉广告金：</strong>常规 T+2 结算（或按半月/周期规则到账），有效期一般为 <strong>365 天</strong>，可转出到<strong>同主体</strong>的腾讯广告账户里，投非合约广告时自动抵扣现金消耗。</li>
+              <li><strong>⚠️ 现金流提醒：</strong>广告金是“抵用券”不是直接提现的现金，而且广告收入有账期，前期自己必须准备一小笔周转垫资，别把全部生活费压上去。</li>
+            </ul>
+          </div>
+
+          <div class="card">
+            <h3>🎯 3. 投流实战四步法（小预算测投，不瞎烧钱）</h3>
+            <ol class="small" style="margin: 0; padding-left: 18px">
+              <li><strong>第一步 · 测素材吸量（前 3~5 天，每日 300~500 元预算）：</strong>同时上 3~5 条不同开头的 15 秒短视频（视频号、朋友圈、小游戏激励位优先），别盯单日回本，先看<strong>点击率 CTR 与安装成本 CPA</strong>（比如能不能压到 1.5~3 元/人）。</li>
+              <li><strong>第二步 · 算 N 日拟合 &amp; 账面 ROI：</strong>看这批买来的用户第 1 天、第 3 天、第 7 天到底看了多少次广告、次留是多少。用下面的计算器算出叠加广告金后的<strong>账面 ROI</strong>，只要 30~60 天趋势能破 105%~115% 就说明模型成立。</li>
+              <li><strong>第三步 · 接通 SDK 行为回传：</strong>把“完成新手破阵、打通第 1 关、铁砧锻造 +10”等前置行为回传给腾讯广告模型，让系统用 AI 自动帮你找“爱玩肉鸽又愿意看广告”的精准人群，别用粗放广撒网出价。</li>
+              <li><strong>第四步 · 阶梯放量 + 铁血止损：</strong>跑正的计划每次加预算不超过 20%~30%（猛加容易跑飞）；连续 2 天赔钱且超预算阈值的计划果断关掉；<strong>每 3~7 天更新一轮新视频素材</strong>防止素材衰退。</li>
+            </ol>
+          </div>
+
+          <details class="accordion">
+            <summary>🎬 《灵阵破煞》可直接拿去拍的 3 套 15 秒投流脚本（严禁虚假副玩法）</summary>
+            <div class="accordion-body">
+              <div class="grid-3">
+                <div style="padding: 10px; border-radius: 9px; background: var(--bg-subtle)">
+                  <h4 style="margin: 0 0 6px; color: var(--gold-bright)">脚本 1 · 极限清屏解压流</h4>
+                  <p class="small muted" style="margin: 0">
+                    <strong>0~3 秒：</strong>满屏红色妖弹逼近，主角仅剩 1 格血！<br />
+                    <strong>3~10 秒：</strong>大拇指长按蓄力到金色“天人合一”环，一松手轰出连锁多米诺爆炸，弹幕瞬间清空！<br />
+                    <strong>10~15 秒：</strong>“单指聚灵，一发清屏，点开即玩！”
+                  </p>
+                </div>
+                <div style="padding: 10px; border-radius: 9px; background: var(--bg-subtle)">
+                  <h4 style="margin: 0 0 6px; color: var(--jade)">脚本 2 · 铁砧赌狗反差流</h4>
+                  <p class="small muted" style="margin: 0">
+                    <strong>0~3 秒：</strong>“+199 的法宝再敲一锤直接上 200，碎了还是成神？”<br />
+                    <strong>3~10 秒：</strong>狂热连敲火星四溅，突然变异焊上一口「红油九宫锅 / 天外飞碟」，战力暴涨！<br />
+                    <strong>10~15 秒：</strong>展示用这把奇变法宝进图横扫 Boss。
+                  </p>
+                </div>
+                <div style="padding: 10px; border-radius: 9px; background: var(--bg-subtle)">
+                  <h4 style="margin: 0 0 6px; color: var(--sky)">脚本 3 · 3 秒失败反转流</h4>
+                  <p class="small muted" style="margin: 0">
+                    <strong>0~3 秒：</strong>故意按太久/乱放导致第 1 波被小怪撞死（弹“重修一局”）。<br />
+                    <strong>3~10 秒：</strong>第二把卡准黄金圈 0.2 秒松手，配合「发财君」麻将牌浪横扫妖潮。<br />
+                    <strong>10~15 秒：</strong>“手残也能玩的国风单指肉鸽！”（注意：<strong>画面必须 100% 是真游戏实录，禁止用假的挪车/拉插销副玩法欺骗点击</strong>）
+                  </p>
+                </div>
+              </div>
+            </div>
+          </details>
+
+          <div class="checklist-box">
+            <div class="checklist-title">
+              <span>☑️ 阶段 5 行动清单</span>
+            </div>
+            <ul class="task-list">
+              <li>
+                <label class="task-item">
+                  <input type="checkbox" data-task-id="p5-1" data-phase="p5" />
+                  <span class="task-text">确认自然量满足准入门槛：次留 ≥ 25%、人均日看激励 ≥ 3 次、已用计算器算清 LTV 模型</span>
+                </label>
+              </li>
+              <li>
+                <label class="task-item">
+                  <input type="checkbox" data-task-id="p5-2" data-phase="p5" />
+                  <span class="task-text">以企业/个体户主体在 <code class="inline">e.qq.com</code>（或认证代理商）开通腾讯广告「广告主」账户，确认无版号 IAA 可投版位</span>
+                </label>
+              </li>
+              <li>
+                <label class="task-item">
+                  <input type="checkbox" data-task-id="p5-3" data-phase="p5" />
+                  <span class="task-text">在微信后台报名「小游戏 IAA 广告金激励计划」（按产品节奏选 30 天 40% 或 180 天 35% 档位）</span>
+                </label>
+              </li>
+              <li>
+                <label class="task-item">
+                  <input type="checkbox" data-task-id="p5-4" data-phase="p5" />
+                  <span class="task-text">准备 3~5 条真机实录 15 秒竖屏素材（无虚假副玩法、无敏感词）</span>
+                </label>
+              </li>
+              <li>
+                <label class="task-item">
+                  <input type="checkbox" data-task-id="p5-5" data-phase="p5" />
+                  <span class="task-text">对接投放归因与核心行为数据回传（通关第 1 关、触发天人合一、首次看广告等）</span>
+                </label>
+              </li>
+              <li>
+                <label class="task-item">
+                  <input type="checkbox" data-task-id="p5-6" data-phase="p5" />
+                  <span class="task-text">先以 300~500 元/天小预算测投 3~5 天，盯紧 CPA 与首周拟合 ROI 再决定是否放量</span>
+                </label>
+              </li>
+            </ul>
+          </div>
+        </section>
+
+        <!-- CALCULATOR -->
+        <section class="section-block" id="calculator" data-searchable>
+          <div class="section-header">
+            <div class="section-title-wrap">
+              <span class="phase-tag violet">交互工具</span>
+              <h2>🧮 IAA 收益 &amp; 买量 ROI 计算器（改数字立刻看结果）</h2>
+            </div>
+          </div>
+
+          <div class="plain-callout">
+            <strong>💬 大白话总结：</strong>别拍脑袋猜能赚多少钱或能不能买量！拖一拖下面的滑块，算清楚<strong>每天到手多少、单用户 30 天能回多少钱、叠加广告金后账面 ROI 过不过 100%</strong>。
+          </div>
+
+          <div class="calc-grid">
+            <div class="calc-panel">
+              <div class="preset-row">
+                <button type="button" class="tab-btn" data-preset="cold">🌱 刚过 500UV 试水</button>
+                <button type="button" class="tab-btn" data-preset="steady">🔥 1 万 DAU 稳定期</button>
+                <button type="button" class="tab-btn" data-preset="ua">📣 小额买量测投模型</button>
+              </div>
+
+              <div class="field-group">
+                <div class="field-head">
+                  <label for="inDau">每天多少人玩（DAU）</label>
+                  <span class="small muted">刚起步 500~2000，放量后 1万+</span>
+                </div>
+                <div class="field-input-row">
+                  <input type="range" id="rDau" min="100" max="50000" step="100" value="1000" />
+                  <input type="number" id="inDau" class="field-num" min="10" max="5000000" step="100" value="1000" />
+                </div>
+              </div>
+
+              <div class="field-group">
+                <div class="field-head">
+                  <label for="inRvCount">每人每天看几次激励视频</label>
+                  <span class="small muted">及格线 3~5 次</span>
+                </div>
+                <div class="field-input-row">
+                  <input type="range" id="rRvCount" min="0" max="12" step="0.5" value="3.5" />
+                  <input type="number" id="inRvCount" class="field-num" min="0" max="30" step="0.5" value="3.5" />
+                </div>
+              </div>
+
+              <div class="field-group">
+                <div class="field-head">
+                  <label for="inRvEcpm">激励视频 eCPM（元 / 千次曝光）</label>
+                  <span class="small muted">行业常见 20~55 元</span>
+                </div>
+                <div class="field-input-row">
+                  <input type="range" id="rRvEcpm" min="5" max="100" step="1" value="35" />
+                  <input type="number" id="inRvEcpm" class="field-num" min="1" max="300" step="1" value="35" />
+                </div>
+              </div>
+
+              <div class="field-group">
+                <div class="field-head">
+                  <label for="inDispCount">每人每天看几次原生模板/插屏</label>
+                  <span class="small muted">建议 2~6 次，别太烦</span>
+                </div>
+                <div class="field-input-row">
+                  <input type="range" id="rDispCount" min="0" max="15" step="0.5" value="4" />
+                  <input type="number" id="inDispCount" class="field-num" min="0" max="50" step="0.5" value="4" />
+                </div>
+              </div>
+
+              <div class="field-group">
+                <div class="field-head">
+                  <label for="inDispEcpm">展示类 eCPM（元 / 千次曝光）</label>
+                  <span class="small muted">行业常见 4~15 元</span>
+                </div>
+                <div class="field-input-row">
+                  <input type="range" id="rDispEcpm" min="1" max="40" step="1" value="8" />
+                  <input type="number" id="inDispEcpm" class="field-num" min="0" max="150" step="1" value="8" />
+                </div>
+              </div>
+
+              <div class="grid-2" style="gap: 10px; margin-bottom: 12px">
+                <div>
+                  <label class="small" for="inShareMode" style="display: block; font-weight: 600; margin-bottom: 4px">微信分成比例</label>
+                  <select id="inShareMode" class="field-select">
+                    <option value="0.5">普通小游戏（50%）</option>
+                    <option value="0.7">创意小游戏（70%，200万内）</option>
+                  </select>
+                </div>
+                <div>
+                  <label class="small" for="inTaxRate" style="display: block; font-weight: 600; margin-bottom: 4px">主体预估税负</label>
+                  <select id="inTaxRate" class="field-select">
+                    <option value="0.20">个人主体代扣（约 20%）</option>
+                    <option value="0.03">个体/小规模企业参考（约 3%）</option>
+                    <option value="0.06">一般企业参考（约 6%）</option>
+                  </select>
+                </div>
+              </div>
+
+              <hr style="border: none; border-top: 1px solid var(--border-subtle); margin: 14px 0" />
+              <div style="font-size: 13px; font-weight: 700; color: var(--sky); margin-bottom: 10px">📣 投流买量测算区</div>
+
+              <div class="field-group">
+                <div class="field-head">
+                  <label for="inCpa">买 1 个新玩家花多少钱（CPA / 元）</label>
+                  <span class="small muted">常见 1.5 ~ 4.5 元</span>
+                </div>
+                <div class="field-input-row">
+                  <input type="range" id="rCpa" min="0.5" max="10" step="0.1" value="2.5" />
+                  <input type="number" id="inCpa" class="field-num" min="0.1" max="50" step="0.1" value="2.5" />
+                </div>
+              </div>
+
+              <div class="field-group">
+                <div class="field-head">
+                  <label for="inLtvMult">30 天累计贡献倍数（30日 LTV ÷ 首日收益）</label>
+                  <span class="small muted">次留高一般 2.8~5.0 倍</span>
+                </div>
+                <div class="field-input-row">
+                  <input type="range" id="rLtvMult" min="1" max="8" step="0.1" value="3.5" />
+                  <input type="number" id="inLtvMult" class="field-num" min="1" max="20" step="0.1" value="3.5" />
+                </div>
+              </div>
+
+              <div class="field-group" style="margin-bottom: 0">
+                <label class="small" for="inCreditRate" style="display: block; font-weight: 600; margin-bottom: 4px">叠加官方广告金返还档位</label>
+                <select id="inCreditRate" class="field-select">
+                  <option value="0">不计广告金（0%）</option>
+                  <option value="0.40" selected>30 天短周期激励（返流水 40% 广告金）</option>
+                  <option value="0.35">180 天长线激励（返流水 35% 广告金）</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="calc-panel" aria-live="polite">
+              <h3 style="margin-top: 0">📊 实时估算结果</h3>
+              <div class="calc-outputs">
+                <div class="out-card">
+                  <div class="out-label">单日总广告流水（税前大盘）</div>
+                  <div class="out-val" id="outGrossDay">¥0</div>
+                </div>
+                <div class="out-card">
+                  <div class="out-label">开发者每日分成</div>
+                  <div class="out-val jade" id="outDevDay">¥0</div>
+                </div>
+                <div class="out-card">
+                  <div class="out-label">开发者每月分成（×30天）</div>
+                  <div class="out-val jade" id="outDevMonth">¥0</div>
+                </div>
+                <div class="out-card">
+                  <div class="out-label">预估税后月到手参考</div>
+                  <div class="out-val" id="outNetMonth">¥0</div>
+                </div>
+                <div class="out-card">
+                  <div class="out-label">单日人均分成（ARPDAU）</div>
+                  <div class="out-val sky" id="outDevArpdau">¥0.000</div>
+                </div>
+                <div class="out-card">
+                  <div class="out-label">30天单人分成 LTV</div>
+                  <div class="out-val sky" id="outDevLtv">¥0.00</div>
+                </div>
+                <div class="out-card">
+                  <div class="out-label">30天纯分成 ROI（不含广告金）</div>
+                  <div class="out-val" id="outPureRoi">0%</div>
+                </div>
+                <div class="out-card">
+                  <div class="out-label">叠加广告金后账面 ROI</div>
+                  <div class="out-val jade" id="outBookRoi">0%</div>
+                </div>
+              </div>
+
+              <div class="small muted" style="display: flex; justify-content: space-between">
+                <span>收入构成占比：</span>
+                <span id="outMixLabel">激励 0% / 展示 0%</span>
+              </div>
+              <div class="mix-bar">
+                <div class="mix-rv" id="mixRvBar" style="width: 80%"></div>
+                <div class="mix-disp" id="mixDispBar" style="width: 20%"></div>
+              </div>
+              <div class="small muted" id="outCreditLine">每买 1 人返还广告金抵用券：¥0.00（仅限同主体腾讯广告抵扣买量）</div>
+
+              <div class="verdict-banner verdict-warn" id="outVerdict">正在计算…</div>
+
+              <details class="accordion" style="margin-top: 12px; margin-bottom: 0">
+                <summary>📐 点此查看计算公式（透明不糊弄）</summary>
+                <div class="accordion-body small muted">
+                  • <strong>单日总流水</strong> = DAU × (激励次数×激励eCPM + 展示次数×展示eCPM) ÷ 1000<br />
+                  • <strong>开发者分成</strong> = 总流水 × 50%（创意模式 200万内按 70%，超出按 50%）<br />
+                  • <strong>30天单人分成 LTV</strong> = 单日人均流水 × LTV倍数 × 分成比例<br />
+                  • <strong>纯分成 ROI</strong> = 30天单人分成 LTV ÷ CPA<br />
+                  • <strong>返还广告金/人</strong> = 30天单人总流水 × 广告金比例（注意：这是不可提现的买量抵扣券）<br />
+                  • <strong>账面 ROI</strong> = (30天单人分成 LTV + 返还广告金/人) ÷ CPA
+                </div>
+              </details>
+            </div>
+          </div>
+        </section>
+
+        <!-- PHASE 6 -->
+        <section class="section-block" id="phase-6" data-searchable>
+          <div class="section-header">
+            <div class="section-title-wrap">
+              <span class="phase-tag violet">阶段 6</span>
+              <h2>长期放大：冲 70% 分成、达人带量与多端复用</h2>
+            </div>
+            <span class="time-badge">⏱ 跑通正循环后</span>
+          </div>
+
+          <div class="plain-callout">
+            <strong>💬 大白话总结：</strong>等《灵阵破煞》稳定赚钱后，有 3 招直接把利润再抬一个台阶：<strong>申请「创意小游戏」把分成从 50% 涨到 70%</strong>、找达人按效果 CPS/CPA 带量省掉前期垫资、顺手把同一套代码改个壳发去<strong>抖音/快手小游戏</strong>多吃两份饭。
+          </div>
+
+          <div class="grid-3">
+            <div class="card">
+              <h3>🏆 1. 冲刺「创意小游戏」</h3>
+              <p class="small muted">
+                《灵阵破煞》的「单指聚灵连爆 + 水墨器灵锻造」辨识度很高。等数据稳定后，打磨美术与前 3 分钟引导并按微信官方通道申报创意评定——一旦通过，<strong>日流水 200 万内分成直接从 50% 跳到 70%</strong>，净赚空间立刻暴增！
+              </p>
+            </div>
+            <div class="card">
+              <h3>🎥 2. 达人带玩 / 发行人计划</h3>
+              <p class="small muted">
+                如果觉得直接投腾讯信息流垫资压力太大，可以利用微信/抖音的<strong>游戏发行人计划 / 达人分佣</strong>：让腰部游戏博主拍试玩挂你的小游戏链接，玩家看广告你才按比例给博主分账，几乎零垫资风险。
+              </p>
+            </div>
+            <div class="card">
+              <h3>🚀 3. 低成本多端分发</h3>
+              <p class="small muted">
+                你的核心战斗与渲染是纯 Canvas 2D 且已经把平台接口全部收拢在 <code class="inline">src/platform/types.ts</code>！后续只需加一个 <code class="inline">DouyinAdapter</code>（把 <code class="inline">wx.*</code> 换成 <code class="inline">tt.*</code>）就能把同一款游戏直接发到<strong>抖音小游戏（穿山甲 IAA）</strong>、快手甚至海外 Web 平台。
+              </p>
+            </div>
+          </div>
+
+          <div class="checklist-box">
+            <div class="checklist-title">
+              <span>☑️ 阶段 6 行动清单</span>
+            </div>
+            <ul class="task-list">
+              <li>
+                <label class="task-item">
+                  <input type="checkbox" data-task-id="p6-1" data-phase="p6" />
+                  <span class="task-text">持续更新生态地图/奇变法宝提升长线留存，筹备微信「创意小游戏」申报</span>
+                </label>
+              </li>
+              <li>
+                <label class="task-item">
+                  <input type="checkbox" data-task-id="p6-2" data-phase="p6" />
+                  <span class="task-text">评估或接入视频号/游戏发行人达人分佣推广，低风险补充新增流量</span>
+                </label>
+              </li>
+              <li>
+                <label class="task-item">
+                  <input type="checkbox" data-task-id="p6-3" data-phase="p6" />
+                  <span class="task-text">扩展 <code class="inline">PlatformAdapter</code> 适配抖音/快手小游戏，复用 95% 核心代码做多端放大</span>
+                </label>
+              </li>
+            </ul>
+          </div>
+        </section>
+
+        <!-- LINKS & DISCLAIMER -->
+        <section class="section-block" id="links" data-searchable>
+          <div class="section-header">
+            <div class="section-title-wrap">
+              <span class="phase-tag">速查参考</span>
+              <h2>官方后台直达入口 &amp; 仓库关键文件索引</h2>
+            </div>
+          </div>
+
+          <div class="grid-2">
+            <div class="card">
+              <h3>🌐 微信与广告官方常用网址</h3>
+              <ul class="small" style="margin: 0; padding-left: 18px">
+                <li><strong>微信公众平台（注册/备案/提审/流量主）：</strong><br /><code class="inline">https://mp.weixin.qq.com</code></li>
+                <li><strong>微信小游戏官方开发与流量主文档：</strong><br /><code class="inline">https://developers.weixin.qq.com/minigame/dev/guide/</code></li>
+                <li><strong>We分析（小游戏数据漏斗与留存看板）：</strong><br /><code class="inline">https://wedata.weixin.qq.com</code></li>
+                <li><strong>腾讯广告（广告主开户/投流管理后台）：</strong><br /><code class="inline">https://e.qq.com</code></li>
+                <li><strong>中国版权保护中心（官方免费软著直报 &amp; 电子证书下载）：</strong><br /><code class="inline">https://www.ccopyright.com.cn</code></li>
+              </ul>
+            </div>
+
+            <div class="card">
+              <h3>📁 你当前项目里对应的核心文件</h3>
+              <ul class="small" style="margin: 0; padding-left: 18px">
+                <li><code class="inline">src/config/compliance.ts</code> — 微信提审合规开关与禁用词清单</li>
+                <li><code class="inline">src/config/params.ts</code> — <code class="inline">WECHAT_REWARDED_AD_UNIT_ID</code> 广告位 ID 配置处</li>
+                <li><code class="inline">src/platform/wechatAdapter.ts</code> — 微信激励视频 / 分享 / 排行 / 音频适配</li>
+                <li><code class="inline">wechat-template/project.config.json</code> — 填正式 <code class="inline">appid</code> 的地方</li>
+                <li><code class="inline">docs/WECHAT_LAUNCH_CHECKLIST.md</code> — 微信上架核对表</li>
+                <li><code class="inline">docs/global-design.html</code> — 游戏本体全局设计文档</li>
+              </ul>
+            </div>
+          </div>
+
+          <div class="tip-callout" style="margin-bottom: 0">
+            <strong>⚖️ 政策时效与免责说明：</strong>本路书整理的 500 UV 流量主门槛、50%/70% 分成比例、35%~40% IAA 广告金返还档位、3 分钟有效活跃门槛、税率参考及无版号纯 IAA 资质要求均依据 2026 年公开平台规则整理。平台审核、税务及买量准入政策可能随时调整，正式注册、签约、打款和提审前请务必以微信公众平台（MP）及腾讯广告后台实时公告为准；计算器中的 eCPM、留存与 ROI 仅为经营测算辅助模型，不构成商业收益承诺。
+          </div>
+        </section>
+      </main>
+    </div>
+
+    <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+    <script>
+      (function () {
+        const STORAGE_TASKS_KEY = 'lingzhen_roadmap_tasks_v2';
+        const LEGACY_TASKS_KEY = 'lingzhen_roadmap_tasks_v1';
+        const STORAGE_THEME_KEY = 'lingzhen_roadmap_theme';
+        const DEFAULT_COMPLETED_TASKS = {
+          'p0-1': true,
+          'p0-2': true,
+          'p0-3': true,
+          'p1-1': true,
+          'p1-3': true,
+          'p1-4': true,
+          'p2-2': true,
+          'p4-1': true,
+          'p4-2': true,
+        };
+
+        const root = document.documentElement;
+        const sidebar = document.getElementById('sidebar');
+        const backdrop = document.getElementById('drawerBackdrop');
+        const mobileMenuBtn = document.getElementById('mobileMenuBtn');
+        const themeToggleBtn = document.getElementById('themeToggleBtn');
+        const printBtn = document.getElementById('printBtn');
+        const exportBtn = document.getElementById('exportBtn');
+        const resetTriggerBtn = document.getElementById('resetTriggerBtn');
+        const resetConfirmBox = document.getElementById('resetConfirmBox');
+        const resetYesBtn = document.getElementById('resetYesBtn');
+        const resetNoBtn = document.getElementById('resetNoBtn');
+        const toastEl = document.getElementById('toast');
+        const searchInput = document.getElementById('searchInput');
+        const searchClear = document.getElementById('searchClear');
+        const searchStatus = document.getElementById('searchStatus');
+
+        let toastTimer = null;
+        function showToast(msg) {
+          toastEl.textContent = msg;
+          toastEl.classList.add('show');
+          if (toastTimer) clearTimeout(toastTimer);
+          toastTimer = setTimeout(() => {
+            toastEl.classList.remove('show');
+          }, 2400);
+        }
+
+        // 1. Theme Persistence
+        function applyTheme(theme) {
+          root.setAttribute('data-theme', theme);
+          themeToggleBtn.textContent = theme === 'parchment' ? '🌙 切换暗色' : '☀️ 切换亮色';
+          try {
+            localStorage.setItem(STORAGE_THEME_KEY, theme);
+          } catch (e) {
+            // ignore storage errors
+          }
+        }
+        try {
+          const savedTheme = localStorage.getItem(STORAGE_THEME_KEY);
+          if (savedTheme === 'parchment' || savedTheme === 'obsidian') {
+            applyTheme(savedTheme);
+          }
+        } catch (e) {
+          // ignore
+        }
+        themeToggleBtn.addEventListener('click', () => {
+          const next = root.getAttribute('data-theme') === 'parchment' ? 'obsidian' : 'parchment';
+          applyTheme(next);
+        });
+
+        // 2. Mobile Drawer
+        function closeDrawer() {
+          sidebar.classList.remove('open');
+          backdrop.classList.remove('open');
+        }
+        mobileMenuBtn.addEventListener('click', () => {
+          sidebar.classList.add('open');
+          backdrop.classList.add('open');
+        });
+        backdrop.addEventListener('click', closeDrawer);
+        document.addEventListener('keydown', (ev) => {
+          if (ev.key === 'Escape') {
+            closeDrawer();
+            resetConfirmBox.classList.remove('open');
+          }
+          if (ev.key === '/' && document.activeElement !== searchInput && !['INPUT', 'SELECT', 'TEXTAREA'].includes(document.activeElement?.tagName || '')) {
+            ev.preventDefault();
+            searchInput.focus();
+          }
+        });
+
+        // 3. Checklist State & Progress
+        const checkboxes = Array.from(document.querySelectorAll('input[type="checkbox"][data-task-id]'));
+        let savedTasks = {};
+        try {
+          const rawV2 = localStorage.getItem(STORAGE_TASKS_KEY);
+          if (rawV2 !== null) {
+            savedTasks = JSON.parse(rawV2) || {};
+          } else {
+            const rawV1 = localStorage.getItem(LEGACY_TASKS_KEY);
+            const legacy = rawV1 ? JSON.parse(rawV1) || {} : {};
+            savedTasks = Object.assign({}, DEFAULT_COMPLETED_TASKS, legacy);
+            localStorage.setItem(STORAGE_TASKS_KEY, JSON.stringify(savedTasks));
+          }
+        } catch (e) {
+          savedTasks = Object.assign({}, DEFAULT_COMPLETED_TASKS);
+        }
+
+        function updateProgressUI() {
+          const total = checkboxes.length;
+          let done = 0;
+          const phaseTotals = {};
+          const phaseDone = {};
+
+          for (const cb of checkboxes) {
+            const phase = cb.dataset.phase || '';
+            phaseTotals[phase] = (phaseTotals[phase] || 0) + 1;
+            const item = cb.closest('.task-item');
+            if (cb.checked) {
+              done += 1;
+              phaseDone[phase] = (phaseDone[phase] || 0) + 1;
+              item?.classList.add('completed');
+            } else {
+              item?.classList.remove('completed');
+            }
+          }
+
+          const pct = total > 0 ? Math.round((done / total) * 100) : 0;
+          document.getElementById('overallProgressText').textContent = `${done} / ${total} (${pct}%)`;
+          document.getElementById('overallProgressBar').style.width = `${pct}%`;
+          document.getElementById('mobileProgressPill').textContent = `${done}/${total}`;
+
+          document.querySelectorAll('[data-phase-pill]').forEach((pill) => {
+            const ph = pill.getAttribute('data-phase-pill');
+            const pTotal = phaseTotals[ph] || 0;
+            const pDone = phaseDone[ph] || 0;
+            pill.textContent = `${pDone}/${pTotal}`;
+            pill.classList.toggle('done', pTotal > 0 && pDone === pTotal);
+          });
+        }
+
+        for (const cb of checkboxes) {
+          const id = cb.dataset.taskId;
+          if (id && savedTasks[id]) {
+            cb.checked = true;
+          }
+          cb.addEventListener('change', () => {
+            if (id) {
+              savedTasks[id] = cb.checked;
+              try {
+                localStorage.setItem(STORAGE_TASKS_KEY, JSON.stringify(savedTasks));
+              } catch (e) {
+                // ignore
+              }
+            }
+            updateProgressUI();
+          });
+        }
+        updateProgressUI();
+
+        // Reset Checklist with inline confirmation
+        resetTriggerBtn.addEventListener('click', () => {
+          resetConfirmBox.classList.toggle('open');
+        });
+        resetNoBtn.addEventListener('click', () => {
+          resetConfirmBox.classList.remove('open');
+        });
+        resetYesBtn.addEventListener('click', () => {
+          savedTasks = {};
+          for (const cb of checkboxes) cb.checked = false;
+          try {
+            localStorage.setItem(STORAGE_TASKS_KEY, '{}');
+          } catch (e) {
+            // ignore
+          }
+          updateProgressUI();
+          resetConfirmBox.classList.remove('open');
+          showToast('已清空所有打卡进度');
+        });
+
+        // Export Progress Summary
+        exportBtn.addEventListener('click', () => {
+          const lines = ['# 《灵阵破煞》微信 IAA 上线进度'];
+          for (const cb of checkboxes) {
+            const label = cb.closest('.task-item')?.querySelector('.task-text')?.textContent?.trim() || cb.dataset.taskId;
+            lines.push(`- [${cb.checked ? 'x' : ' '}] ${label}`);
+          }
+          const md = lines.join('\n');
+          if (navigator.clipboard?.writeText) {
+            navigator.clipboard.writeText(md).then(
+              () => showToast('已复制 Markdown 清单进度到剪贴板！'),
+              () => showToast('复制失败，请手动使用导出 PDF 功能'),
+            );
+          } else {
+            showToast('当前环境不支持剪贴板，请用导出 PDF');
+          }
+        });
+
+        printBtn.addEventListener('click', () => {
+          document.querySelectorAll('details.accordion').forEach((d) => {
+            d.open = true;
+          });
+          window.print();
+        });
+
+        // 4. Phase 0 Route Tabs
+        const routeTabBtns = document.querySelectorAll('[data-route-tab]');
+        const routePanels = document.querySelectorAll('[data-route-panel]');
+        routeTabBtns.forEach((btn) => {
+          btn.addEventListener('click', () => {
+            const target = btn.getAttribute('data-route-tab');
+            routeTabBtns.forEach((b) => b.classList.toggle('active', b === btn));
+            routePanels.forEach((p) => p.classList.toggle('active', p.getAttribute('data-route-panel') === target));
+          });
+        });
+
+        // 5. Copy Terminal Commands
+        document.querySelectorAll('[data-copy]').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            const text = btn.getAttribute('data-copy') || '';
+            if (navigator.clipboard?.writeText) {
+              navigator.clipboard.writeText(text).then(() => {
+                showToast('命令已复制：' + text);
+              });
+            } else {
+              showToast('请手动复制命令');
+            }
+          });
+        });
+
+        // 6. Search Filter
+        const searchableBlocks = Array.from(document.querySelectorAll('[data-searchable]'));
+        function runSearch() {
+          const q = searchInput.value.trim().toLowerCase();
+          searchClear.classList.toggle('visible', q.length > 0);
+          if (!q) {
+            searchableBlocks.forEach((el) => el.classList.remove('search-hidden'));
+            searchStatus.textContent = '';
+            return;
+          }
+          let matchCount = 0;
+          searchableBlocks.forEach((el) => {
+            const hit = (el.textContent || '').toLowerCase().includes(q);
+            el.classList.toggle('search-hidden', !hit);
+            if (hit) {
+              matchCount += 1;
+              el.querySelectorAll('details.accordion').forEach((d) => {
+                if ((d.textContent || '').toLowerCase().includes(q)) d.open = true;
+              });
+            }
+          });
+          searchStatus.textContent = matchCount > 0 ? `匹配到 ${matchCount} 个板块` : '未找到相关内容，换个词试试';
+        }
+        searchInput.addEventListener('input', runSearch);
+        searchClear.addEventListener('click', () => {
+          searchInput.value = '';
+          runSearch();
+          searchInput.focus();
+        });
+
+        // 7. Scrollspy
+        const navLinks = Array.from(document.querySelectorAll('.nav-link[data-section]'));
+        navLinks.forEach((link) => {
+          link.addEventListener('click', () => {
+            if (window.innerWidth <= 960) closeDrawer();
+          });
+        });
+
+        if ('IntersectionObserver' in window) {
+          const observer = new IntersectionObserver(
+            (entries) => {
+              for (const entry of entries) {
+                if (entry.isIntersecting) {
+                  const id = entry.target.getAttribute('id');
+                  if (!id) continue;
+                  navLinks.forEach((l) => l.classList.toggle('active', l.getAttribute('data-section') === id));
+                }
+              }
+            },
+            { rootMargin: '-20% 0px -65% 0px', threshold: 0 },
+          );
+          document.querySelectorAll('section[id]').forEach((sec) => observer.observe(sec));
+        }
+
+        // 8. Interactive IAA Revenue & UA ROI Calculator
+        const pairs = [
+          ['rDau', 'inDau'],
+          ['rRvCount', 'inRvCount'],
+          ['rRvEcpm', 'inRvEcpm'],
+          ['rDispCount', 'inDispCount'],
+          ['rDispEcpm', 'inDispEcpm'],
+          ['rCpa', 'inCpa'],
+          ['rLtvMult', 'inLtvMult'],
+        ];
+
+        const inShareMode = document.getElementById('inShareMode');
+        const inTaxRate = document.getElementById('inTaxRate');
+        const inCreditRate = document.getElementById('inCreditRate');
+
+        function fmtMoney(n, digits = 0) {
+          return '¥' + n.toLocaleString('zh-CN', { minimumFractionDigits: digits, maximumFractionDigits: digits });
+        }
+
+        function recalc() {
+          const dau = Math.max(1, Number(document.getElementById('inDau').value) || 0);
+          const rvCount = Math.max(0, Number(document.getElementById('inRvCount').value) || 0);
+          const rvEcpm = Math.max(0, Number(document.getElementById('inRvEcpm').value) || 0);
+          const dispCount = Math.max(0, Number(document.getElementById('inDispCount').value) || 0);
+          const dispEcpm = Math.max(0, Number(document.getElementById('inDispEcpm').value) || 0);
+          const shareBase = Number(inShareMode.value) || 0.5;
+          const taxRate = Number(inTaxRate.value) || 0;
+          const cpa = Math.max(0.05, Number(document.getElementById('inCpa').value) || 2.5);
+          const ltvMult = Math.max(1, Number(document.getElementById('inLtvMult').value) || 1);
+          const creditRate = Number(inCreditRate.value) || 0;
+
+          const rvGrossDay = (dau * rvCount * rvEcpm) / 1000;
+          const dispGrossDay = (dau * dispCount * dispEcpm) / 1000;
+          const grossDay = rvGrossDay + dispGrossDay;
+          const grossArpdau = grossDay / dau;
+
+          let devDay = grossDay * 0.5;
+          if (shareBase >= 0.69) {
+            devDay = Math.min(grossDay, 2000000) * 0.7 + Math.max(0, grossDay - 2000000) * 0.5;
+          }
+          const effectiveShareRate = grossDay > 0 ? devDay / grossDay : shareBase;
+          const devMonth = devDay * 30;
+          const netMonth = devMonth * (1 - taxRate);
+
+          const devArpdau = devDay / dau;
+          const grossLtv30 = grossArpdau * ltvMult;
+          const devLtv30 = grossLtv30 * effectiveShareRate;
+          const adCreditPerUser = grossLtv30 * creditRate;
+
+          const pureRoiPct = (devLtv30 / cpa) * 100;
+          const bookRoiPct = ((devLtv30 + adCreditPerUser) / cpa) * 100;
+
+          document.getElementById('outGrossDay').textContent = fmtMoney(grossDay, grossDay < 100 ? 1 : 0);
+          document.getElementById('outDevDay').textContent = fmtMoney(devDay, devDay < 100 ? 1 : 0);
+          document.getElementById('outDevMonth').textContent = fmtMoney(devMonth, 0);
+          document.getElementById('outNetMonth').textContent = fmtMoney(netMonth, 0);
+          document.getElementById('outDevArpdau').textContent = fmtMoney(devArpdau, 3);
+          document.getElementById('outDevLtv').textContent = fmtMoney(devLtv30, 2);
+          document.getElementById('outPureRoi').textContent = `${pureRoiPct.toFixed(0)}%`;
+          document.getElementById('outBookRoi').textContent = `${bookRoiPct.toFixed(0)}%`;
+
+          const rvSharePct = grossDay > 0 ? Math.round((rvGrossDay / grossDay) * 100) : 0;
+          const dispSharePct = grossDay > 0 ? 100 - rvSharePct : 0;
+          document.getElementById('outMixLabel').textContent = `激励视频 ${rvSharePct}% / 展示类 ${dispSharePct}%`;
+          document.getElementById('mixRvBar').style.width = `${rvSharePct}%`;
+          document.getElementById('mixDispBar').style.width = `${dispSharePct}%`;
+          document.getElementById('outCreditLine').textContent =
+            `每买 1 人返还广告金抵用券：${fmtMoney(adCreditPerUser, 2)}（仅限同主体腾讯广告抵扣买量）`;
+
+          const verdictEl = document.getElementById('outVerdict');
+          verdictEl.classList.remove('verdict-good', 'verdict-warn', 'verdict-bad');
+          if (bookRoiPct >= 115) {
+            verdictEl.classList.add('verdict-good');
+            verdictEl.innerHTML =
+              `<strong>✅ 可小步放量：</strong>账面 ROI 达 <strong>${bookRoiPct.toFixed(0)}%</strong>（纯分成 ${pureRoiPct.toFixed(0)}%），广告金抵扣后具备正向循环基础，可按每次 +20%~30% 预算阶梯加量，同时紧盯资金回款周期。`;
+          } else if (bookRoiPct >= 85) {
+            verdictEl.classList.add('verdict-warn');
+            verdictEl.innerHTML =
+              `<strong>⚠️ 临界打平区：</strong>账面 ROI 为 <strong>${bookRoiPct.toFixed(0)}%</strong>，买量容易白打工。建议先别放大预算：优先用新视频素材把 CPA 往下压，或优化第 1 局引导提高 30 天留存倍数。`;
+          } else {
+            verdictEl.classList.add('verdict-bad');
+            verdictEl.innerHTML =
+              `<strong>🛑 严重倒挂，千万别投流：</strong>当前账面 ROI 仅 <strong>${bookRoiPct.toFixed(0)}%</strong>，每买 1 个人都在直接亏钱。请老老实实先靠自然流量打磨留存和人均看广告次数！`;
+          }
+        }
+
+        pairs.forEach(([rangeId, numId]) => {
+          const rEl = document.getElementById(rangeId);
+          const nEl = document.getElementById(numId);
+          rEl.addEventListener('input', () => {
+            nEl.value = rEl.value;
+            recalc();
+          });
+          nEl.addEventListener('input', () => {
+            const v = Number(nEl.value);
+            if (!Number.isNaN(v)) {
+              rEl.value = String(Math.min(Number(rEl.max), Math.max(Number(rEl.min), v)));
+            }
+            recalc();
+          });
+        });
+        [inShareMode, inTaxRate, inCreditRate].forEach((sel) => sel.addEventListener('change', recalc));
+
+        const PRESETS = {
+          cold: { dau: 600, rvCount: 3.0, rvEcpm: 30, dispCount: 3, dispEcpm: 7, share: '0.5', tax: '0.20', cpa: 2.5, ltvMult: 2.8, credit: '0' },
+          steady: { dau: 10000, rvCount: 4.5, rvEcpm: 40, dispCount: 5, dispEcpm: 10, share: '0.5', tax: '0.03', cpa: 2.2, ltvMult: 4.0, credit: '0.35' },
+          ua: { dau: 3000, rvCount: 4.0, rvEcpm: 38, dispCount: 4.5, dispEcpm: 9, share: '0.5', tax: '0.03', cpa: 2.0, ltvMult: 3.8, credit: '0.40' },
+        };
+
+        document.querySelectorAll('[data-preset]').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            const p = PRESETS[btn.getAttribute('data-preset')];
+            if (!p) return;
+            const setVal = (rId, nId, val) => {
+              document.getElementById(rId).value = String(val);
+              document.getElementById(nId).value = String(val);
+            };
+            setVal('rDau', 'inDau', p.dau);
+            setVal('rRvCount', 'inRvCount', p.rvCount);
+            setVal('rRvEcpm', 'inRvEcpm', p.rvEcpm);
+            setVal('rDispCount', 'inDispCount', p.dispCount);
+            setVal('rDispEcpm', 'inDispEcpm', p.dispEcpm);
+            setVal('rCpa', 'inCpa', p.cpa);
+            setVal('rLtvMult', 'inLtvMult', p.ltvMult);
+            inShareMode.value = p.share;
+            inTaxRate.value = p.tax;
+            inCreditRate.value = p.credit;
+            recalc();
+            showToast('已套用预设模型参数');
+          });
+        });
+
+        recalc();
+      })();
+    </script>
+  </body>
+</html>

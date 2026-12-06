@@ -1,12 +1,29 @@
 import { BIOME_MAP, WORLD_CONFIG } from '../config/biomes';
 import { BOSS_MAP } from '../config/bosses';
+import { WECHAT_COMPLIANCE } from '../config/compliance';
 import { EVOLUTION_MAP, TRIBULATION_CONFIG } from '../config/evolution';
 import { ARTIFACT_VARIANT_MAP, type ArtifactVariantId } from '../config/forgeTax';
 import { HERO_MAP } from '../config/heroes';
 import { BOSS_CONFIG, ENEMY_ARCHETYPES, TUNING } from '../config/params';
+import { SHRINE_ABSORB_SEC } from '../config/shrines';
 import type { PlatformCanvas } from '../platform/types';
 import { isCellSafeInLightningGrid } from './bossAi';
+import {
+  ELITE_AFFIX_META,
+  KEG_EXPLOSION_CONFIG,
+  TREASURE_IMP_REWARD,
+} from './encounterDirector';
 import type { GameEngine } from './engine';
+import {
+  computeHitSquash,
+  computeHitStopJitter,
+  drawChargeRingJuice,
+  drawDamagePopPool,
+  drawEdgeVignette,
+  drawGroundShadow,
+  drawTalismanLockBrackets,
+  fillChainArcPoints,
+} from './juiceRenderer';
 import {
   ARCHETYPE_TO_SPRITE,
   MATERIAL_INDEX,
@@ -50,6 +67,7 @@ export class WorldRenderer {
   private cachedW = 0;
   private cachedH = 0;
   private cachedDpr = 0;
+  private squashScratch = { sx: 1, sy: 1 };
 
   constructor(sprites: SpriteBank | null = null) {
     this.sprites = sprites;
@@ -194,9 +212,18 @@ export class WorldRenderer {
     const zoom = isTitle ? 1 : Math.max(0.5, cam.zoom || 1);
     const viewW = width / zoom;
     const viewH = height / zoom;
+    const hudLayout = !isTitle
+      ? computeGameplayHudLayout(engine.viewport, cam.worldWidth, cam.worldHeight)
+      : null;
 
-    // World-space transform (camera zoom + directional screen shake)
+    // World-space transform (render-only zoom punch + camera zoom + directional screen shake)
     ctx.save();
+    const punchScale = 1 + (engine.zoomPunchOffset || 0);
+    if (punchScale !== 1) {
+      ctx.translate(width * 0.5, height * 0.5);
+      ctx.scale(punchScale, punchScale);
+      ctx.translate(-width * 0.5, -height * 0.5);
+    }
     ctx.scale(zoom, zoom);
     ctx.translate(engine.shakeX / zoom - camX, engine.shakeY / zoom - camY);
 
@@ -241,7 +268,33 @@ export class WorldRenderer {
     this.drawChainArcs(ctx, engine);
     this.drawParticles(ctx, engine, 'smoke', camX, camY, viewW, viewH);
 
-    // 6. Enemies, Heart Demon & Boss
+    // 6. Enemies, Aegis links, Heart Demon & Boss
+    const auraR = ELITE_AFFIX_META.aegis.auraRadius ?? 90;
+    for (let i = 0; i < engine.enemies.length; i++) {
+      const elite = engine.enemies[i];
+      if (!elite || elite.specialKind !== 'elite' || elite.affix !== 'aegis') continue;
+      if (!this.isInView(elite.x, elite.y, auraR + 24, camX, camY, viewW, viewH)) continue;
+      ctx.save();
+      ctx.strokeStyle = 'rgba(194, 139, 255, 0.28)';
+      ctx.lineWidth = 1.4;
+      ctx.setLineDash([6, 5]);
+      ctx.beginPath();
+      ctx.arc(elite.x, elite.y, auraR, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.strokeStyle = 'rgba(194, 139, 255, 0.65)';
+      ctx.lineWidth = 1.8;
+      for (let j = 0; j < engine.enemies.length; j++) {
+        if (i === j) continue;
+        const ally = engine.enemies[j];
+        if (!ally || Math.hypot(ally.x - elite.x, ally.y - elite.y) > auraR) continue;
+        ctx.beginPath();
+        ctx.moveTo(elite.x, elite.y);
+        ctx.lineTo(ally.x, ally.y);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
     for (const e of engine.enemies) {
       if (this.isInView(e.x, e.y, e.radius + 45, camX, camY, viewW, viewH)) {
         this.drawEnemy(ctx, engine, e, nowSec);
@@ -268,20 +321,32 @@ export class WorldRenderer {
       this.drawFacaiOrbitTiles(ctx, engine);
     }
 
-    // 10. Floating combo / callout text
+    // 10. Damage number pool & floating combo / callout text
+    drawDamagePopPool(ctx, engine.damagePops, { camX, camY, viewW, viewH });
     this.drawFloatingTexts(ctx, engine);
 
     ctx.restore(); // End world-space camera transform
 
-    // Screen-space tactical overlays
-    if (!isTitle) {
+    // Screen-space tactical overlays (reusing single cached hudLayout per frame)
+    if (!isTitle && hudLayout) {
       if (engine.boss.active) {
-        this.drawBossHudBar(ctx, engine);
+        this.drawBossHudBar(ctx, engine, hudLayout);
       }
       if (engine.phase === 'PLAYING') {
-        this.drawOffscreenIndicators(ctx, engine, camX, camY, width, height, zoom);
-        this.drawMiniMap(ctx, engine, viewW, viewH);
+        this.drawOffscreenIndicators(ctx, engine, camX, camY, width, height, zoom, hudLayout);
+        this.drawMiniMap(ctx, engine, viewW, viewH, hudLayout);
       }
+    }
+
+    // 10b. Reactive edge vignette (Fever / Boss weak / Low HP / Peril, zero shadowBlur)
+    if (engine.phase === 'PLAYING') {
+      drawEdgeVignette(ctx, width, height, {
+        lowHpAlpha: engine.player.hp <= 1 && engine.player.maxHp > 1 ? 0.85 : 0,
+        bossWeakAlpha: engine.boss.active && engine.boss.weakFrames > 0 ? 0.72 : 0,
+        perilAlpha: engine.afkLockedActive || (engine.boss.active && engine.boss.phase2) ? 0.62 : 0,
+        feverAlpha: engine.combatFeel.feverActive ? 0.88 : 0,
+        timeSec: nowSec,
+      });
     }
 
     // 11. Screen flash alternating light/dark (#221)
@@ -684,7 +749,7 @@ export class WorldRenderer {
 
     ctx.strokeStyle = ringColor;
     ctx.lineWidth = ringLineW;
-    if (hero.ringStyle === 'rally_cone') {
+    if (!WECHAT_COMPLIANCE && hero.ringStyle === 'rally_cone') {
       ctx.setLineDash([12, 5]);
     } else if (hero.ringStyle === 'matrix') {
       ctx.setLineDash([7, 4]);
@@ -695,7 +760,7 @@ export class WorldRenderer {
     ctx.setLineDash([]);
 
     // Te Youpu 75-degree golden megaphone cone preview along heading
-    if (hero.ringStyle === 'rally_cone' && engine.phase === 'PLAYING') {
+    if (!WECHAT_COMPLIANCE && hero.ringStyle === 'rally_cone' && engine.phase === 'PLAYING') {
       const hc = engine.heroCombat;
       const surge = hc.rallyHype >= 100;
       const reach = Math.max(96, r * 1.55) * (surge ? 1.25 : 1);
@@ -738,7 +803,7 @@ export class WorldRenderer {
     ctx.strokeStyle = ringColor;
     ctx.globalAlpha = isGolden ? 0.85 : 0.55;
     ctx.lineWidth = 1.6;
-    if (hero.ringStyle === 'starlink') {
+    if (!WECHAT_COMPLIANCE && hero.ringStyle === 'starlink') {
       for (let i = 0; i < 4; i++) {
         const a = (i / 4) * Math.PI * 2;
         ctx.beginPath();
@@ -782,7 +847,7 @@ export class WorldRenderer {
         ctx.stroke();
       }
     } else {
-      const tickCount = hero.ringStyle === 'rally_cone' ? 6 : 8;
+      const tickCount = !WECHAT_COMPLIANCE && hero.ringStyle === 'rally_cone' ? 6 : 8;
       for (let i = 0; i < tickCount; i++) {
         const a = (i / tickCount) * Math.PI * 2;
         ctx.beginPath();
@@ -792,6 +857,23 @@ export class WorldRenderer {
       }
     }
     ctx.restore();
+
+    let lockedCount = engine.boss.active && engine.boss.lockedByRing ? 1 : 0;
+    for (let i = 0; i < engine.enemies.length; i++) {
+      if (engine.enemies[i].lockedByRing) lockedCount += 1;
+    }
+    drawChargeRingJuice(
+      ctx,
+      0,
+      0,
+      r,
+      p.chargeRatio,
+      sweet,
+      isGolden,
+      engine.sweetLockFlashFrames,
+      lockedCount,
+      nowSec,
+    );
 
     ctx.restore();
   }
@@ -834,7 +916,8 @@ export class WorldRenderer {
       return;
     }
 
-    // #047 Freeze micro-vibration on player (±1px)
+    // Ground contact shadow & #047 freeze micro-vibration on player (±1px)
+    drawGroundShadow(ctx, p.x, p.y + p.radius * 0.82, p.radius * 0.96, p.radius * 0.42, 0.42);
     const freezeJitterX = engine.hitStopFrames > 0 ? Math.sin(nowSec * 90) * 1.1 : 0;
     const freezeJitterY = engine.hitStopFrames > 0 ? Math.cos(nowSec * 90) * 1.1 : 0;
 
@@ -1131,7 +1214,7 @@ export class WorldRenderer {
     }
 
     // Te Youpu YMCA dance cadence & Rally Hype meter
-    if (hero.id === 'teyoupu' && engine.phase === 'PLAYING') {
+    if (!WECHAT_COMPLIANCE && hero.id === 'teyoupu' && engine.phase === 'PLAYING') {
       const hc = engine.heroCombat;
       const hypeRatio = Math.max(0, Math.min(1, hc.rallyHype / 100));
       if (hypeRatio > 0) {
@@ -1162,7 +1245,7 @@ export class WorldRenderer {
       const badgeColor = isYang ? '#ffd463' : '#b794ff';
       const bgColor = isYang ? 'rgba(42, 32, 12, 0.88)' : 'rgba(26, 20, 44, 0.88)';
       const badgeText = `下次破阵: ${nextPol}`;
-      const badgeY = p.y - p.radius - (hero.id === 'teyoupu' ? 34 : 24);
+      const badgeY = p.y - p.radius - (!WECHAT_COMPLIANCE && hero.id === 'teyoupu' ? 34 : 24);
       ctx.save();
       ctx.font = 'bold 11.5px "PingFang SC", sans-serif';
       const tw = ctx.measureText(badgeText).width;
@@ -1577,14 +1660,49 @@ export class WorldRenderer {
     nowSec: number,
   ): void {
     const cfg = ENEMY_ARCHETYPES[e.archetype];
-    // #047 Victim vibrates ±3.5px during hit-stop
     const jitterX =
       engine.hitStopFrames > 0 && e.hitFlashFrames > 0
-        ? (Math.sin(engine.hitStopFrames * 47 + e.id) >= 0 ? 3.5 : -3.5)
+        ? computeHitStopJitter(engine.hitStopFrames, engine.hitStopMaxFrames, 3.5, e.id)
         : 0;
+    const sq = computeHitSquash(e.hitFlashFrames, 5, this.squashScratch);
 
     ctx.save();
     ctx.translate(e.x + jitterX, e.y);
+    drawGroundShadow(ctx, 0, e.radius * 0.85, e.radius * 0.9, e.radius * 0.38, 0.38);
+
+    // Special encounter ground halos (keg / treasure_imp / elite)
+    if (e.specialKind === 'keg') {
+      const pulse = 1 + Math.sin(nowSec * 12 + e.id) * 0.1;
+      ctx.fillStyle = 'rgba(255, 107, 74, 0.18)';
+      ctx.beginPath();
+      ctx.arc(0, 0, (e.radius + 10) * pulse, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = Math.sin(nowSec * 14) > 0 ? KEG_EXPLOSION_CONFIG.ringColor : KEG_EXPLOSION_CONFIG.coreColor;
+      ctx.lineWidth = 2.6;
+      ctx.beginPath();
+      ctx.arc(0, 0, (e.radius + 7) * pulse, 0, Math.PI * 2);
+      ctx.stroke();
+    } else if (e.specialKind === 'treasure_imp') {
+      const pulse = 1 + Math.sin(nowSec * 9) * 0.08;
+      ctx.fillStyle = 'rgba(255, 212, 99, 0.22)';
+      ctx.beginPath();
+      ctx.arc(0, 0, (e.radius + 11) * pulse, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = TREASURE_IMP_REWARD.color;
+      ctx.lineWidth = 2.2;
+      ctx.setLineDash([5, 4]);
+      ctx.beginPath();
+      ctx.arc(0, 0, e.radius + 9, nowSec * 2.5, nowSec * 2.5 + Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+    } else if (e.specialKind === 'elite' && e.affix) {
+      const meta = ELITE_AFFIX_META[e.affix];
+      ctx.strokeStyle = meta.color;
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      ctx.arc(0, 0, e.radius + 6.5, 0, Math.PI * 2);
+      ctx.stroke();
+    }
 
     // Telegraph lines (#049 clear windup before shooting/dashing!)
     if (e.telegraphFrames > 0) {
@@ -1604,7 +1722,7 @@ export class WorldRenderer {
       const bob = 1 + Math.sin(nowSec * 6.5 + e.id) * 0.04;
       const sz = r * 3.55;
       ctx.save();
-      ctx.scale(bob, 2 - bob);
+      ctx.scale(bob * sq.sx, (2 - bob) * sq.sy);
       this.drawSpriteFrame(
         ctx,
         sprite,
@@ -1615,6 +1733,8 @@ export class WorldRenderer {
       );
       ctx.restore();
     } else {
+      ctx.save();
+      ctx.scale(sq.sx, sq.sy);
       // Procedural fallback per archetype (#204, #122)
       ctx.fillStyle = e.hitFlashFrames > 0 ? '#ffffff' : cfg.color;
       ctx.strokeStyle = cfg.accent;
@@ -1659,6 +1779,7 @@ export class WorldRenderer {
       ctx.closePath();
       ctx.fill();
       ctx.stroke();
+      ctx.restore();
     }
 
     // Armor indicator ring on unbroken 铁甲妖
@@ -1670,12 +1791,58 @@ export class WorldRenderer {
       ctx.stroke();
     }
 
-    // Lock-on talisman reticle when inside player's charge ring!
+    // Lock-on talisman corner brackets when inside player's charge ring
     if (e.lockedByRing) {
-      ctx.strokeStyle = '#ffd463';
-      ctx.lineWidth = 1.8;
-      const lr = r + 6;
-      ctx.strokeRect(-lr, -lr, lr * 2, lr * 2);
+      const ringGolden =
+        engine.player.chargeRatio >= engine.getSweetSpotThreshold() && engine.isGoldenEarnedNow();
+      drawTalismanLockBrackets(ctx, 0, 0, r, ringGolden, nowSec);
+    }
+
+    // Special encounter overhead tags (keg / treasure_imp / elite crown)
+    if (e.specialKind === 'keg') {
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.font = 'bold 11px "PingFang SC", sans-serif';
+      ctx.strokeStyle = '#09080c';
+      ctx.lineWidth = 2.6;
+      ctx.strokeText('爆', 0, -r - 11);
+      ctx.fillStyle = '#ffd463';
+      ctx.fillText('爆', 0, -r - 11);
+    } else if (e.specialKind === 'treasure_imp') {
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.font = 'bold 11px "PingFang SC", sans-serif';
+      ctx.strokeStyle = '#09080c';
+      ctx.lineWidth = 2.6;
+      ctx.strokeText('宝', 0, -r - 12);
+      ctx.fillStyle = '#ffd463';
+      ctx.fillText('宝', 0, -r - 12);
+      const frac = Math.max(0, Math.min(1, (e.fleeTimerSec ?? 0) / TREASURE_IMP_REWARD.fleeDurationSec));
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.72)';
+      ctx.fillRect(-r, -r - 5, r * 2, 2.5);
+      ctx.fillStyle = '#ffd463';
+      ctx.fillRect(-r, -r - 5, r * 2 * frac, 2.5);
+    } else if (e.specialKind === 'elite' && e.affix) {
+      const meta = ELITE_AFFIX_META[e.affix];
+      const cy = -r - 10;
+      ctx.fillStyle = meta.color;
+      ctx.strokeStyle = '#09080c';
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.moveTo(-7, cy + 4);
+      ctx.lineTo(-5, cy - 3);
+      ctx.lineTo(0, cy + 1);
+      ctx.lineTo(5, cy - 3);
+      ctx.lineTo(7, cy + 4);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.font = 'bold 10.5px "PingFang SC", sans-serif';
+      ctx.lineWidth = 2.4;
+      ctx.strokeText(meta.label, 0, cy - 8);
+      ctx.fillText(meta.label, 0, cy - 8);
     }
 
     // Slowed status indicator (Kapibula / Ma Nong Jun)
@@ -1717,11 +1884,13 @@ export class WorldRenderer {
     const rt = engine.bossRuntime;
     const jitterX =
       engine.hitStopFrames > 0 && b.hitFlashFrames > 0
-        ? (Math.sin(engine.hitStopFrames * 53) >= 0 ? 4.5 : -4.5)
+        ? computeHitStopJitter(engine.hitStopFrames, engine.hitStopMaxFrames, 4.5, 53)
         : 0;
+    const sq = computeHitSquash(b.hitFlashFrames, 6, this.squashScratch);
 
     ctx.save();
     ctx.translate(b.x + jitterX, b.y);
+    drawGroundShadow(ctx, 0, b.radius * 0.9, b.radius * 1.12, b.radius * 0.44, 0.46);
 
     // Beam telegraph or active beam (玄冥魔尊)
     if (b.beamTelegraphFrames > 0) {
@@ -1791,7 +1960,7 @@ export class WorldRenderer {
       const sz = b.radius * 3.55;
       const hoverPulse = 1 + Math.sin(nowSec * 3.6) * 0.025;
       ctx.save();
-      ctx.scale(hoverPulse, hoverPulse);
+      ctx.scale(hoverPulse * sq.sx, hoverPulse * sq.sy);
       this.drawSpriteFrame(
         ctx,
         bossSprite,
@@ -1876,9 +2045,9 @@ export class WorldRenderer {
     }
 
     if (b.lockedByRing) {
-      ctx.strokeStyle = '#ffd463';
-      ctx.lineWidth = 2.5;
-      ctx.strokeRect(-b.radius - 8, -b.radius - 8, (b.radius + 8) * 2, (b.radius + 8) * 2);
+      const ringGolden =
+        engine.player.chargeRatio >= engine.getSweetSpotThreshold() && engine.isGoldenEarnedNow();
+      drawTalismanLockBrackets(ctx, 0, 0, b.radius + 2, ringGolden, nowSec);
     }
 
     ctx.restore();
@@ -2051,6 +2220,7 @@ export class WorldRenderer {
   ): void {
     ctx.save();
     ctx.translate(demon.x, demon.y);
+    drawGroundShadow(ctx, 0, demon.radius * 0.86, demon.radius * 0.95, demon.radius * 0.4, 0.4);
 
     // Purple flame aura (zero shadowBlur)
     const auraPulse = 1 + Math.sin(nowSec * 9) * 0.08;
@@ -2421,6 +2591,54 @@ export class WorldRenderer {
           engine.playerInSpring ? '#ffd463' : '#59d2b0',
           -r - 24,
         );
+      } else if (ev.kind === 'shrine') {
+        const pulse = 1 + Math.sin(nowSec * 4.2) * 0.05;
+        const r = ev.radius * pulse;
+        const inShrine = engine.playerInShrine;
+        ctx.fillStyle = inShrine ? 'rgba(217, 155, 255, 0.24)' : 'rgba(217, 155, 255, 0.11)';
+        ctx.beginPath();
+        ctx.arc(0, 0, r, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.strokeStyle = '#ffd463';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        for (let k = 0; k < 4; k++) {
+          const a = nowSec * 0.9 + (k * Math.PI) / 2;
+          const px = Math.cos(a) * 18;
+          const py = Math.sin(a) * 18;
+          if (k === 0) ctx.moveTo(px, py);
+          else ctx.lineTo(px, py);
+        }
+        ctx.closePath();
+        ctx.stroke();
+
+        ctx.strokeStyle = inShrine ? '#ffd463' : 'rgba(217, 155, 255, 0.78)';
+        ctx.lineWidth = 2.2;
+        ctx.setLineDash([8, 5]);
+        ctx.beginPath();
+        ctx.arc(0, 0, r, -nowSec * 0.7, -nowSec * 0.7 + Math.PI * 2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        const absorbCap = ev.maxAbsorbSec ?? SHRINE_ABSORB_SEC;
+        const absorbRatio = Math.max(0, Math.min(1, (ev.absorbSec ?? 0) / Math.max(0.1, absorbCap)));
+        if (absorbRatio > 0.01) {
+          ctx.strokeStyle = '#ffd463';
+          ctx.lineWidth = 3.5;
+          ctx.beginPath();
+          ctx.arc(0, 0, r + 4.5, -Math.PI / 2, -Math.PI / 2 + absorbRatio * Math.PI * 2);
+          ctx.stroke();
+        }
+        this.drawWorldEventPill(
+          ctx,
+          '天机坛',
+          '#e8c7ff',
+          inShrine ? `启坛感应 ${Math.round(absorbRatio * 100)}%` : '站入0.9秒择誓约',
+          inShrine ? '#ffd463' : '#d99bff',
+          inShrine ? '#ffd463' : '#d99bff',
+          -r - 24,
+        );
       } else {
         const flash = ev.hitFlashFrames > 0;
         const r = ev.radius;
@@ -2473,14 +2691,14 @@ export class WorldRenderer {
     }
   }
 
-  private drawBossHudBar(ctx: CanvasRenderingContext2D, engine: GameEngine): void {
+  private drawBossHudBar(
+    ctx: CanvasRenderingContext2D,
+    engine: GameEngine,
+    hudLayout: ReturnType<typeof computeGameplayHudLayout>,
+  ): void {
     const b = engine.boss;
     const bossDef = BOSS_MAP[b.bossId ?? 'boss_xuanming'];
-    const layout = computeGameplayHudLayout(
-      engine.viewport,
-      engine.camera.worldWidth,
-      engine.camera.worldHeight,
-    ).boss;
+    const layout = hudLayout.boss;
     const { panelRect, barX, barY, barW, titleY } = layout;
     const phaseTag = b.phase2 ? ' · 二阶狂化' : '';
 
@@ -2506,8 +2724,14 @@ export class WorldRenderer {
 
     ctx.fillStyle = 'rgba(0, 0, 0, 0.78)';
     ctx.fillRect(barX, barY, barW, 8);
+    const hpRatio = Math.max(0, b.hp / Math.max(1, b.maxHp));
+    const trailRatio = Math.max(hpRatio, Math.min(1, engine.bossTrailHpRatio));
+    if (trailRatio > hpRatio + 0.002) {
+      ctx.fillStyle = '#fff2bd';
+      ctx.fillRect(barX, barY, barW * trailRatio, 8);
+    }
     ctx.fillStyle = b.phase2 ? '#ff5c8a' : '#e04f62';
-    ctx.fillRect(barX, barY, barW * Math.max(0, b.hp / b.maxHp), 8);
+    ctx.fillRect(barX, barY, barW * hpRatio, 8);
 
     // 50% vertical phase-threshold notch on the Boss HP bar
     const notchX = Math.round(barX + barW * BOSS_CONFIG.phase2Threshold);
@@ -2534,13 +2758,9 @@ export class WorldRenderer {
     vw: number,
     vh: number,
     zoom: number,
+    hudLayout: ReturnType<typeof computeGameplayHudLayout>,
   ): void {
     const padX = 28;
-    const hudLayout = computeGameplayHudLayout(
-      engine.viewport,
-      engine.camera.worldWidth,
-      engine.camera.worldHeight,
-    );
     const bossBottom = engine.boss.active ? hudLayout.boss.bottomY + 10 : 0;
     const minY = Math.max(
       engine.viewport.safeTop + 98,
@@ -2623,12 +2843,28 @@ export class WorldRenderer {
     if (engine.boss.active) {
       drawMarker(engine.boss.x, engine.boss.y, '#eb6ad2', '魔尊');
     }
+    if (engine.rushWarningDirAngle !== null) {
+      const ang = engine.rushWarningDirAngle;
+      drawMarker(
+        engine.player.x + Math.cos(ang) * 420,
+        engine.player.y + Math.sin(ang) * 420,
+        '#ff964f',
+        '妖潮!',
+        true,
+      );
+    }
+    for (const e of engine.enemies) {
+      if (e.specialKind === 'treasure_imp') {
+        drawMarker(e.x, e.y, '#ffd463', '聚宝灵童', true);
+      }
+    }
     for (const ev of engine.worldEvents) {
       drawMarker(
         ev.x,
         ev.y,
-        ev.kind === 'spring' ? '#59d2b0' : '#ff7b5c',
-        ev.kind === 'spring' ? '聚灵泉' : '赤晶矿',
+        ev.kind === 'spring' ? '#59d2b0' : ev.kind === 'shrine' ? '#d99bff' : '#ff7b5c',
+        ev.kind === 'spring' ? '聚灵泉' : ev.kind === 'shrine' ? '天机坛' : '赤晶矿',
+        ev.kind === 'shrine',
       );
     }
   }
@@ -2638,12 +2874,8 @@ export class WorldRenderer {
     engine: GameEngine,
     viewW: number,
     viewH: number,
+    hudLayout: ReturnType<typeof computeGameplayHudLayout>,
   ): void {
-    const hudLayout = computeGameplayHudLayout(
-      engine.viewport,
-      engine.camera.worldWidth,
-      engine.camera.worldHeight,
-    );
     const { x: mx, y: my, w: mapW, h: mapH } = hudLayout.miniMapRect;
     const sx = mapW / Math.max(1, engine.camera.worldWidth);
     const sy = mapH / Math.max(1, engine.camera.worldHeight);
@@ -2671,7 +2903,7 @@ export class WorldRenderer {
 
     // Events
     for (const ev of engine.worldEvents) {
-      ctx.fillStyle = ev.kind === 'spring' ? '#59d2b0' : '#ff7b5c';
+      ctx.fillStyle = ev.kind === 'spring' ? '#59d2b0' : ev.kind === 'shrine' ? '#d99bff' : '#ff7b5c';
       ctx.fillRect(mx + ev.x * sx - 1.5, my + ev.y * sy - 1.5, 3, 3);
     }
 
@@ -2873,7 +3105,7 @@ export class WorldRenderer {
     }
 
     // 2. 特有谱: 75-degree golden megaphone cone waves + directional Pixel FX blast
-    for (const wave of hc.activeConeWaves) {
+    if (!WECHAT_COMPLIANCE) for (const wave of hc.activeConeWaves) {
       const progress = 1 - wave.lifeFrames / Math.max(1, wave.maxLifeFrames);
       const alpha = wave.lifeFrames / Math.max(1, wave.maxLifeFrames);
       const halfSpread = wave.spreadRad * 0.5;
@@ -2908,7 +3140,7 @@ export class WorldRenderer {
     }
 
     // 3. 马特拉: landing pad crosshair & pending Starship slams / orbital lasers
-    if (engine.player.charging && hc.landingCrosshair.active) {
+    if (!WECHAT_COMPLIANCE && engine.player.charging && hc.landingCrosshair.active) {
       const pad = hc.landingCrosshair;
       ctx.save();
       ctx.translate(pad.x, pad.y);
@@ -2928,7 +3160,7 @@ export class WorldRenderer {
       ctx.restore();
     }
 
-    for (const slam of hc.pendingSlams) {
+    if (!WECHAT_COMPLIANCE) for (const slam of hc.pendingSlams) {
       const progress = 1 - Math.max(0, slam.delayFrames) / Math.max(1, slam.maxDelayFrames);
       ctx.save();
       ctx.translate(slam.x, slam.y);
@@ -2999,7 +3231,11 @@ export class WorldRenderer {
       ctx.fillStyle = '#3cff7e';
       ctx.font = 'bold 11px monospace';
       ctx.textAlign = 'left';
-      ctx.fillText('kill -9', box.x - box.halfW + 4, box.y - box.halfH - 6);
+      ctx.fillText(
+        WECHAT_COMPLIANCE ? '进程清零' : 'kill -9',
+        box.x - box.halfW + 4,
+        box.y - box.halfH - 6,
+      );
       ctx.restore();
     }
 
@@ -3333,12 +3569,7 @@ export class WorldRenderer {
       ctx.save();
 
       if (style === 'plasma' || style === 'heal' || style === 'crit') {
-        ctx.globalAlpha = alpha * 0.65;
-        ctx.strokeStyle = s.color;
-        ctx.lineWidth = s.lineWidth * alpha;
-        ctx.beginPath();
-        ctx.arc(s.x, s.y, s.radius, 0, Math.PI * 2);
-        ctx.stroke();
+        this.strokeGuardedCircle(ctx, s.x, s.y, s.radius, s.color, s.lineWidth * alpha, alpha * 0.65);
         const row =
           style === 'plasma'
             ? VFX_HERO_ROW.plasma_explosion
@@ -3358,13 +3589,8 @@ export class WorldRenderer {
         ctx.arc(s.x, s.y, s.radius, 0, Math.PI * 2);
         ctx.fill();
 
-        // Multi-ring stroke scaled to stage
-        ctx.globalAlpha = alpha;
-        ctx.strokeStyle = s.color;
-        ctx.lineWidth = s.lineWidth * alpha * stageScale;
-        ctx.beginPath();
-        ctx.arc(s.x, s.y, s.radius, 0, Math.PI * 2);
-        ctx.stroke();
+        // Dark ink guard rim + multi-ring stroke scaled to stage
+        this.strokeGuardedCircle(ctx, s.x, s.y, s.radius, s.color, s.lineWidth * alpha * stageScale, alpha);
 
         ctx.globalAlpha = alpha * 0.72;
         ctx.strokeStyle = style === 'golden_nova' ? '#fff8dc' : s.color;
@@ -3426,16 +3652,32 @@ export class WorldRenderer {
           ctx.restore();
         }
       } else {
-        ctx.globalAlpha = alpha;
-        ctx.strokeStyle = s.color;
-        ctx.lineWidth = s.lineWidth * alpha;
-        ctx.beginPath();
-        ctx.arc(s.x, s.y, s.radius, 0, Math.PI * 2);
-        ctx.stroke();
+        this.strokeGuardedCircle(ctx, s.x, s.y, s.radius, s.color, s.lineWidth * alpha, alpha);
       }
 
       ctx.restore();
     }
+  }
+
+  private strokeGuardedCircle(
+    ctx: CanvasRenderingContext2D,
+    x: number,
+    y: number,
+    r: number,
+    color: string,
+    lw: number,
+    alpha: number,
+  ): void {
+    ctx.beginPath();
+    ctx.arc(x, y, r, 0, Math.PI * 2);
+    ctx.globalAlpha = alpha * 0.54;
+    ctx.strokeStyle = 'rgba(9, 8, 12, 0.82)';
+    ctx.lineWidth = lw + 2.4;
+    ctx.stroke();
+    ctx.globalAlpha = alpha;
+    ctx.strokeStyle = color;
+    ctx.lineWidth = lw;
+    ctx.stroke();
   }
 
   private drawSlashBeams(ctx: CanvasRenderingContext2D, engine: GameEngine): void {
@@ -3477,31 +3719,15 @@ export class WorldRenderer {
   private drawChainArcs(ctx: CanvasRenderingContext2D, engine: GameEngine): void {
     for (const arc of engine.chainArcs) {
       const t = arc.life / arc.maxLife;
-      const dx = arc.x2 - arc.x1;
-      const dy = arc.y2 - arc.y1;
-      const len = Math.hypot(dx, dy) || 1;
-      const nx = -dy / len;
-      const ny = dx / len;
-      const amp = Math.min(18, len * 0.18) * t;
-
-      const pts: Array<{ x: number; y: number }> = [{ x: arc.x1, y: arc.y1 }];
-      for (let k = 1; k <= 4; k++) {
-        const frac = k / 5;
-        const jitter = Math.sin(arc.seed * 13.7 + k * 4.3) * amp;
-        pts.push({
-          x: arc.x1 + dx * frac + nx * jitter,
-          y: arc.y1 + dy * frac + ny * jitter,
-        });
-      }
-      pts.push({ x: arc.x2, y: arc.y2 });
+      const pts = fillChainArcPoints(arc.x1, arc.y1, arc.x2, arc.y2, arc.seed, t);
 
       ctx.save();
       ctx.lineCap = 'round';
       ctx.lineJoin = 'round';
 
       ctx.beginPath();
-      ctx.moveTo(pts[0].x, pts[0].y);
-      for (let k = 1; k < pts.length; k++) ctx.lineTo(pts[k].x, pts[k].y);
+      ctx.moveTo(pts[0], pts[1]);
+      for (let k = 2; k < 12; k += 2) ctx.lineTo(pts[k], pts[k + 1]);
       ctx.globalAlpha = t * 0.85;
       ctx.strokeStyle = arc.color;
       ctx.lineWidth = Math.max(1.6, 4.5 * t);

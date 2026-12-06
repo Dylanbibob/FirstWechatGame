@@ -421,3 +421,19 @@ export function drawVectorUiIcon(
 
   ctx.restore();
 }
+
+/** Shared card bounds for WeChat Friend Leaderboard sharedCanvas & fallback list. */
+export function computeLeaderboardCardRect(
+  viewport: Pick<ViewportMetrics, 'width' | 'height' | 'safeTop' | 'safeBottom'>,
+): Rect {
+  const summaryY = viewport.safeTop + 46;
+  const tabY = summaryY + 76;
+  const cardTop = tabY + 52;
+  const footerY = viewport.height - viewport.safeBottom - 50;
+  return {
+    x: 20,
+    y: cardTop,
+    w: viewport.width - 40,
+    h: Math.max(220, footerY - cardTop - 12),
+  };
+}

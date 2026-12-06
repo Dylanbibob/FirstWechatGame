@@ -652,7 +652,7 @@ function stepXuanming(ctx: BossStepContext, res: BossStepResult, dt: number): vo
 
   if (boss.beamActiveFrames > 0) {
     boss.beamActiveFrames -= 1;
-    boss.beamAngle += boss.phase2 ? 0.025 : 0.018;
+    boss.beamAngle += boss.phase2 ? 0.032 : 0.018;
     const bx2 = boss.x + Math.cos(boss.beamAngle) * 700;
     const by2 = boss.y + Math.sin(boss.beamAngle) * 700;
     if (pointToSegmentDist(playerX, playerY, boss.x, boss.y, bx2, by2) < playerRadius + 9) {
@@ -675,11 +675,11 @@ function stepXuanming(ctx: BossStepContext, res: BossStepResult, dt: number): vo
         res.bullets.push({ x: boss.x, y: boss.y, angle: ang, speed: spd, radius: 6, color: '#eb6ad2' });
       }
       boss.castPoseFrames = 24;
-      boss.patternTimer = 1.65;
+      boss.patternTimer = boss.phase2 ? 1.25 : 1.65;
     } else if (pIdx === 1) {
       boss.beamAngle = Math.atan2(playerY - boss.y, playerX - boss.x) - 0.22;
       boss.beamTelegraphFrames = 54;
-      boss.patternTimer = 2.0;
+      boss.patternTimer = boss.phase2 ? 1.55 : 2.0;
       res.callout = { text: ctx.runtime.def.callouts.signature, color: '#eb6ad2' };
     } else {
       if (enemyCount < 7) {
@@ -691,7 +691,7 @@ function stepXuanming(ctx: BossStepContext, res: BossStepResult, dt: number): vo
         res.minions.push({ archetype: 'wisp', x: boss.x + 46, y: boss.y + 32 });
       }
       boss.castPoseFrames = 24;
-      boss.patternTimer = 1.8;
+      boss.patternTimer = boss.phase2 ? 1.45 : 1.8;
     }
   }
 }

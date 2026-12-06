@@ -1,8 +1,10 @@
-import { WECHAT_REWARDED_AD_UNIT_ID } from '../config/params';
+import { getWeChatRewardedAdUnitId } from '../config/params';
+import { createNoopGlobalLeaderboardProvider } from '../game/globalLeaderboard';
 import type {
   AdPlacement,
   AudioContextLike,
   BgmPlayerLike,
+  FriendRankAuthStatus,
   HapticTier,
   PlatformAdapter,
   PlatformCanvas,
@@ -27,6 +29,7 @@ interface WxTouch {
 export class WeChatAdapter implements PlatformAdapter {
   readonly kind = 'wechat' as const;
   readonly debugEnabled = false;
+  readonly globalLeaderboard = createNoopGlobalLeaderboardProvider();
 
   private canvas: PlatformCanvas;
   private metrics: ViewportMetrics;
@@ -35,12 +38,15 @@ export class WeChatAdapter implements PlatformAdapter {
   private forceReleaseTouch: (() => void) | null = null;
   private toastText: string | null = null;
   private toastTimer: ReturnType<typeof setTimeout> | null = null;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  private rewardedAds = new Map<string, any>();
 
   constructor() {
     this.canvas = wx.createCanvas() as PlatformCanvas;
     this.metrics = this.measure();
     this.applyCanvasScale();
     this.registerShareMenu();
+    this.preloadConfiguredRewardedAds();
   }
 
   private measure(): ViewportMetrics {
@@ -299,52 +305,90 @@ export class WeChatAdapter implements PlatformAdapter {
     }
   }
 
+  private preloadConfiguredRewardedAds(): void {
+    if (typeof wx === 'undefined' || typeof wx.createRewardedVideoAd !== 'function') return;
+    const placements: AdPlacement[] = ['revive', 'reroll', 'double_stones', 'forge_charm'];
+    const seen = new Set<string>();
+    for (const placement of placements) {
+      const adUnitId = getWeChatRewardedAdUnitId(placement);
+      if (!adUnitId || seen.has(adUnitId)) continue;
+      seen.add(adUnitId);
+      const videoAd = this.getOrCreateRewardedAd(adUnitId);
+      try {
+        void videoAd?.load?.()?.catch?.(() => undefined);
+      } catch {
+        // Ignore preload error
+      }
+    }
+  }
+
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  private getOrCreateRewardedAd(adUnitId: string): any {
+    const cached = this.rewardedAds.get(adUnitId);
+    if (cached) return cached;
+    const videoAd = wx.createRewardedVideoAd({ adUnitId });
+    this.rewardedAds.set(adUnitId, videoAd);
+    return videoAd;
+  }
+
+  isRewardedAdAvailable(placement: AdPlacement): boolean {
+    if (typeof wx === 'undefined' || typeof wx.createRewardedVideoAd !== 'function') {
+      return false;
+    }
+    return getWeChatRewardedAdUnitId(placement).length > 0;
+  }
+
+  reportEvent(eventId: string, data?: Record<string, string | number>): void {
+    try {
+      if (typeof wx !== 'undefined' && typeof wx.reportEvent === 'function') {
+        wx.reportEvent(eventId, data ?? {});
+      }
+    } catch {
+      // Ignore analytics errors
+    }
+  }
+
   showRewardedAd(
     placement: AdPlacement,
-    onSimulateOverlay?: (active: boolean, secondsLeft: number, placement: AdPlacement) => void,
+    _onSimulateOverlay?: (active: boolean, secondsLeft: number, placement: AdPlacement) => void,
   ): Promise<boolean> {
-    const adUnitId = WECHAT_REWARDED_AD_UNIT_ID.trim();
-    if (!adUnitId || typeof wx.createRewardedVideoAd !== 'function') {
-      // Tourist / unconfigured adUnitId fallback simulation
-      return new Promise((resolve) => {
-        let left = 3;
-        onSimulateOverlay?.(true, left, placement);
-        const timer = setInterval(() => {
-          left -= 1;
-          if (left <= 0) {
-            clearInterval(timer);
-            onSimulateOverlay?.(false, 0, placement);
-            resolve(true);
-          } else {
-            onSimulateOverlay?.(true, left, placement);
-          }
-        }, 1000);
-      });
+    const adUnitId = getWeChatRewardedAdUnitId(placement);
+    if (!adUnitId || typeof wx === 'undefined' || typeof wx.createRewardedVideoAd !== 'function') {
+      return Promise.resolve(false);
     }
 
     return new Promise((resolve) => {
       try {
-        const videoAd = wx.createRewardedVideoAd({ adUnitId });
-        const onClose = (res: { isEnded?: boolean } | undefined) => {
+        const videoAd = this.getOrCreateRewardedAd(adUnitId);
+        let settled = false;
+        const cleanup = () => {
           videoAd.offClose?.(onClose);
           videoAd.offError?.(onErr);
+        };
+        const onClose = (res: { isEnded?: boolean } | undefined) => {
+          if (settled) return;
+          settled = true;
+          cleanup();
           resolve(Boolean(!res || res.isEnded));
         };
-        const onErr = () => {
-          videoAd.offClose?.(onClose);
-          videoAd.offError?.(onErr);
-          this.showToast('灵影暂时无法加载，请稍后再试');
+        const onErr = (err?: { errCode?: number }) => {
+          if (settled) return;
+          settled = true;
+          cleanup();
+          this.reportEvent('ad_load_fail', {
+            placement,
+            errCode: Number(err?.errCode) || -1,
+          });
+          this.showToast('暂未拉取到合适视频，请稍后再试');
           resolve(false);
         };
         videoAd.onClose(onClose);
         videoAd.onError(onErr);
         videoAd
           .show()
-          .catch(() =>
-            videoAd.load().then(() => videoAd.show()),
-          )
-          .catch(() => {
-            onErr();
+          .catch(() => videoAd.load().then(() => videoAd.show()))
+          .catch((err: { errCode?: number }) => {
+            onErr(err);
           });
       } catch {
         resolve(false);
@@ -366,9 +410,20 @@ export class WeChatAdapter implements PlatformAdapter {
     }
   }
 
-  uploadScore(score: number, wave: number, combatPower = 0): void {
-    try {
-      if (typeof wx.setUserCloudStorage === 'function') {
+  uploadScore(score: number, wave: number, combatPower = 0): Promise<boolean> {
+    if (typeof wx.setUserCloudStorage !== 'function') {
+      return Promise.resolve(false);
+    }
+    return new Promise((resolve) => {
+      let settled = false;
+      const finish = (ok: boolean) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        resolve(ok);
+      };
+      const timer = setTimeout(() => finish(false), 1200);
+      try {
         const nowSec = Math.floor(Date.now() / 1000);
         wx.setUserCloudStorage({
           KVDataList: [
@@ -386,11 +441,66 @@ export class WeChatAdapter implements PlatformAdapter {
               }),
             },
           ],
+          success: () => finish(true),
+          fail: () => finish(false),
         });
+      } catch {
+        finish(false);
       }
-    } catch {
-      // Ignore in tourist mode
+    });
+  }
+
+  ensureFriendRankAuth(): Promise<FriendRankAuthStatus> {
+    if (typeof wx.getSetting !== 'function') {
+      return Promise.resolve('unsupported');
     }
+    return new Promise((resolve) => {
+      try {
+        wx.getSetting({
+          success: (res: { authSetting?: Record<string, boolean> }) => {
+            const state = res?.authSetting?.['scope.WxFriendInteraction'];
+            if (state === true) {
+              resolve('authorized');
+              return;
+            }
+            if (state === false) {
+              resolve('denied');
+              return;
+            }
+            if (typeof wx.authorize === 'function') {
+              wx.authorize({
+                scope: 'scope.WxFriendInteraction',
+                success: () => resolve('authorized'),
+                fail: () => resolve('denied'),
+              });
+            } else {
+              resolve('authorized');
+            }
+          },
+          fail: () => resolve('unknown'),
+        });
+      } catch {
+        resolve('unknown');
+      }
+    });
+  }
+
+  openFriendRankSettings(): Promise<boolean> {
+    if (typeof wx.openSetting !== 'function') {
+      return Promise.resolve(false);
+    }
+    return new Promise((resolve) => {
+      try {
+        wx.openSetting({
+          success: (res: { authSetting?: Record<string, boolean> }) => {
+            resolve(Boolean(res?.authSetting?.['scope.WxFriendInteraction']));
+          },
+          fail: () => resolve(false),
+        });
+      } catch {
+        resolve(false);
+      }
+    });
   }
 
   postOpenData(msg: Record<string, unknown>): void {

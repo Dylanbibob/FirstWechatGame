@@ -76,6 +76,7 @@ export interface AudioContextLike {
   readonly state?: string;
   readonly destination: AudioNodeLike;
   resume?(): Promise<void> | void;
+  suspend?(): Promise<void> | void;
   createOscillator(): OscillatorLike;
   createGain(): GainLike;
 }
@@ -90,6 +91,41 @@ export interface BgmPlayerLike {
   destroy?(): void;
   onCanPlay?(cb: () => void): void;
   onError?(cb: (err?: unknown) => void): void;
+}
+
+export type LeaderboardScope = 'friends' | 'global';
+
+export type LeaderboardTab = 'power' | 'score';
+
+export type FriendRankAuthStatus = 'unknown' | 'authorized' | 'denied' | 'unsupported';
+
+export interface GlobalRankEntry {
+  uid: string;
+  alias: string;
+  realmName: string;
+  value: number;
+  wave: number;
+  isSelf?: boolean;
+}
+
+export interface GlobalLeaderboardSnapshot {
+  enabled: boolean;
+  tab: LeaderboardTab;
+  entries: GlobalRankEntry[];
+  selfRank: number | null;
+  updatedAtMs: number;
+}
+
+export interface GlobalLeaderboardProvider {
+  isEnabled(): boolean;
+  submitScore(payload: {
+    score: number;
+    wave: number;
+    combatPower: number;
+    realmName: string;
+    alias?: string;
+  }): Promise<boolean>;
+  fetchBoard(tab: LeaderboardTab, limit?: number): Promise<GlobalLeaderboardSnapshot>;
 }
 
 export interface PlatformAdapter {
@@ -107,12 +143,17 @@ export interface PlatformAdapter {
   createAudioContext(): AudioContextLike | null;
   createBgmPlayer?(src: string): BgmPlayerLike | null;
   vibrate(tier: HapticTier): void;
+  isRewardedAdAvailable?(placement: AdPlacement): boolean;
   showRewardedAd(
     placement: AdPlacement,
     onSimulateOverlay?: (active: boolean, secondsLeft: number, placement: AdPlacement) => void,
   ): Promise<boolean>;
+  reportEvent?(eventId: string, data?: Record<string, string | number>): void;
   shareScore(summary: ShareSummary): void;
-  uploadScore(score: number, wave: number, combatPower?: number): void;
+  uploadScore(score: number, wave: number, combatPower?: number): Promise<boolean> | void;
+  ensureFriendRankAuth?(): Promise<FriendRankAuthStatus>;
+  openFriendRankSettings?(): Promise<boolean>;
+  readonly globalLeaderboard?: GlobalLeaderboardProvider;
   postOpenData(msg: Record<string, unknown>): void;
   getSharedCanvas(): PlatformCanvas | null;
   onLifecycle(onHide: () => void, onShow: () => void): void;

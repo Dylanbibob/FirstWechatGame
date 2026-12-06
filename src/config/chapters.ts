@@ -1,4 +1,5 @@
 import type { BiomeId } from './biomes';
+import { WECHAT_COMPLIANCE } from './compliance';
 import type { EnemyArchetypeId } from './params';
 
 export interface WaveDefinition {
@@ -294,7 +295,7 @@ const CRYPT_WAVES: WaveDefinition[] = [
   },
   {
     wave: 2,
-    title: '第二波 · 鬼灯魅影',
+    title: WECHAT_COMPLIANCE ? '第二波 · 幽灯魅影' : '第二波 · 鬼灯魅影',
     durationSec: 28,
     spawnIntervalStartSec: 1.65,
     spawnIntervalSec: 1.22,

@@ -1,6 +1,17 @@
 import { describe, expect, it, vi } from 'vitest';
 import { SynthAudio } from '../audio/SynthAudio';
+import { getBossDefForEncounter } from '../config/bosses';
 import { CHAPTER_1_WAVES } from '../config/chapters';
+import {
+  META_UPGRADES,
+  getJiyuanStoneBonus,
+  getJulingChargeBonus,
+  getLingmaiXpBonus,
+  getMetaUpgradeCost,
+  getQihaiHpBonus,
+  getShenfaMoveBonus,
+  getZhenweiBlastBonus,
+} from '../config/metaUpgrades';
 import { BOSS_CONFIG, ENEMY_ARCHETYPES, TUNING } from '../config/params';
 import {
   SKILL_DEFS,
@@ -726,5 +737,54 @@ describe('Balance V2 · 崩溃回归、Boss 二阶段、无缝下一关、防挂
     expect(engine.afkLockedActive).toBe(false);
     expect(engine.getAfkWarnProgress()).toBeGreaterThan(0);
     expect(engine.floatingTexts.some((ft) => ft.text.includes('煞气聚拢'))).toBe(true);
+  });
+
+  it('灵根修炼扩展至 107 级并保持前 5 级平滑等价，后段渐进消耗与收益递减', () => {
+    const totalLevels = META_UPGRADES.reduce((sum, d) => sum + d.maxLevel, 0);
+    expect(totalLevels).toBe(107);
+
+    // Lv 1..5 preserve original linear baseline values
+    expect(getQihaiHpBonus(5)).toBe(5);
+    expect(getJulingChargeBonus(5)).toBeCloseTo(0.35, 5);
+    expect(getZhenweiBlastBonus(5)).toBeCloseTo(0.5, 5);
+    expect(getShenfaMoveBonus(5)).toBeCloseTo(0.25, 5);
+    expect(getLingmaiXpBonus(5)).toBeCloseTo(0.6, 5);
+    expect(getJiyuanStoneBonus(3)).toBeCloseTo(0.45, 5);
+
+    // Expanded max levels grant strictly stronger endgame stats without runaway
+    expect(getQihaiHpBonus(15)).toBe(10);
+    expect(getZhenweiBlastBonus(25)).toBeCloseTo(1.5, 5);
+    expect(getJiyuanStoneBonus(12)).toBeCloseTo(0.9, 5);
+
+    const zhenwei = META_UPGRADES.find((d) => d.id === 'zhenwei')!;
+    expect(getMetaUpgradeCost(zhenwei, 0)).toBe(25);
+    expect(getMetaUpgradeCost(zhenwei, 4)).toBe(125);
+    expect(getMetaUpgradeCost(zhenwei, 10)).toBeGreaterThan(400);
+  });
+
+  it('Boss 次级多段伤害不锁死破防条，且高界域 Boss 血量拉开档次', () => {
+    const { engine } = createBalanceTestEnv();
+    engine.startNewRun('chapter1', 'land');
+    engine.waveNumber = 6;
+    engine.spawnCooldown = 999;
+    (engine as unknown as { spawnBoss: (s: number) => void }).spawnBoss(1);
+
+    const landHp = engine.boss.maxHp;
+    const heavenDef = getBossDefForEncounter('heaven', 6, 'chapter1');
+    expect(heavenDef.baseHpMult).toBeGreaterThanOrEqual(2.4);
+    expect(landHp).toBe(BOSS_CONFIG.baseHp);
+
+    // Homing needle secondary hits apply reduced staggerScale (0.2x) instead of full 16 stagger
+    engine.boss.stagger = 0;
+    engine.needles.push({
+      x: engine.boss.x,
+      y: engine.boss.y,
+      vx: 0,
+      vy: 0,
+      damage: 40,
+      lifeFrames: 30,
+    });
+    (engine as unknown as { updateNeedles: () => void }).updateNeedles();
+    expect(engine.boss.stagger).toBeCloseTo(16 * 0.2, 2);
   });
 });

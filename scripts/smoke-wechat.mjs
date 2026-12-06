@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import vm from 'node:vm';
 
+const isCompliance = !process.argv.includes('--full') && process.env.WECHAT_COMPLIANCE !== '0';
 const bundlePath = resolve(process.cwd(), 'dist', 'wechat', 'game.js');
 const code = readFileSync(bundlePath, 'utf-8');
 
@@ -72,6 +73,7 @@ const makeMockCanvas = () => ({
 const mockCanvas = makeMockCanvas();
 
 let imagesLoaded = 0;
+const loadedImagePaths = [];
 
 const mockWx = {
   createCanvas: () => makeMockCanvas(),
@@ -84,6 +86,7 @@ const mockWx = {
       _src: '',
       set src(val) {
         this._src = val;
+        loadedImagePaths.push(String(val));
         if (String(val).includes('player-orb.png')) {
           this.width = 384;
           this.height = 128;
@@ -296,10 +299,27 @@ for (let i = 0; i < 180; i++) {
 if (drawCalls < 500) {
   throw new Error(`Expected rich Canvas 2D draw calls, got only ${drawCalls}`);
 }
-if (imagesLoaded < 58) {
-  throw new Error(`Expected 58 visual assets (34 sprite sheets + 9 atlases + 5 biome tiles + 10 props) to load via wx.createImage, got ${imagesLoaded}`);
+if (isCompliance) {
+  const leakedPaths = loadedImagePaths.filter(
+    (p) => p.includes('hero-teyoupu') || p.includes('hero-matela'),
+  );
+  if (leakedPaths.length > 0) {
+    throw new Error(`Blocked compliance hero assets requested in sandbox: ${leakedPaths.join(', ')}`);
+  }
+}
+const expectedAssets = isCompliance ? 50 : 58;
+if (imagesLoaded !== expectedAssets) {
+  throw new Error(
+    `Expected ${expectedAssets} visual assets in ${isCompliance ? 'COMPLIANCE' : 'FULL'} mode, got ${imagesLoaded}`,
+  );
+}
+
+const openDataPath = resolve(process.cwd(), 'dist', 'wechat', 'openDataContext', 'index.js');
+const openDataCode = readFileSync(openDataPath, 'utf-8');
+if (/sharedCanvas\.(width|height)\s*=/.test(openDataCode)) {
+  throw new Error('openDataContext/index.js must not resize sharedCanvas dimensions directly');
 }
 
 console.log(
-  `[smoke-wechat] PASS: DOM-less wx sandbox executed 255 frames cleanly (${drawCalls} Canvas 2D calls, ${imagesLoaded} assets loaded).`,
+  `[smoke-wechat] PASS (${isCompliance ? 'COMPLIANCE' : 'FULL'}): DOM-less wx sandbox executed 255 frames cleanly (${drawCalls} Canvas 2D calls, ${imagesLoaded} assets loaded).`,
 );

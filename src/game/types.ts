@@ -17,6 +17,9 @@ import type {
 import type { EnemyArchetypeId } from '../config/params';
 import type { MetaUpgradeId } from '../config/metaUpgrades';
 import type { SkillId } from '../config/skills';
+import type { FeatId } from '../config/dailyAndFeats';
+import type { ShrinePactId } from '../config/shrines';
+import type { EliteAffixId, EnemySpecialKind } from './encounterDirector';
 
 export type GameMode = 'chapter1' | 'endless';
 
@@ -25,6 +28,7 @@ export type GamePhase =
   | 'TRANSITION_TO_PLAY'
   | 'PLAYING'
   | 'SKILL_DRAFT'
+  | 'SHRINE_DRAFT'
   | 'PAUSED'
   | 'REVIVE_OFFER'
   | 'RESULT'
@@ -99,6 +103,9 @@ export interface SaveData {
   equippedForgeRelics: ForgeRelicId[];
   unlockedVariants: Partial<Record<ArtifactVariantId, boolean>>;
   tributeOrder: TributeOrderState;
+  claimedFeats?: FeatId[];
+  lastDailyClearDate?: string;
+  clearedHeroIds?: HeroId[];
 }
 
 export interface PlayerState {
@@ -152,6 +159,11 @@ export interface Enemy {
   attackPoseFrames?: number;
   slowFrames?: number;
   enragedFrames?: number;
+  specialKind?: EnemySpecialKind;
+  affix?: EliteAffixId;
+  fleeTimerSec?: number;
+  impChipsLeft?: number;
+  dashGrazed?: boolean;
 }
 
 export interface BossState {
@@ -190,6 +202,7 @@ export interface EnemyBullet {
   radius: number;
   color: string;
   lifeFrames: number;
+  grazed?: boolean;
 }
 
 export interface HomingNeedle {
@@ -202,6 +215,8 @@ export interface HomingNeedle {
   trail?: Array<{ x: number; y: number }>;
   kind?: 'needle' | 'tangerine' | 'glitch';
   color?: string;
+  bossStaggerScale?: number;
+  refundCharge?: boolean;
 }
 
 export interface PendingRocketStrike {
@@ -230,6 +245,8 @@ export interface PendingEchoBurst {
   radius: number;
   damage: number;
   delayFrames: number;
+  skipEchoArc?: boolean;
+  bossStaggerScale?: number;
 }
 
 export interface PendingChainBlast {
@@ -239,6 +256,8 @@ export interface PendingChainBlast {
   damage: number;
   delayFrames: number;
   comboDepth: number;
+  bossStaggerScale?: number;
+  isKeg?: boolean;
 }
 
 export interface DecoyEntity {
@@ -362,7 +381,7 @@ export interface WorldProp {
 
 export interface WorldEventNode {
   id: number;
-  kind: 'spring' | 'ore';
+  kind: 'spring' | 'ore' | 'shrine';
   x: number;
   y: number;
   radius: number;
@@ -442,6 +461,20 @@ export interface RunSummary {
   crystalEarned: number;
   coreEarned: number;
   doubled: boolean;
+  newlyClaimedFeats?: Array<{
+    id: FeatId;
+    name: string;
+    stones: number;
+    crystal: number;
+    core: number;
+  }>;
+  nextNearestFeat?: { name: string; nudgeText: string; ratio: number } | null;
+  dailyDecreeName?: string | null;
+  dailyFirstClear?: boolean;
+}
+
+export interface ShrineDraftState {
+  choices: ShrinePactId[];
 }
 
 export interface ForgeOutcome {

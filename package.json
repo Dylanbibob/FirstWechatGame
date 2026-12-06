@@ -9,8 +9,11 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "build": "vite build",
+    "build:compliance": "vite build --mode compliance",
     "build:wechat": "vite build --config vite.wechat.config.ts && node scripts/build-wechat.mjs",
-    "smoke:wechat": "node scripts/smoke-wechat.mjs"
+    "build:wechat:full": "vite build --config vite.wechat.config.ts --mode full && node scripts/build-wechat.mjs --full",
+    "smoke:wechat": "node scripts/smoke-wechat.mjs",
+    "smoke:wechat:full": "node scripts/smoke-wechat.mjs --full"
   },
   "devDependencies": {
     "typescript": "^5.7.3",

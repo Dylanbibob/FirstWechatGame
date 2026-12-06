@@ -1,13 +1,32 @@
 import { SECT_RIVALS, computePowerBreakdown } from '../config/artifacts';
+import { getPartnerAwakeningHint } from '../config/awakenings';
 import { BIOME_MAP } from '../config/biomes';
+import { BOSS_MAP } from '../config/bosses';
+import { WECHAT_COMPLIANCE } from '../config/compliance';
+import { getLocalDateKey } from '../config/dailyAndFeats';
 import { EVOLUTION_MAP } from '../config/evolution';
 import { HERO_DEFS, getHeroDef, type HeroDef } from '../config/heroes';
 import { META_UPGRADES, getMetaUpgradeCost } from '../config/metaUpgrades';
 import { TUNING } from '../config/params';
+import {
+  SHRINE_DECLINE_DESC,
+  SHRINE_DECLINE_LABEL,
+  SHRINE_PACT_MAP,
+} from '../config/shrines';
 import { SKILL_MAP, SKILL_RARITY_META, SYNERGY_MAP, computeSkillSynergies } from '../config/skills';
+import { getFeverRatio } from './combatFeel';
 import type { GameEngine } from './engine';
 import { getCodexCount } from './forge';
 import { ForgeUiRenderer, drawRoundRect, type ButtonAddFn } from './forgeUiRenderer';
+import {
+  computeCountUpValue,
+  computeStaggerSlideOffset,
+  drawBossIntroOverlay,
+  drawCalloutBanner,
+  drawCardRarityGleam,
+  drawFeverGaugePill,
+  drawStreakHudPill,
+} from './juiceRenderer';
 import {
   FORGE_TOOL_INDEX,
   META_INDEX,
@@ -21,6 +40,7 @@ import {
 import type { AnvilSessionState, GroundHazard, Rect, UiButtonHitbox } from './types';
 import {
   computeGameplayHudLayout,
+  computeLeaderboardCardRect,
   drawPlaqueRect,
   drawRecessedWell,
   drawVectorUiIcon,
@@ -61,6 +81,10 @@ export class UiRenderer {
   private sprites: SpriteBank | null;
   private forgeUi: ForgeUiRenderer;
   private suppressButtons = false;
+  private draftOpenMs = 0;
+  private lastDraftRef: unknown = null;
+  private resultOpenMs = 0;
+  private lastSummaryRef: unknown = null;
 
   constructor(sprites: SpriteBank | null = null) {
     this.sprites = sprites;
@@ -86,6 +110,9 @@ export class UiRenderer {
     } else if (engine.phase === 'SKILL_DRAFT') {
       this.drawGameplayHud(ctx, engine);
       this.drawSkillDraft(ctx, engine);
+    } else if (engine.phase === 'SHRINE_DRAFT') {
+      this.drawGameplayHud(ctx, engine);
+      this.drawShrineDraft(ctx, engine);
     } else if (engine.phase === 'PAUSED') {
       this.drawGameplayHud(ctx, engine);
       this.drawPauseModal(ctx, engine);
@@ -123,7 +150,7 @@ export class UiRenderer {
       this.drawGuideModal(ctx, engine);
     }
 
-    if (engine.adSim.active) {
+    if (!WECHAT_COMPLIANCE && engine.adSim.active) {
       this.drawAdSimulationOverlay(ctx, engine);
     }
 
@@ -132,7 +159,7 @@ export class UiRenderer {
       this.drawToast(ctx, engine, toast);
     }
 
-    if (engine.platform.debugEnabled) {
+    if (!WECHAT_COMPLIANCE && engine.platform.debugEnabled) {
       this.drawDebugOverlay(ctx, engine);
     }
 
@@ -427,6 +454,36 @@ export class UiRenderer {
       textColor: save.hapticsEnabled ? '#e8dcc2' : '#9c927d',
     });
 
+    // Opt-in 今日天象 toggle pill (top-left under hero pill, >= 44px touch target, clear of capsule & thumb zone)
+    const decree = engine.getDailyDecreeDef();
+    const dailyClearedToday = save.lastDailyClearDate === getLocalDateKey();
+    const dailyOn = engine.dailyDecreeActive;
+    const dailyW =
+      height < 670
+        ? Math.min(180, Math.max(82, Math.floor(width * 0.5 - 74)))
+        : Math.min(204, Math.max(142, width - 36));
+    this.addButton(
+      ctx,
+      engine,
+      'toggle_daily_decree',
+      { x: 18, y: toggleY + 49, w: dailyW, h: 44 },
+      `天象 · ${decree.name}${dailyOn ? ' ✓' : ''}`,
+      {
+        fontSize: 12.5,
+        subLabel: dailyOn
+          ? `已启 · ${decree.rewardText}`
+          : dailyClearedToday
+            ? '今日已首通 · 点击切换'
+            : '首通+60石 · 点击开启',
+        variant: dailyOn ? 'primary' : 'subtle',
+        topFill: dailyOn ? '#3b2c1a' : '#1b1d26',
+        bottomFill: dailyOn ? '#22190e' : '#12131a',
+        stroke: dailyOn ? decree.accentColor : 'rgba(216, 179, 102, 0.36)',
+        textColor: dailyOn ? decree.accentColor : '#d9ccb2',
+        subColor: dailyOn ? '#ffd463' : 'rgba(217, 204, 178, 0.7)',
+      },
+    );
+
     if (engine.titleHintBannerTimer > 0) {
       ctx.textAlign = 'center';
       ctx.fillStyle = '#ffd463';
@@ -698,6 +755,25 @@ export class UiRenderer {
     // Push extra status lines below Boss HUD when Boss is active (#252)
     if (engine.boss.active) {
       hudExtraY = Math.max(hudExtraY, bossHudBottom + 4);
+    }
+
+    const nowSec = engine.platform.now() * 0.001;
+    if (engine.phase === 'PLAYING') {
+      const feverW = Math.min(148, Math.max(96, rightSafeX - 18));
+      drawFeverGaugePill(
+        ctx,
+        18,
+        hudExtraY + 9,
+        feverW,
+        getFeverRatio(engine.combatFeel),
+        engine.combatFeel.feverActive,
+        nowSec,
+      );
+      hudExtraY += 24;
+      if (engine.streakBanner.streak >= 2 && engine.streakBanner.streakTimer > 0) {
+        drawStreakHudPill(ctx, engine.streakBanner, 18, hudExtraY + 4, Math.min(114, rightSafeX - 18));
+        hudExtraY += 29;
+      }
     }
 
     if (!engine.boss.active) {
@@ -993,6 +1069,29 @@ export class UiRenderer {
       ctx.font = 'bold 22px serif';
       ctx.fillText(engine.waveBannerText, waveCenter, waveY, waveMaxW);
       ctx.restore();
+      topBannerBottom = waveY + 18;
+    }
+
+    // Guofeng ink-brush callout banner (streak / fever / parry / awakening / rush)
+    if (engine.phase === 'PLAYING' && engine.streakBanner.bannerTimer > 0) {
+      const callY = topBannerBottom + 4;
+      const { x: cxLeft, w: cw } = placeTopBanner(252, callY);
+      drawCalloutBanner(ctx, engine.streakBanner, cxLeft + cw * 0.5, callY, cw);
+    }
+
+    // Cinematic Boss intro letterbox overlay during 120F grace
+    if (engine.phase === 'PLAYING' && engine.boss.active && engine.bossIntroFrames > 0) {
+      const bDef = BOSS_MAP[engine.boss.bossId ?? 'boss_xuanming'];
+      drawBossIntroOverlay(
+        ctx,
+        width,
+        height,
+        engine.bossIntroFrames,
+        bDef.title,
+        bDef.name,
+        bDef.accentColor,
+        120,
+      );
     }
   }
 
@@ -1041,12 +1140,19 @@ export class UiRenderer {
       cardsTop = bannerY + 32;
     }
 
-    const rerollReserve = !draft.rerolled ? 62 : 14;
+    const canReroll = !draft.rerolled && (engine.isRewardedAdAvailable?.('reroll') ?? true);
+    const rerollReserve = canReroll ? 62 : 14;
     const availForCards = Math.max(296, height - safeBottom - rerollReserve - cardsTop);
     const cardGap = availForCards >= 324 ? 12 : 8;
     const cardH = Math.max(96, Math.min(104, Math.floor((availForCards - cardGap * 2) / 3)));
     const startY = cardsTop;
     const synergies = computeSkillSynergies(engine.skillRanks);
+    const nowMs = engine.platform.now();
+    if (this.lastDraftRef !== draft) {
+      this.lastDraftRef = draft;
+      this.draftOpenMs = nowMs;
+    }
+    const elapsedMs = Math.max(0, nowMs - this.draftOpenMs);
 
     draft.choices.forEach((skillId, idx) => {
       const def = SKILL_MAP[skillId];
@@ -1060,10 +1166,15 @@ export class UiRenderer {
         h: cardH,
       };
       const isPressed = !this.suppressButtons && engine.getPressedButtonId() === `pick_skill_${idx}`;
+      // Keep hitboxes active immediately so quick taps & tests stay responsive
       if (!this.suppressButtons) {
         this.hitboxes.push({ id: `pick_skill_${idx}`, rect });
       }
-      const drawRect = drawPlaqueRect(ctx, rect, {
+      const slide = computeStaggerSlideOffset(idx, elapsedMs);
+      const animRect: Rect = { x: rect.x, y: rect.y + slide.offsetY, w: rect.w, h: rect.h };
+      ctx.save();
+      ctx.globalAlpha = Math.max(0.32, slide.alpha);
+      const drawRect = drawPlaqueRect(ctx, animRect, {
         radius: 12,
         topFill: rarityMeta.bg,
         bottomFill: '#131218',
@@ -1075,6 +1186,7 @@ export class UiRenderer {
         rimColor: isImmortal ? 'rgba(255, 243, 184, 0.42)' : 'rgba(255, 246, 218, 0.18)',
         innerGlowStroke: isImmortal ? 'rgba(255, 243, 184, 0.55)' : undefined,
       });
+      drawCardRarityGleam(ctx, drawRect, 12, def.rarity, elapsedMs);
 
       const skillAtlas = this.sprites?.getAtlas('skills_meta');
       const textX = skillAtlas ? drawRect.x + 82 : drawRect.x + 14;
@@ -1139,9 +1251,32 @@ export class UiRenderer {
       const synLabel = triggersBond
         ? `羁绊·${syn.shortName} ${curSynCount}→${nextSynCount}/3 ★${nextSynCount}件激活`
         : `羁绊·${syn.shortName} ${curSynCount}/3`;
+      const awHint = getPartnerAwakeningHint(skillId, engine.skillRanks);
+      let synMaxW = maxDescW;
+      if (awHint) {
+        ctx.font = 'bold 11px "PingFang SC", sans-serif';
+        const awW = Math.min(
+          Math.floor(maxDescW * 0.56),
+          Math.ceil(ctx.measureText(awHint.badgeText).width) + 12,
+        );
+        const awX = rightEdge - awW;
+        drawRoundRect(
+          ctx,
+          { x: awX, y: drawRect.y + drawRect.h - 23, w: awW, h: 19 },
+          6,
+          awHint.unlocksOnPick ? 'rgba(72, 48, 12, 0.96)' : 'rgba(26, 22, 38, 0.92)',
+          awHint.unlocksOnPick ? '#ffd463' : awHint.awakening.color,
+          awHint.unlocksOnPick ? 1.4 : 1,
+        );
+        ctx.textAlign = 'center';
+        ctx.fillStyle = awHint.unlocksOnPick ? '#ffd463' : awHint.awakening.color;
+        ctx.fillText(awHint.badgeText, awX + awW * 0.5, drawRect.y + drawRect.h - 13.5, awW - 8);
+        synMaxW = Math.max(54, maxDescW - awW - 6);
+      }
+
       ctx.font = triggersBond ? 'bold 13px "PingFang SC", sans-serif' : '13px "PingFang SC", sans-serif';
       if (triggersBond) {
-        const badgeW = Math.min(maxDescW, Math.ceil(ctx.measureText(synLabel).width) + 14);
+        const badgeW = Math.min(synMaxW, Math.ceil(ctx.measureText(synLabel).width) + 14);
         drawRoundRect(
           ctx,
           { x: textX, y: drawRect.y + drawRect.h - 23, w: badgeW, h: 19 },
@@ -1152,15 +1287,16 @@ export class UiRenderer {
         );
         ctx.textAlign = 'left';
         ctx.fillStyle = '#ffd463';
-        ctx.fillText(synLabel, textX + 7, drawRect.y + drawRect.h - 13.5, maxDescW - 14);
+        ctx.fillText(synLabel, textX + 7, drawRect.y + drawRect.h - 13.5, badgeW - 10);
       } else {
         ctx.textAlign = 'left';
         ctx.fillStyle = 'rgba(229, 212, 178, 0.58)';
-        ctx.fillText(synLabel, textX, drawRect.y + drawRect.h - 13, maxDescW);
+        ctx.fillText(synLabel, textX, drawRect.y + drawRect.h - 13, synMaxW);
       }
+      ctx.restore();
     });
 
-    if (!draft.rerolled) {
+    if (canReroll) {
       const cardsBottom =
         startY +
         draft.choices.length * cardH +
@@ -1181,6 +1317,102 @@ export class UiRenderer {
         },
       );
     }
+  }
+
+  private drawShrineDraft(ctx: CanvasRenderingContext2D, engine: GameEngine): void {
+    const draft = engine.shrineDraft;
+    if (!draft) return;
+    const { width, height, safeTop, safeBottom } = engine.viewport;
+
+    ctx.fillStyle = 'rgba(10, 8, 16, 0.86)';
+    ctx.fillRect(0, 0, width, height);
+
+    const compact = height < 680;
+    const titleY = Math.max(safeTop + 34, Math.min(height * 0.14, safeTop + 68));
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = '#e8c7ff';
+    ctx.font = 'bold 24px serif';
+    ctx.fillText('天机奇遇 · 择一立誓', width / 2, titleY);
+
+    ctx.fillStyle = 'rgba(232, 220, 194, 0.82)';
+    ctx.font = '13.5px "PingFang SC", "Microsoft YaHei", sans-serif';
+    ctx.fillText('高风高报誓约，或稳取灵石拂袖而去', width / 2, titleY + 28);
+
+    const cardW = Math.min(344, width - 32);
+    const cardX = (width - cardW) / 2;
+    const cardGap = compact ? 10 : 14;
+    const pactH = compact ? 96 : 108;
+    const declineH = 60;
+    const totalH = draft.choices.length * (pactH + cardGap) + declineH;
+    let cy = Math.max(titleY + 52, Math.floor((height - safeBottom - totalH) * 0.52));
+
+    draft.choices.forEach((pactId, idx) => {
+      const pact = SHRINE_PACT_MAP[pactId];
+      if (!pact) return;
+      const rect: Rect = { x: cardX, y: cy, w: cardW, h: pactH };
+      const btnId = `pick_shrine_${idx}`;
+      const isPressed = !this.suppressButtons && engine.getPressedButtonId() === btnId;
+      if (!this.suppressButtons) this.hitboxes.push({ id: btnId, rect });
+
+      const drawRect = drawPlaqueRect(ctx, rect, {
+        radius: 12,
+        topFill: pact.isSafeBlessing ? '#192f26' : '#291c26',
+        bottomFill: '#121017',
+        plinthColor: '#08070c',
+        plinthDepth: 3,
+        pressed: isPressed,
+        stroke: pact.accentColor,
+        lineWidth: 2,
+      });
+
+      const tx = drawRect.x + 14;
+      const maxW = drawRect.w - 28;
+      drawRoundRect(
+        ctx,
+        { x: tx, y: drawRect.y + 12, w: 42, h: 20 },
+        6,
+        'rgba(12, 10, 16, 0.9)',
+        pact.accentColor,
+        1.2,
+      );
+      ctx.textAlign = 'center';
+      ctx.fillStyle = pact.accentColor;
+      ctx.font = 'bold 12px "PingFang SC", sans-serif';
+      ctx.fillText(pact.tag, tx + 21, drawRect.y + 22.5);
+
+      ctx.textAlign = 'left';
+      ctx.fillStyle = '#fff5dc';
+      ctx.font = 'bold 17px "PingFang SC", "Microsoft YaHei", sans-serif';
+      ctx.fillText(pact.name, tx + 50, drawRect.y + 22, maxW - 52);
+
+      ctx.fillStyle = '#9ef5dd';
+      ctx.font = 'bold 13px "PingFang SC", sans-serif';
+      this.drawWrappedText(ctx, `▲ ${pact.boonText}`, tx, drawRect.y + 49, maxW, 17, 2);
+
+      ctx.fillStyle = pact.isSafeBlessing ? '#8ae6b8' : '#ff9f87';
+      ctx.font = '12.5px "PingFang SC", sans-serif';
+      ctx.fillText(`▼ ${pact.costText}`, tx, drawRect.y + drawRect.h - 15, maxW);
+      cy += pactH + cardGap;
+    });
+
+    this.addButton(
+      ctx,
+      engine,
+      'decline_shrine',
+      { x: cardX, y: cy, w: cardW, h: declineH },
+      SHRINE_DECLINE_LABEL,
+      {
+        subLabel: SHRINE_DECLINE_DESC,
+        variant: 'secondary',
+        topFill: '#242731',
+        bottomFill: '#16181f',
+        stroke: 'rgba(216, 179, 102, 0.55)',
+        textColor: '#ffd463',
+        subColor: '#d9ccb2',
+        fontSize: 16,
+      },
+    );
   }
 
   private drawPauseModal(ctx: CanvasRenderingContext2D, engine: GameEngine): void {
@@ -1285,19 +1517,22 @@ export class UiRenderer {
     ctx.font = '13px "PingFang SC", sans-serif';
     ctx.fillText('续命将立即清屏并赋予 2 秒无敌金身', width / 2, box.y + 108);
 
-    this.addButton(
-      ctx,
-      engine,
-      'revive_ad',
-      { x: box.x + 24, y: box.y + 138, w: box.w - 48, h: 52 },
-      '观影续命（限 1 次）',
-      { variant: 'primary', fontSize: 15.5, textColor: '#ffd463' },
-    );
+    const canReviveAd = engine.isRewardedAdAvailable?.('revive') ?? true;
+    if (canReviveAd) {
+      this.addButton(
+        ctx,
+        engine,
+        'revive_ad',
+        { x: box.x + 24, y: box.y + 138, w: box.w - 48, h: 52 },
+        '观影续命（限 1 次）',
+        { variant: 'primary', fontSize: 15.5, textColor: '#ffd463' },
+      );
+    }
     this.addButton(
       ctx,
       engine,
       'revive_skip',
-      { x: box.x + 24, y: box.y + 204, w: box.w - 48, h: 46 },
+      { x: box.x + 24, y: box.y + (canReviveAd ? 204 : 162), w: box.w - 48, h: canReviveAd ? 46 : 50 },
       '直接结算',
       { variant: 'subtle', fontSize: 14, textColor: '#c9c1b0' },
     );
@@ -1315,14 +1550,25 @@ export class UiRenderer {
     const nextBiomeCfg = nextBiomeId ? BIOME_MAP[nextBiomeId] : null;
     const hasEndlessUnlockCta = s.victory && !nextBiomeId && s.mode === 'chapter1';
     const hasExtraPrimaryCta = Boolean(nextBiomeCfg || hasEndlessUnlockCta);
-    const hasDoubleBtn = !s.doubled && s.stonesEarned > 0;
+    const hasDoubleBtn =
+      !s.doubled && s.stonesEarned > 0 && (engine.isRewardedAdAvailable?.('double_stones') ?? true);
     const buttonRowsCount = (hasDoubleBtn ? 1 : 0) + 2;
 
+    const nowMs = engine.platform.now();
+    if (this.lastSummaryRef !== s) {
+      this.lastSummaryRef = s;
+      this.resultOpenMs = nowMs;
+    }
+    const elapsedMs = Math.max(0, nowMs - this.resultOpenMs);
+    const shownScore = elapsedMs === 0 ? s.score : computeCountUpValue(s.score, elapsedMs, 450);
+    const shownStones =
+      elapsedMs === 0 ? s.stonesEarned : computeCountUpValue(s.stonesEarned, elapsedMs, 450);
+
     const rows: [string, string][] = [
-      ['本局战绩 / 破劫', `${s.score} · ${s.tribulationsCleared ?? 0}劫`],
+      ['本局战绩 / 破劫', `${shownScore} · ${s.tribulationsCleared ?? 0}劫`],
       ['斩妖 / 连破', `${s.kills} 妖 · x${Math.max(1, s.maxChain)}`],
       ['天人合一', `${s.goldenBursts} 次`],
-      ['收获灵石', `+${s.stonesEarned}${s.doubled ? ' (双倍)' : ''}`],
+      ['收获灵石', `+${shownStones}${s.doubled ? ' (双倍)' : ''}`],
       [
         '锻材进账',
         `铁+${s.ironEarned} 晶+${s.crystalEarned} 丹+${s.coreEarned}`,
@@ -1369,38 +1615,69 @@ export class UiRenderer {
 
     const biomeCfg = BIOME_MAP[s.biomeId];
     const peakCfg = EVOLUTION_MAP[s.peakStage ?? 1];
+    const dailyTag = s.dailyDecreeName ? ` · 天象:${s.dailyDecreeName}` : '';
     ctx.fillStyle = 'rgba(232, 220, 194, 0.78)';
     ctx.font = '13px "PingFang SC", sans-serif';
     ctx.fillText(
       s.victory
-        ? `[${biomeCfg.elementTag}] ${biomeCfg.name} · ${peakCfg.name}`
-        : `[${biomeCfg.elementTag}] ${biomeCfg.name} · 第${s.wave}波 · ${peakCfg.name}`,
+        ? `[${biomeCfg.elementTag}] ${biomeCfg.name} · ${peakCfg.name}${dailyTag}`
+        : `[${biomeCfg.elementTag}] ${biomeCfg.name} · 第${s.wave}波 · ${peakCfg.name}${dailyTag}`,
       width / 2,
       card.y + (tight ? 48 : 54),
+      card.w - 28,
     );
 
-    // Sakurai #095 praise highlight chip + #023 milestone hook
-    const praiseText = s.firstClearBonusApplied
-      ? '✦ 首破大捷 · 额外重赏已入账'
-      : s.maxChain >= 8
-        ? `✦ 破煞连爆大师 · 连破 x${s.maxChain}`
-        : s.goldenBursts >= 5
-          ? `✦ 天人合一 ${s.goldenBursts} 次 · 气韵浑成`
-          : `✦ 已聚灵石 ${engine.saveManager.getData().spiritStones} · 炉鼎与灵根可再精进`;
+    // Sakurai #095 praise highlight chip + newly claimed feats / near-miss nudge hook
+    const newFeats = s.newlyClaimedFeats ?? [];
+    const featStoneSum = newFeats.reduce((acc, f) => acc + f.stones, 0);
+    const featLabel =
+      newFeats.length === 1
+        ? `✦ 功绩达成「${newFeats[0].name}」+${featStoneSum}石`
+        : newFeats.length > 1
+          ? `✦ 达成 ${newFeats.length} 项功绩 · +${featStoneSum}石`
+          : null;
+    const praiseText =
+      featLabel ??
+      (s.dailyFirstClear
+        ? '✦ 今日天象首通 · 重赏已入账'
+        : s.firstClearBonusApplied
+          ? '✦ 首破大捷 · 额外重赏已入账'
+          : s.nextNearestFeat
+            ? `✦ 下个功绩：${s.nextNearestFeat.nudgeText}`
+            : s.maxChain >= 8
+              ? `✦ 破煞连爆大师 · 连破 x${s.maxChain}`
+              : s.goldenBursts >= 5
+                ? `✦ 天人合一 ${s.goldenBursts} 次 · 气韵浑成`
+                : `✦ 已聚灵石 ${engine.saveManager.getData().spiritStones} · 炉鼎与灵根可再精进`);
+    const showNudgeSub = Boolean(
+      s.nextNearestFeat && (featLabel || s.dailyFirstClear || s.firstClearBonusApplied) && !tight,
+    );
     const praiseRect: Rect = {
       x: card.x + 18,
-      y: card.y + (tight ? 60 : 70),
+      y: card.y + (tight ? 60 : showNudgeSub ? 64 : 70),
       w: card.w - 36,
       h: praiseH,
     };
+    const goldChip = s.victory || newFeats.length > 0 || Boolean(s.dailyFirstClear);
     drawRecessedWell(ctx, praiseRect, {
       radius: 8,
-      fill: s.victory ? 'rgba(66, 46, 14, 0.6)' : 'rgba(14, 15, 20, 0.86)',
-      stroke: s.victory ? 'rgba(255, 212, 99, 0.45)' : 'rgba(108, 230, 193, 0.3)',
+      fill: goldChip ? 'rgba(66, 46, 14, 0.6)' : 'rgba(14, 15, 20, 0.86)',
+      stroke: goldChip ? 'rgba(255, 212, 99, 0.55)' : 'rgba(108, 230, 193, 0.3)',
     });
-    ctx.fillStyle = s.victory ? '#ffd463' : '#9ef5dd';
-    ctx.font = 'bold 13px "PingFang SC", sans-serif';
-    ctx.fillText(praiseText, width / 2, praiseRect.y + praiseH / 2, praiseRect.w - 16);
+    ctx.fillStyle = goldChip ? '#ffd463' : '#9ef5dd';
+    ctx.font = 'bold 12.5px "PingFang SC", sans-serif';
+    ctx.fillText(praiseText, width / 2, praiseRect.y + praiseH / 2, praiseRect.w - 14);
+
+    if (showNudgeSub && s.nextNearestFeat) {
+      ctx.fillStyle = 'rgba(158, 245, 221, 0.86)';
+      ctx.font = '11px "PingFang SC", sans-serif';
+      ctx.fillText(
+        `下步目标：${s.nextNearestFeat.nudgeText}`,
+        width / 2,
+        praiseRect.y + praiseH + 8,
+        card.w - 32,
+      );
+    }
 
     // Recessed ledger well (#018 figure-ground separation from CTA buttons)
     const wellRect: Rect = { x: card.x + 14, y: card.y + headerH, w: card.w - 28, h: wellH };
@@ -1569,9 +1846,17 @@ export class UiRenderer {
     ctx.font = 'bold 24px serif';
     ctx.fillText('灵根修炼', 20, safeTop + 32);
 
+    const totalLv = META_UPGRADES.reduce((sum, def) => sum + (save.metaLevels[def.id] || 0), 0);
+    const totalMaxLv = META_UPGRADES.reduce((sum, def) => sum + def.maxLevel, 0);
+
     ctx.fillStyle = '#e8dcc2';
     ctx.font = '15px "PingFang SC", sans-serif';
     ctx.fillText(`可用灵石：${save.spiritStones}`, 20, safeTop + 56);
+
+    ctx.textAlign = 'right';
+    ctx.fillStyle = '#a7d6c7';
+    ctx.font = '13px "PingFang SC", sans-serif';
+    ctx.fillText(`总修为 ${totalLv}/${totalMaxLv}`, width - 20, safeTop + 56);
 
     const startY = safeTop + 76;
     const footerSpace = safeBottom + 66;
@@ -1579,6 +1864,9 @@ export class UiRenderer {
     const gap = 8;
     const rowH = Math.min(76, Math.floor((availH - gap * (META_UPGRADES.length - 1)) / META_UPGRADES.length));
     const rowW = width - 36;
+
+    const formatStoneCost = (cost: number): string =>
+      cost >= 10000 ? `${(cost / 10000).toFixed(1)}万石` : `${cost}灵石`;
 
     META_UPGRADES.forEach((def, idx) => {
       const lv = save.metaLevels[def.id] || 0;
@@ -1602,27 +1890,41 @@ export class UiRenderer {
         drawAtlasIcon(ctx, metaAtlas, META_INDEX[def.id], 46, y + rowH / 2, iconSz);
       }
 
-      const btnW = 92;
+      const btnW = 96;
       const btnH = Math.max(44, Math.min(46, rowH - 8));
-      const textMaxW = Math.max(100, width - textX - btnW - 34);
+      const textMaxW = Math.max(100, width - textX - btnW - 36);
 
       ctx.textAlign = 'left';
       ctx.textBaseline = 'middle';
       ctx.fillStyle = '#f2e6cf';
       ctx.font = 'bold 16px "PingFang SC", sans-serif';
-      ctx.fillText(`${def.name} (${lv}/${def.maxLevel})`, textX, y + Math.round(rowH * 0.32));
+      ctx.fillText(`${def.name} (${lv}/${def.maxLevel})`, textX, y + Math.round(rowH * 0.28));
+
+      // Progress track bar showing partial progress across expanded meta levels
+      const barW = Math.min(132, textMaxW);
+      const barY = y + Math.round(rowH * 0.5);
+      const fillRatio = def.maxLevel > 0 ? Math.min(1, Math.max(0, lv / def.maxLevel)) : 0;
+      drawRoundRect(ctx, { x: textX, y: barY - 2, w: barW, h: 4 }, 2, 'rgba(255,255,255,0.12)');
+      if (fillRatio > 0) {
+        drawRoundRect(
+          ctx,
+          { x: textX, y: barY - 2, w: Math.max(4, Math.round(barW * fillRatio)), h: 4 },
+          2,
+          maxed ? '#6ce6c1' : '#ffd463',
+        );
+      }
 
       ctx.fillStyle = 'rgba(229, 212, 178, 0.8)';
-      ctx.font = '13px "PingFang SC", sans-serif';
+      ctx.font = '12.5px "PingFang SC", sans-serif';
       const conciseText = `${def.subtitle} · ${def.effectText(lv)}`;
-      this.drawWrappedText(ctx, conciseText, textX, y + Math.round(rowH * 0.68), textMaxW, 16, 1);
+      this.drawWrappedText(ctx, conciseText, textX, y + Math.round(rowH * 0.76), textMaxW, 15, 1);
 
       this.addButton(
         ctx,
         engine,
         `buy_meta_${def.id}`,
         { x: width - 18 - btnW - 8, y: y + Math.round((rowH - btnH) / 2), w: btnW, h: btnH },
-        maxed ? '已圆满' : `${cost}灵石`,
+        maxed ? '已圆满' : formatStoneCost(cost),
         {
           fontSize: 13.5,
           fill: maxed ? '#252528' : canBuy ? '#4b3719' : '#252220',
@@ -1654,6 +1956,37 @@ export class UiRenderer {
     ctx.fillStyle = '#ffd463';
     ctx.font = 'bold 24px serif';
     ctx.fillText('宗门排行榜', 20, safeTop + 30);
+
+    // Optional scope toggle stays completely hidden until global leaderboard backend is enabled
+    if (engine.isGlobalLeaderboardEnabled()) {
+      const scopeW = 74;
+      this.addButton(
+        ctx,
+        engine,
+        'rank_scope_friends',
+        { x: width - 20 - scopeW * 2 - 6, y: safeTop + 8, w: scopeW, h: 44 },
+        '好友榜',
+        {
+          fontSize: 12.5,
+          fill: engine.leaderboardScope === 'friends' ? '#3a2b18' : '#181614',
+          stroke: engine.leaderboardScope === 'friends' ? '#ffd463' : 'rgba(255,255,255,0.16)',
+          textColor: engine.leaderboardScope === 'friends' ? '#ffd463' : '#9c927d',
+        },
+      );
+      this.addButton(
+        ctx,
+        engine,
+        'rank_scope_global',
+        { x: width - 20 - scopeW, y: safeTop + 8, w: scopeW, h: 44 },
+        '全服榜',
+        {
+          fontSize: 12.5,
+          fill: engine.leaderboardScope === 'global' ? '#243a33' : '#181614',
+          stroke: engine.leaderboardScope === 'global' ? '#6ce6c1' : 'rgba(255,255,255,0.16)',
+          textColor: engine.leaderboardScope === 'global' ? '#6ce6c1' : '#9c927d',
+        },
+      );
+    }
 
     // Power summary card
     const summaryY = safeTop + 46;
@@ -1708,16 +2041,41 @@ export class UiRenderer {
       },
     );
 
-    const cardTop = tabY + 52;
+    const cardRect = computeLeaderboardCardRect(engine.viewport);
     const footerY = height - safeBottom - 50;
-    const cardRect: Rect = {
-      x: 20,
-      y: cardTop,
-      w: width - 40,
-      h: Math.max(220, footerY - cardTop - 12),
-    };
     const shared = engine.platform.getSharedCanvas();
-    if (shared && engine.platform.kind === 'wechat') {
+    if (
+      engine.platform.kind === 'wechat' &&
+      engine.leaderboardScope === 'friends' &&
+      engine.leaderboardAuthStatus === 'denied'
+    ) {
+      drawRoundRect(ctx, cardRect, 12, '#181613', 'rgba(243, 155, 109, 0.5)');
+      ctx.textAlign = 'center';
+      ctx.fillStyle = '#f39b6d';
+      ctx.font = 'bold 16px "PingFang SC", sans-serif';
+      ctx.fillText('需授权微信好友关系后方可查看好友榜', cardRect.x + cardRect.w / 2, cardRect.y + cardRect.h * 0.36);
+      ctx.fillStyle = 'rgba(229, 212, 178, 0.75)';
+      ctx.font = '13px "PingFang SC", sans-serif';
+      ctx.fillText('点击下方按钮开启「使用我的微信朋友关系」即可同步', cardRect.x + cardRect.w / 2, cardRect.y + cardRect.h * 0.48);
+      this.addButton(
+        ctx,
+        engine,
+        'rank_open_setting',
+        {
+          x: cardRect.x + (cardRect.w - 176) / 2,
+          y: Math.round(cardRect.y + cardRect.h * 0.6),
+          w: 176,
+          h: 44,
+        },
+        '去设置开启授权',
+        {
+          fontSize: 14,
+          fill: '#4b3719',
+          stroke: '#ffd463',
+          textColor: '#ffd463',
+        },
+      );
+    } else if (shared && engine.platform.kind === 'wechat' && engine.leaderboardScope === 'friends') {
       try {
         ctx.drawImage(
           shared as unknown as CanvasImageSource,
@@ -1998,7 +2356,22 @@ export class UiRenderer {
 
     const cardW = Math.min(368, width - 24);
     const maxCardH = Math.max(460, height - safeTop - safeBottom - 16);
-    const cardH = Math.min(620, maxCardH);
+    const pad = 12;
+    const gap = 8;
+    const cols = 2;
+    const rows = Math.max(1, Math.ceil(HERO_DEFS.length / cols));
+    const inspectedUnlocked = engine.saveManager.isHeroUnlocked(inspectedHero.id);
+    const detailH = inspectedUnlocked ? 122 : 164;
+    const footerH = 60;
+    const maxCardForRows = rows <= 2 ? Math.min(540, maxCardH) : Math.min(620, maxCardH);
+    const maxGridH = Math.max(120, maxCardForRows - 44 - detailH - footerH - 12);
+    const cellW = Math.floor((cardW - pad * 2 - gap) / cols);
+    const cellH = Math.min(
+      96,
+      Math.max(54, Math.floor((maxGridH - gap * Math.max(0, rows - 1)) / rows)),
+    );
+    const actualGridH = rows * cellH + gap * Math.max(0, rows - 1);
+    const cardH = Math.min(maxCardH, 44 + actualGridH + 8 + detailH + footerH + 6);
     const cardX = (width - cardW) / 2;
     const cardY = Math.max(safeTop + 8, (height - cardH) / 2);
     const card: Rect = { x: cardX, y: cardY, w: cardW, h: cardH };
@@ -2018,17 +2391,8 @@ export class UiRenderer {
     ctx.font = 'bold 20px serif';
     ctx.fillText('灵阵角色 · 四阶化形择将', width / 2, card.y + 24);
 
-    const pad = 12;
-    const gap = 8;
-    const cols = 2;
-    const rows = 3;
     const gridTop = card.y + 44;
-    const inspectedUnlocked = engine.saveManager.isHeroUnlocked(inspectedHero.id);
-    const detailH = inspectedUnlocked ? 122 : 164;
-    const footerH = 60;
-    const gridH = Math.max(176, card.h - 44 - detailH - footerH - 12);
-    const cellW = Math.floor((card.w - pad * 2 - gap) / cols);
-    const cellH = Math.floor((gridH - gap * (rows - 1)) / rows);
+    const gridH = actualGridH;
     const nowSec = engine.platform.now() * 0.001;
 
     HERO_DEFS.forEach((hero: HeroDef, idx: number) => {
@@ -2255,6 +2619,7 @@ export class UiRenderer {
   }
 
   private drawAdSimulationOverlay(ctx: CanvasRenderingContext2D, engine: GameEngine): void {
+    if (WECHAT_COMPLIANCE) return;
     const { width, height } = engine.viewport;
     ctx.fillStyle = 'rgba(5, 5, 8, 0.92)';
     ctx.fillRect(0, 0, width, height);

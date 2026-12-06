@@ -1,3 +1,5 @@
+import type { AdPlacement } from '../platform/types';
+
 /**
  * Externalized game-feel & balance parameters (Sakurai #tech: keep knobs outside code).
  * All frame counts assume FIXED_FPS = 60.
@@ -5,8 +7,37 @@
 export const FIXED_FPS = 60;
 export const FIXED_DT = 1 / FIXED_FPS;
 
-/** Leave empty during tourist debugging; set your real WeChat adUnitId before release. */
-export const WECHAT_REWARDED_AD_UNIT_ID = '';
+/** Keep global/full-server leaderboard hidden until TCB / backend + privacy review are ready. */
+export const ENABLE_GLOBAL_LEADERBOARD = false;
+
+declare const __WX_AD_UNIT_DEFAULT__: string | undefined;
+declare const __WX_AD_UNIT_REVIVE__: string | undefined;
+declare const __WX_AD_UNIT_REROLL__: string | undefined;
+declare const __WX_AD_UNIT_DOUBLE_STONES__: string | undefined;
+declare const __WX_AD_UNIT_FORGE_CHARM__: string | undefined;
+
+const readAdDefine = (val: string | undefined): string =>
+  typeof val === 'string' ? val.trim() : '';
+
+/** Leave empty during first review / unmonetized phase; set real WeChat adUnitIds via env vars or here after Traffic Host activation. */
+export const WECHAT_REWARDED_AD_UNIT_ID = readAdDefine(
+  typeof __WX_AD_UNIT_DEFAULT__ !== 'undefined' ? __WX_AD_UNIT_DEFAULT__ : '',
+);
+
+export const WECHAT_REWARDED_AD_UNITS: Record<AdPlacement, string> = {
+  revive: readAdDefine(typeof __WX_AD_UNIT_REVIVE__ !== 'undefined' ? __WX_AD_UNIT_REVIVE__ : ''),
+  reroll: readAdDefine(typeof __WX_AD_UNIT_REROLL__ !== 'undefined' ? __WX_AD_UNIT_REROLL__ : ''),
+  double_stones: readAdDefine(
+    typeof __WX_AD_UNIT_DOUBLE_STONES__ !== 'undefined' ? __WX_AD_UNIT_DOUBLE_STONES__ : '',
+  ),
+  forge_charm: readAdDefine(
+    typeof __WX_AD_UNIT_FORGE_CHARM__ !== 'undefined' ? __WX_AD_UNIT_FORGE_CHARM__ : '',
+  ),
+};
+
+export function getWeChatRewardedAdUnitId(placement: AdPlacement): string {
+  return (WECHAT_REWARDED_AD_UNITS[placement] || '').trim() || WECHAT_REWARDED_AD_UNIT_ID.trim();
+}
 
 export const TUNING = {
   // Arena & Player
@@ -195,14 +226,14 @@ export const ENEMY_ARCHETYPES: Record<EnemyArchetypeId, EnemyArchetypeConfig> = 
 export const BOSS_CONFIG = {
   name: '玄冥魔尊',
   title: '镇狱妖王',
-  baseHp: 1500,
-  baseStagger: 165,
+  baseHp: 2600,
+  baseStagger: 235,
   radius: 34,
   score: 1200,
-  stones: 60,
-  nonWeakDamageMult: 0.65,
-  weakDurationSec: 4.2,
-  weakDamageMult: 1.8,
-  maxSingleHitRatio: 0.16,
+  stones: 75,
+  nonWeakDamageMult: 0.5,
+  weakDurationSec: 3.4,
+  weakDamageMult: 1.75,
+  maxSingleHitRatio: 0.1,
   phase2Threshold: 0.5,
 } as const;

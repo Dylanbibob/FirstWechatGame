@@ -1089,7 +1089,7 @@ export class ForgeUiRenderer {
         stroke: engine.temperUseCore && hasCore ? '#c28bff' : 'rgba(255,255,255,0.16)',
       },
     );
-    if (hasCharm) {
+    if (hasCharm || !(engine.isRewardedAdAvailable?.('forge_charm') ?? true)) {
       addButton(
         'temper_toggle_charm',
         { x: 30 + addW * 2, y: addY, w: addW, h: 46 },
@@ -1097,8 +1097,8 @@ export class ForgeUiRenderer {
         {
           fontSize: 13,
           subLabel: '失败不掉级',
-          fill: engine.temperUseCharm ? '#3a3019' : '#181614',
-          stroke: engine.temperUseCharm ? '#ffd463' : 'rgba(255,255,255,0.16)',
+          fill: hasCharm && engine.temperUseCharm ? '#3a3019' : '#181614',
+          stroke: hasCharm && engine.temperUseCharm ? '#ffd463' : 'rgba(255,255,255,0.16)',
         },
       );
     } else {

@@ -50,6 +50,12 @@ nearest-neighbor unless a deliberate preprocessing pass says otherwise.
 - **Enclosed-pocket keying & PNG-8 budget**: Border flood-fill alone misses interior magenta holes (mesh chairs, wing struts, floating rune rings). Run enclosed-pocket cleanup (gating subjects that legitimately contain purple highlights separately), 2-pass spill defringe, and Pillow `FASTOCTREE` 160-color PNG-8 quantization (`Dither.NONE`) before contact-sheet verification.
 - **Windows PowerShell CLI QA**: PowerShell does not expand globs like `hero-*.png` for Python tools; pass explicit file paths to `asset_report.py`.
 
+## Procedural VFX Atlas Packing (`pixelfx`)
+
+- **Export clean actor-free strips**: Render MIT-licensed effects from `patch-gg/pixelfx` with `node tools/render.mjs <category/effect> --bg none --no-actor --sheet --fps 10` so strips carry pure alpha and Aseprite JSON frame bounds.
+- **Zero-jitter union bbox normalization**: Compute one shared union alpha bounding box across all selected frames of an effect before resizing (`NEAREST` resampling) into uniform cells (e.g., `96x96`), preventing frame-to-frame center drift; use left-edge anchoring (`anchor="left"`) for directional jets/cones (`fire/fire-breath`) so runtime rotation pivots cleanly around the caster origin.
+- **Recolor & document provenance**: Preserve crisp bright cores during luminance-ramp tinting, quantize the packed atlas to PNG-8 (`optimize-assets.py`), visually inspect the preview contact sheet, and record attribution in `docs/ATTRIBUTION-pixelfx.md`.
+
 ## Import checkpoints
 
 **Godot 4.7:** 2D filtering and repeat are not import options. Set

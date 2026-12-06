@@ -1,3 +1,4 @@
+import { createNoopGlobalLeaderboardProvider } from '../game/globalLeaderboard';
 import type {
   AdPlacement,
   AudioContextLike,
@@ -30,6 +31,7 @@ export function resolveBrowserAssetSrc(src: string, assetBase = ''): string {
 export class BrowserAdapter implements PlatformAdapter {
   readonly kind = 'browser' as const;
   readonly debugEnabled: boolean;
+  readonly globalLeaderboard = createNoopGlobalLeaderboardProvider();
 
   private canvas: HTMLCanvasElement;
   private metrics: ViewportMetrics;
@@ -354,6 +356,10 @@ export class BrowserAdapter implements PlatformAdapter {
         // Ignore on unsupported browsers
       }
     }
+  }
+
+  isRewardedAdAvailable(_placement: AdPlacement): boolean {
+    return true;
   }
 
   showRewardedAd(
