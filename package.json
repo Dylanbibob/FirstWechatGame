@@ -1,19 +1,30 @@
 {
-  "name": "lingzhen-posha",
+  "name": "wechat-minigame-collection",
   "version": "1.0.0",
   "private": true,
-  "description": "《灵阵破煞》- 国风修仙单手蓄力脉冲清屏动作肉鸽微信小游戏",
+  "description": "微信小游戏合集仓库（包含《灵阵破煞》与后续解压小游戏项目）",
   "type": "module",
+  "workspaces": [
+    "games/lingzhen-posha"
+  ],
   "scripts": {
-    "dev": "vite",
-    "typecheck": "tsc --noEmit",
-    "test": "vitest run",
-    "build": "vite build",
-    "build:compliance": "vite build --mode compliance",
-    "build:wechat": "vite build --config vite.wechat.config.ts && node scripts/build-wechat.mjs",
-    "build:wechat:full": "vite build --config vite.wechat.config.ts --mode full && node scripts/build-wechat.mjs --full",
-    "smoke:wechat": "node scripts/smoke-wechat.mjs",
-    "smoke:wechat:full": "node scripts/smoke-wechat.mjs --full"
+    "dev": "npm --workspace=games/lingzhen-posha run dev",
+    "typecheck": "npm --workspace=games/lingzhen-posha run typecheck",
+    "test": "npm --workspace=games/lingzhen-posha run test",
+    "build": "npm --workspace=games/lingzhen-posha run build",
+    "build:compliance": "npm --workspace=games/lingzhen-posha run build:compliance",
+    "build:wechat": "npm --workspace=games/lingzhen-posha run build:wechat",
+    "build:wechat:full": "npm --workspace=games/lingzhen-posha run build:wechat:full",
+    "smoke:wechat": "npm --workspace=games/lingzhen-posha run smoke:wechat",
+    "smoke:wechat:full": "npm --workspace=games/lingzhen-posha run smoke:wechat:full",
+    "lingzhen:dev": "npm --workspace=games/lingzhen-posha run dev",
+    "lingzhen:typecheck": "npm --workspace=games/lingzhen-posha run typecheck",
+    "lingzhen:test": "npm --workspace=games/lingzhen-posha run test",
+    "lingzhen:build": "npm --workspace=games/lingzhen-posha run build",
+    "lingzhen:build:wechat": "npm --workspace=games/lingzhen-posha run build:wechat",
+    "lingzhen:build:wechat:full": "npm --workspace=games/lingzhen-posha run build:wechat:full",
+    "lingzhen:smoke:wechat": "npm --workspace=games/lingzhen-posha run smoke:wechat",
+    "lingzhen:smoke:wechat:full": "npm --workspace=games/lingzhen-posha run smoke:wechat:full"
   },
   "devDependencies": {
     "typescript": "^5.7.3",

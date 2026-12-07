@@ -48,7 +48,11 @@ jobs:
           npm run build
           rm -rf pages-dist
           mkdir -p pages-dist
-          cp -r dist/browser/. pages-dist/
+          if [ -d "games/lingzhen-posha/dist/browser" ]; then
+            cp -r games/lingzhen-posha/dist/browser/. pages-dist/
+          else
+            cp -r dist/browser/. pages-dist/
+          fi
           echo "::endgroup::"
 
           for entry in "a:feat/control-a-auto-ring" "b:feat/control-b-stop-burst" "c:feat/control-c-dual-thumb"; do
@@ -62,7 +66,11 @@ jobs:
               ln -s "$GITHUB_WORKSPACE/node_modules" "/tmp/wt-$slug/node_modules"
               (cd "/tmp/wt-$slug" && npm run typecheck && npm test && npm run build)
               mkdir -p "pages-dist/$slug"
-              cp -r "/tmp/wt-$slug/dist/browser/." "pages-dist/$slug/"
+              if [ -d "/tmp/wt-$slug/games/lingzhen-posha/dist/browser" ]; then
+                cp -r "/tmp/wt-$slug/games/lingzhen-posha/dist/browser/." "pages-dist/$slug/"
+              else
+                cp -r "/tmp/wt-$slug/dist/browser/." "pages-dist/$slug/"
+              fi
               node -e '
                 const fs = require("node:fs");
                 const htmlPath = "pages-dist/'"$slug"'/index.html";
